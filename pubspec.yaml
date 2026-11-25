@@ -35,7 +35,12 @@ dependencies:
   meta: ^1.19.0
   intl: ^0.20.3
   cupertino_ui: ^1.1.7
-
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  archive: ^4.7.1
+  xml: ^7.1.0
+  html: ^0.15.7
+  enough_convert: ^1.7.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
