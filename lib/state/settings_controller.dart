@@ -8,9 +8,8 @@ import '../domain/models/app_settings.dart';
 /// Manages app appearance, reader typography, remote BYOK AI configuration,
 /// Apple 5.1.2(i) AI host consent, and onboarding completion.
 class SettingsController extends ChangeNotifier {
-  SettingsController({SharedPreferences? preferences, AiKeyStore? keyStore})
-    : _preferences = preferences,
-      _keyStore = keyStore ?? SecureAiKeyStore();
+  SettingsController({this._preferences, AiKeyStore? keyStore})
+    : _keyStore = keyStore ?? SecureAiKeyStore();
 
   static const _kThemeMode = 'settings.themeMode';
   static const _kReaderTheme = 'settings.readerTheme';

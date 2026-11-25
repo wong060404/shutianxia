@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -40,15 +39,12 @@ class BookImportOutcome {
 /// catalog/local/BookPack imports, exports, and book deletions.
 class LibraryController extends ChangeNotifier {
   LibraryController({
-    required LibraryStore libraryStore,
-    required ProgressStore progressStore,
-    required CatalogRegistry catalogRegistry,
+    required this._libraryStore,
+    required this._progressStore,
+    required this._catalogRegistry,
     LicenseGate? licenseGate,
     BookFactory? bookFactory,
-  }) : _libraryStore = libraryStore,
-       _progressStore = progressStore,
-       _catalogRegistry = catalogRegistry,
-       _licenseGate = licenseGate ?? const LicenseGate(),
+  }) : _licenseGate = licenseGate ?? const LicenseGate(),
        _bookFactory = bookFactory ?? BookFactory();
 
   final LibraryStore _libraryStore;
