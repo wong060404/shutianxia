@@ -56,6 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _saveAi() async {
+    final l10n = AppLocalizations.of(context);
     final ok = await context.read<SettingsController>().saveAiConfig(
       enabled: _aiEnabled,
       baseUrl: _baseUrlController.text,
@@ -66,8 +67,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (ok) {
       _apiKeyController.clear();
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('已儲存 BYOK AI 設定')));
+          .showSnackBar(SnackBar(content: Text(l10n.settingsAiSavedToast)));
     }
+  }
+
+  void _showInAppPrivacySummary(AppLocalizations l10n) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(l10n.settingsPrivacyPolicyButton),
+          content: SingleChildScrollView(
+            child: Text(
+              '${l10n.settingsLegalNotice}\n\n${l10n.settingsDataDisclosure}',
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.actionClose),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -93,7 +116,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             isError: true,
             onDismiss: () => context.read<SettingsController>().clearError(),
           ),
-        // 1. Bilingual Traditional / Simplified Chinese switcher
         Text(
           l10n.settingsLanguageSection,
           style: Theme.of(context).textTheme.titleMedium,
@@ -124,13 +146,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         const SizedBox(height: 16),
-        const Text('外觀主題'),
+        Text(l10n.settingsThemeLabel),
         const SizedBox(height: 8),
         SegmentedButton<AppThemeMode>(
-          segments: const [
-            ButtonSegment(value: AppThemeMode.system, label: Text('跟隨系統')),
-            ButtonSegment(value: AppThemeMode.light, label: Text('淺色')),
-            ButtonSegment(value: AppThemeMode.dark, label: Text('深色')),
+          segments: [
+            ButtonSegment(
+              value: AppThemeMode.system,
+              label: Text(l10n.themeSystem),
+            ),
+            ButtonSegment(
+              value: AppThemeMode.light,
+              label: Text(l10n.themeLight),
+            ),
+            ButtonSegment(
+              value: AppThemeMode.dark,
+              label: Text(l10n.themeDark),
+            ),
           ],
           selected: {settings.themeMode},
           onSelectionChanged: (values) {
@@ -140,8 +171,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         const Divider(height: 32),
-
-        // 2. Remote HTTPS-only BYOK AI configuration
         Text(
           l10n.settingsAiSection,
           style: Theme.of(context).textTheme.titleMedium,
@@ -151,26 +180,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('啟用 BYOK AI 章節標題建議'),
+          title: Text(l10n.settingsAiEnableSwitch),
           value: _aiEnabled,
           onChanged: (value) => setState(() => _aiEnabled = value),
         ),
         TextField(
           controller: _baseUrlController,
-          decoration: const InputDecoration(
-            labelText: '遠端 HTTPS API Base URL',
-            hintText: 'https://api.openai.com/v1',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: l10n.settingsAiBaseUrlLabel,
+            hintText: AppSettings.defaultAiBaseUrl,
+            border: const OutlineInputBorder(),
             isDense: true,
           ),
         ),
         const SizedBox(height: 10),
         TextField(
           controller: _modelController,
-          decoration: const InputDecoration(
-            labelText: '模型名稱',
-            hintText: 'gpt-4o-mini',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: l10n.settingsAiModelLabel,
+            hintText: AppSettings.defaultAiModel,
+            border: const OutlineInputBorder(),
             isDense: true,
           ),
         ),
@@ -179,7 +208,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           controller: _apiKeyController,
           obscureText: true,
           decoration: InputDecoration(
-            labelText: hasApiKey ? 'API Key（已安全儲存，輸入新值可覆蓋）' : '輸入您的 API Key',
+            labelText: hasApiKey
+                ? l10n.settingsAiKeySavedLabel
+                : l10n.settingsAiKeyInputLabel,
             border: const OutlineInputBorder(),
             isDense: true,
           ),
@@ -189,26 +220,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton(onPressed: _saveAi, child: const Text('儲存 AI 設定')),
+            FilledButton(
+              onPressed: _saveAi,
+              child: Text(l10n.settingsAiSaveButton),
+            ),
             if (hasApiKey)
               OutlinedButton(
                 onPressed: () async {
                   await context.read<SettingsController>().clearApiKey();
                 },
-                child: const Text('清除 API Key'),
+                child: Text(l10n.settingsAiClearKeyButton),
               ),
             if (settings.aiConsentedHost != null)
               OutlinedButton(
                 onPressed: () async {
                   await context.read<SettingsController>().revokeAiConsent();
                 },
-                child: Text('撤銷外傳同意（${settings.aiConsentedHost}）'),
+                child: Text(
+                  l10n.settingsAiRevokeConsent(settings.aiConsentedHost!),
+                ),
               ),
           ],
         ),
         const Divider(height: 32),
-
-        // 3. Privacy, Legal & Open Source Licenses
         Text(
           l10n.settingsLegalSection,
           style: Theme.of(context).textTheme.titleMedium,
@@ -216,24 +250,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 8),
         Text(l10n.settingsLegalNotice),
         const SizedBox(height: 8),
-        const Text(
-          '外部請求揭露：\n'
-          '1. 搜尋公版書時，會將搜尋關鍵字傳送至對應公版書目錄（預設 gutendex.com）。\n'
-          '2. 僅當您手動啟用並點擊 AI 章節標題功能、且明確同意目標主機後，才會傳送前 24 章開頭片段至您指定的遠端 HTTPS 服務。\n'
-          '3. 公版書狀態依來源法域（美國法）判定，請依您所在地之版權法規使用。',
-          style: TextStyle(fontSize: 13),
-        ),
+        Text(l10n.settingsDataDisclosure, style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () {
-            showLicensePage(
-              context: context,
-              applicationName: l10n.appTitle,
-              applicationVersion: '0.1.0',
-            );
-          },
-          icon: const Icon(Icons.description_outlined),
-          label: const Text('檢視開源授權條款'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => _showInAppPrivacySummary(l10n),
+              icon: const Icon(Icons.privacy_tip_outlined),
+              label: Text(l10n.settingsPrivacyPolicyButton),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                showLicensePage(
+                  context: context,
+                  applicationName: l10n.appTitle,
+                  applicationVersion: '0.1.0',
+                );
+              },
+              icon: const Icon(Icons.description_outlined),
+              label: Text(l10n.settingsOpenSourceLicensesButton),
+            ),
+          ],
         ),
       ],
     );

@@ -58,13 +58,25 @@ void main() {
       expect(find.text('书架'), findsOneWidget);
       expect(find.text('听书'), findsOneWidget);
       expect(find.text('设置'), findsOneWidget);
+      expect(find.text('语言与字体显示'), findsOneWidget);
+      expect(find.text('浅色'), findsOneWidget);
 
-      // Switch back to Traditional Chinese.
+      // Verify Discover tab also renders 100% Simplified Chinese.
+      await tester.tap(find.text('找书'));
+      await tester.pumpAndSettle();
+      expect(find.text('公版书目录'), findsOneWidget);
+      expect(find.text('导入本地文件'), findsOneWidget);
+
+      // Switch back to Settings and toggle back to Traditional Chinese.
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('繁體中文'));
       await tester.pumpAndSettle();
 
       expect(find.text('書天下'), findsOneWidget);
       expect(find.text('書架'), findsOneWidget);
+      expect(find.text('語言與字體顯示'), findsOneWidget);
+      expect(find.text('淺色'), findsOneWidget);
     } finally {
       await tester.runAsync(() async {
         container.dispose();

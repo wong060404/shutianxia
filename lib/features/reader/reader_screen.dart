@@ -7,6 +7,7 @@ import '../../app/theme.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/book.dart';
 import '../../domain/models/paginated_page.dart';
+import '../../l10n/app_localizations.dart';
 import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
 import 'pagination/text_painter_paginator.dart';
@@ -61,7 +62,6 @@ class _ReaderScreenState extends State<ReaderScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pageController?.dispose();
-    // Flush debounced progress immediately when leaving the reader.
     final reader = _maybeReadReader();
     if (reader != null) {
       unawaited(reader.flushProgress());
@@ -165,7 +165,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
   }
 
-  void _showTocSheet(Book book) {
+  void _showTocSheet(Book book, AppLocalizations l10n) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -180,7 +180,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    '目錄（共 ${book.chapters.length} 章）',
+                    l10n.readerTocHeader(book.chapters.length),
                     style: Theme.of(sheetContext).textTheme.titleMedium,
                   ),
                 ),
@@ -222,6 +222,7 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final book = context.select<ReaderSessionController, Book?>(
       (controller) => controller.openBook,
     );
@@ -231,8 +232,8 @@ class _ReaderScreenState extends State<ReaderScreen>
 
     if (book == null || book.id != widget.bookId) {
       return Scaffold(
-        appBar: AppBar(title: const Text('閱讀器')),
-        body: const Center(child: Text('找不到已開啟的書籍內容。')),
+        appBar: AppBar(title: Text(l10n.readerTitleFallback)),
+        body: Center(child: Text(l10n.readerBookNotFound)),
       );
     }
 
@@ -253,12 +254,12 @@ class _ReaderScreenState extends State<ReaderScreen>
         ),
         actions: [
           IconButton(
-            tooltip: '目錄',
+            tooltip: l10n.readerTocTooltip,
             icon: const Icon(Icons.list),
-            onPressed: () => _showTocSheet(book),
+            onPressed: () => _showTocSheet(book, l10n),
           ),
           IconButton(
-            tooltip: '閱讀設定',
+            tooltip: l10n.readerSettingsTooltip,
             icon: const Icon(Icons.text_fields),
             onPressed: _showSettingsSheet,
           ),
@@ -290,15 +291,14 @@ class _ReaderScreenState extends State<ReaderScreen>
                   if (_cachedPages.isEmpty) {
                     return Center(
                       child: Text(
-                        '本章暫無文字內容',
+                        l10n.readerEmptyChapter,
                         style: TextStyle(color: palette.secondaryText),
                       ),
                     );
                   }
 
                   // Accessibility rule: clamp system text scaling ONLY inside
-                  // the paginated reader body viewport (controlled by reader
-                  // font size slider), never on app chrome or settings sheets.
+                  // the paginated reader body viewport.
                   return MediaQuery.withClampedTextScaling(
                     maxScaleFactor: 1.0,
                     child: PageView.builder(
@@ -332,12 +332,16 @@ class _ReaderScreenState extends State<ReaderScreen>
                     onPressed: safeChapterIndex > 0
                         ? () => _jumpToChapter(book, safeChapterIndex - 1)
                         : null,
-                    child: const Text('上一章'),
+                    child: Text(l10n.readerPrevChapter),
                   ),
                   Expanded(
                     child: Text(
-                      '第 ${safeChapterIndex + 1}/${book.chapters.length} 章 · '
-                      '${_cachedPages.isEmpty ? 0 : _currentPageIndex + 1}/${_cachedPages.length} 頁',
+                      l10n.readerFooterStatus(
+                        safeChapterIndex + 1,
+                        book.chapters.length,
+                        _cachedPages.isEmpty ? 0 : _currentPageIndex + 1,
+                        _cachedPages.length,
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: palette.secondaryText,
@@ -349,7 +353,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                     onPressed: safeChapterIndex < book.chapters.length - 1
                         ? () => _jumpToChapter(book, safeChapterIndex + 1)
                         : null,
-                    child: const Text('下一章'),
+                    child: Text(l10n.readerNextChapter),
                   ),
                 ],
               ),

@@ -79,7 +79,7 @@ class LibraryScreen extends StatelessWidget {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final book = books[index];
-                    final percentText = '${(book.progress * 100).round()}%';
+                    final percent = (book.progress * 100).round();
                     return Card(
                       child: ListTile(
                         title: Text(
@@ -92,7 +92,11 @@ class LibraryScreen extends StatelessWidget {
                           children: [
                             const SizedBox(height: 4),
                             Text(
-                              '${book.author} · ${book.chapterCount} 章 · 約 ${book.wordCount} 字',
+                              l10n.libraryBookMeta(
+                                book.author,
+                                book.chapterCount,
+                                book.wordCount,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -103,7 +107,7 @@ class LibraryScreen extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 LicensePill(license: book.license),
-                                Text('已讀 $percentText'),
+                                Text(l10n.libraryReadPercent(percent)),
                               ],
                             ),
                           ],

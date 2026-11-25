@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/book.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Dismissible banner for surfacing errors or success status cleanly without
 /// truncating long messages inside SnackBars.
@@ -18,6 +19,7 @@ class StateBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final bg = isError ? scheme.errorContainer : scheme.secondaryContainer;
     final fg = isError ? scheme.onErrorContainer : scheme.onSecondaryContainer;
@@ -44,7 +46,7 @@ class StateBanner extends StatelessWidget {
           if (onDismiss != null)
             IconButton(
               icon: Icon(Icons.close, color: fg, size: 18),
-              tooltip: '關閉提示',
+              tooltip: l10n.actionDismissNotice,
               onPressed: onDismiss,
             ),
         ],
@@ -61,12 +63,19 @@ class LicensePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final (label, icon) = switch (license) {
-      LicenseClass.publicDomain => ('公版書', Icons.public),
-      LicenseClass.userOwned => ('自帶書籍', Icons.folder_outlined),
-      LicenseClass.officialSample => ('官方試讀', Icons.menu_book_outlined),
-      LicenseClass.metadataOnly => ('僅供參考', Icons.info_outline),
-      LicenseClass.blocked => ('已封鎖', Icons.block),
+      LicenseClass.publicDomain => (l10n.licensePublicDomain, Icons.public),
+      LicenseClass.userOwned => (l10n.licenseUserOwned, Icons.folder_outlined),
+      LicenseClass.officialSample => (
+        l10n.licenseOfficialSample,
+        Icons.menu_book_outlined,
+      ),
+      LicenseClass.metadataOnly => (
+        l10n.licenseMetadataOnly,
+        Icons.info_outline,
+      ),
+      LicenseClass.blocked => (l10n.licenseBlocked, Icons.block),
     };
 
     return Chip(

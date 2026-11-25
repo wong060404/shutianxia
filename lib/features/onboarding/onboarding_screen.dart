@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../state/settings_controller.dart';
 
 /// Lightweight 3-step onboarding explaining ShuTianXia's local-first privacy,
@@ -16,24 +17,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _controller = PageController();
   int _pageIndex = 0;
 
-  static const _pages = [
-    (
-      icon: Icons.menu_book_outlined,
-      title: '歡迎使用書天下',
-      body: '純本地優先、零追蹤、免登入帳號的中文閱讀器。\n支援繁體中文與简体中文於 App 內即時切換。',
-    ),
-    (
-      icon: Icons.verified_user_outlined,
-      title: '合法來源與裝置私密儲存',
-      body: '本應用不內建任何書籍，僅支援合法公版書目錄與您擁有閱讀權利的本地 EPUB / TXT / BookPack 檔案，且不破解任何 DRM。',
-    ),
-    (
-      icon: Icons.auto_awesome_outlined,
-      title: '可選 BYOK AI 與聽書預留',
-      body: '可選接入您的遠端 HTTPS AI API Key 整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。',
-    ),
-  ];
-
   @override
   void dispose() {
     _controller.dispose();
@@ -46,7 +29,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isLast = _pageIndex == _pages.length - 1;
+    final l10n = AppLocalizations.of(context);
+    final pages = [
+      (
+        icon: Icons.menu_book_outlined,
+        title: l10n.onboardingTitle1,
+        body: l10n.onboardingBody1,
+      ),
+      (
+        icon: Icons.verified_user_outlined,
+        title: l10n.onboardingTitle2,
+        body: l10n.onboardingBody2,
+      ),
+      (
+        icon: Icons.auto_awesome_outlined,
+        title: l10n.onboardingTitle3,
+        body: l10n.onboardingBody3,
+      ),
+    ];
+
+    final isLast = _pageIndex == pages.length - 1;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -55,15 +57,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           children: [
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(onPressed: _finish, child: const Text('略過')),
+              child: TextButton(
+                onPressed: _finish,
+                child: Text(l10n.actionSkip),
+              ),
             ),
             Expanded(
               child: PageView.builder(
                 controller: _controller,
-                itemCount: _pages.length,
+                itemCount: pages.length,
                 onPageChanged: (index) => setState(() => _pageIndex = index),
                 itemBuilder: (_, index) {
-                  final item = _pages[index];
+                  final item = pages[index];
                   return Padding(
                     padding: const EdgeInsets.all(32),
                     child: Column(
@@ -97,7 +102,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('${_pageIndex + 1} / ${_pages.length}'),
+                  Text('${_pageIndex + 1} / ${pages.length}'),
                   FilledButton(
                     onPressed: () {
                       if (isLast) {
@@ -109,7 +114,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         );
                       }
                     },
-                    child: Text(isLast ? '開始使用' : '下一步'),
+                    child: Text(
+                      isLast ? l10n.actionGetStarted : l10n.actionNext,
+                    ),
                   ),
                 ],
               ),

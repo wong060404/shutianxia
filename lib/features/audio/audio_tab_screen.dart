@@ -8,11 +8,6 @@ import '../../state/audio_player_controller.dart';
 import '../../state/library_controller.dart';
 
 /// Reserved Multi-Role AI Audiobook hub.
-///
-/// Allows inspecting live verbatim dialogue segmentation (`RuleDialogueAnalyzer`)
-/// on any imported book while clearly communicating that multi-role AI voice
-/// synthesis & background audio playback are scheduled for the audiobook
-/// milestone (avoiding unused iOS audio background modes during v1 review).
 class AudioTabScreen extends StatelessWidget {
   const AudioTabScreen({super.key});
 
@@ -58,15 +53,15 @@ class AudioTabScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Text(
-          '從書架選擇一本書預覽多角色對白拆解',
+          l10n.audioPickBookHeading,
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 8),
         if (books.isEmpty)
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('書架目前還沒有書籍，請先從「找書」匯入公版書或本地檔案。'),
+              padding: const EdgeInsets.all(16),
+              child: Text(l10n.audioNoBooksNotice),
             ),
           )
         else
@@ -75,7 +70,9 @@ class AudioTabScreen extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 title: Text(summary.title),
-                subtitle: Text('${summary.author} · ${summary.chapterCount} 章'),
+                subtitle: Text(
+                  l10n.audioBookSubtitle(summary.author, summary.chapterCount),
+                ),
                 trailing: OutlinedButton(
                   onPressed: () async {
                     final full = await context
@@ -86,7 +83,7 @@ class AudioTabScreen extends StatelessWidget {
                         .read<AudioPlayerController>()
                         .previewChapterScript(book: full, chapterIndex: 0);
                   },
-                  child: const Text('拆解預覽'),
+                  child: Text(l10n.audioPreviewAction),
                 ),
               ),
             ),
@@ -99,14 +96,16 @@ class AudioTabScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '最近一次章節拆解（${preview.chapterId}）',
+                    l10n.audioLatestPreviewTitle(preview.chapterId),
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '總區段：${preview.spans.length} · 角色對白：'
-                    '${preview.spans.where((s) => s.isDialogue).length} · 旁白：'
-                    '${preview.spans.where((s) => !s.isDialogue).length}',
+                    l10n.audioLatestPreviewStats(
+                      preview.spans.length,
+                      preview.spans.where((s) => s.isDialogue).length,
+                      preview.spans.where((s) => !s.isDialogue).length,
+                    ),
                   ),
                 ],
               ),

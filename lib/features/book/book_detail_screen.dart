@@ -7,6 +7,7 @@ import '../../core/locale_preference.dart';
 import '../../data/bookpack/bookpack_service.dart';
 import '../../domain/models/audio_models.dart';
 import '../../domain/models/book.dart';
+import '../../l10n/app_localizations.dart';
 import '../../state/audio_player_controller.dart';
 import '../../state/library_controller.dart';
 import '../../state/locale_controller.dart';
@@ -38,26 +39,21 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Future<bool> _showAiConsentDialog(String targetHost) async {
+    final l10n = AppLocalizations.of(context);
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('第三方 AI 資料外傳同意'),
-          content: Text(
-            '您即將使用 BYOK AI 章節標題建議功能。\n\n'
-            '• 傳送範圍：最多前 24 章、每章開頭 500 字（不傳送整書全文）。\n'
-            '• 接收對象：$targetHost（由您自行設定之遠端 API 服務）。\n'
-            '• 正文保護：AI 只回傳建議標題，絕不改寫正文，且可隨時一鍵還原原標題。\n\n'
-            '請勿將不願提供給第三方 AI 服務商的私人敏感文件送出。是否同意傳送至 $targetHost？',
-          ),
+          title: Text(l10n.aiConsentTitle),
+          content: Text(l10n.aiConsentBody(targetHost)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
+              child: Text(l10n.actionCancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('同意並傳送'),
+              child: Text(l10n.aiConsentApprove),
             ),
           ],
         );
@@ -99,34 +95,31 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Future<void> _handleExportBookPack(Book book) async {
+    final l10n = AppLocalizations.of(context);
     var mode = BookPackGutenbergMode.includeLicenseNotice;
     if (book.source == BookSource.gutenberg) {
       final chosen = await showDialog<BookPackGutenbergMode>(
         context: context,
         builder: (dialogContext) {
           return AlertDialog(
-            title: const Text('匯出 BookPack 合規選項'),
-            content: const Text(
-              '此書來自 Project Gutenberg。為符合 Project Gutenberg 商標授權條款，請選擇匯出方式：\n\n'
-              '• 附帶完整授權頁（預設）：保留來源標註並於書包內附帶完整授權聲明。\n'
-              '• 去商標純公版匯出：移除所有 Project Gutenberg 商標名稱。',
-            ),
+            title: Text(l10n.bookPackPgDialogTitle),
+            content: Text(l10n.bookPackPgDialogBody),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(null),
-                child: const Text('取消'),
+                child: Text(l10n.actionCancel),
               ),
               OutlinedButton(
                 onPressed: () =>
                     Navigator.of(dialogContext)
                         .pop(BookPackGutenbergMode.stripTrademark),
-                child: const Text('去商標匯出'),
+                child: Text(l10n.bookPackPgStripTrademark),
               ),
               FilledButton(
                 onPressed: () =>
                     Navigator.of(dialogContext)
                         .pop(BookPackGutenbergMode.includeLicenseNotice),
-                child: const Text('附帶授權頁匯出'),
+                child: Text(l10n.bookPackPgIncludeLicense),
               ),
             ],
           );
@@ -158,20 +151,21 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Future<void> _handleDelete(Book book) async {
+    final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('刪除書籍'),
-          content: Text('確定要刪除《${book.title}》與其本地快取、閱讀進度嗎？此操作無法復原。'),
+          title: Text(l10n.deleteDialogTitle),
+          content: Text(l10n.deleteDialogBody(book.title)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
+              child: Text(l10n.actionCancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('確認刪除'),
+              child: Text(l10n.actionConfirmDelete),
             ),
           ],
         );
@@ -190,6 +184,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final isLoading = context.select<ReaderSessionController, bool>(
       (c) => c.isLoadingBook,
     );
@@ -217,14 +212,14 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         );
 
     return Scaffold(
-      appBar: AppBar(title: Text(book?.title ?? '書籍詳情')),
+      appBar: AppBar(title: Text(book?.title ?? l10n.bookDetailTitle)),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : (book == null || book.id != widget.bookId)
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(error ?? '無法載入書籍內容。'),
+                child: Text(error ?? l10n.bookDetailLoadFailed),
               ),
             )
           : ListView(
@@ -236,7 +231,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${book.author} · ${book.chapters.length} 章 · 約 ${book.wordCount} 字',
+                  l10n.libraryBookMeta(
+                    book.author,
+                    book.chapters.length,
+                    book.wordCount,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -269,12 +268,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   icon: const Icon(Icons.chrome_reader_mode_outlined),
                   label: Text(
                     (progress != null && progress.percent > 0)
-                        ? '繼續閱讀（${(progress.percent * 100).round()}%）'
-                        : '開始閱讀',
+                        ? l10n.bookDetailContinueReading(
+                            (progress.percent * 100).round(),
+                          )
+                        : l10n.bookDetailStartReading,
                   ),
                 ),
                 const SizedBox(height: 16),
-                // AI Chapter Title Card (BYOK + Consent Gate + One-tap Restore)
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -282,11 +282,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'AI 章節標題整理（可選 BYOK）',
+                          l10n.bookDetailAiCardTitle,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 6),
-                        const Text('僅傳送前 24 章開頭片段（每章最多 500 字）以建議清晰章節名，絕不修改正文。'),
+                        Text(l10n.bookDetailAiCardDesc),
                         if (aiStatus != null) ...[
                           const SizedBox(height: 8),
                           StateBanner(message: aiStatus),
@@ -300,7 +300,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                               onPressed: isAiBusy
                                   ? null
                                   : _handleSuggestAiTitles,
-                              child: Text(isAiBusy ? '整理中…' : '建議章節標題'),
+                              child: Text(
+                                isAiBusy
+                                    ? l10n.bookDetailAiBusy
+                                    : l10n.bookDetailAiSuggest,
+                              ),
                             ),
                             if (book.chapters.any((c) => c.hasAiTitleOverride))
                               OutlinedButton(
@@ -309,7 +313,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                     : () => context
                                           .read<ReaderSessionController>()
                                           .restoreOriginalChapterTitles(),
-                                child: const Text('一鍵還原原標題'),
+                                child: Text(l10n.bookDetailAiRestore),
                               ),
                           ],
                         ),
@@ -318,7 +322,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                // Multi-role Audiobook Reservation Card
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -326,13 +329,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '多角色 AI 聽書（預留模組）',
+                          l10n.bookDetailAudioCardTitle,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          '已內建離線中文引號對白拆解引擎，可先預覽第一章旁白與對白區段；後續版本將接入多角色 AI 語音合成。',
-                        ),
+                        Text(l10n.bookDetailAudioCardDesc),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           onPressed: () {
@@ -344,16 +345,22 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                 );
                           },
                           icon: const Icon(Icons.record_voice_over_outlined),
-                          label: const Text('預覽第一章對白拆解'),
+                          label: Text(l10n.bookDetailAudioPreviewButton),
                         ),
                         if (audioScript != null &&
                             audioScript.chapterId ==
                                 book.chapters.first.id) ...[
                           const SizedBox(height: 8),
                           Text(
-                            '拆解結果：共 ${audioScript.spans.length} 段（對白 '
-                            '${audioScript.spans.where((s) => s.isDialogue).length} 段 / 旁白 '
-                            '${audioScript.spans.where((s) => !s.isDialogue).length} 段）',
+                            l10n.bookDetailAudioPreviewResult(
+                              audioScript.spans.length,
+                              audioScript.spans
+                                  .where((s) => s.isDialogue)
+                                  .length,
+                              audioScript.spans
+                                  .where((s) => !s.isDialogue)
+                                  .length,
+                            ),
                           ),
                         ],
                       ],
@@ -361,16 +368,17 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                // Export & Delete Actions
                 Card(
                   child: Column(
                     children: [
                       ListTile(
                         leading: const Icon(Icons.ios_share),
                         title: Text(
-                          isExporting ? '正在打包 BookPack…' : '匯出 BookPack 書包',
+                          isExporting
+                              ? l10n.bookDetailExportingPack
+                              : l10n.bookDetailExportPack,
                         ),
-                        subtitle: const Text('產生可攜式 .wbook.zip 並透過系統分享'),
+                        subtitle: Text(l10n.bookDetailExportPackSubtitle),
                         enabled: !isExporting,
                         onTap: () => _handleExportBookPack(book),
                       ),
@@ -381,7 +389,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                           color: Theme.of(context).colorScheme.error,
                         ),
                         title: Text(
-                          '從書架刪除',
+                          l10n.bookDetailDeleteBook,
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.error,
                           ),
@@ -395,7 +403,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     book.licenseNotice!.trim().isNotEmpty) ...[
                   const SizedBox(height: 12),
                   ExpansionTile(
-                    title: const Text('原始授權聲明（License Notice）'),
+                    title: Text(l10n.bookDetailLicenseNoticeTitle),
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(12),
@@ -409,7 +417,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 ],
                 const SizedBox(height: 16),
                 Text(
-                  '章節目錄（前 ${book.chapters.length > 20 ? 20 : book.chapters.length} 章）',
+                  l10n.bookDetailChaptersPreview(
+                    book.chapters.length > 20 ? 20 : book.chapters.length,
+                  ),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 8),
@@ -418,7 +428,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     dense: true,
                     title: Text(book.chapters[i].title),
                     subtitle: book.chapters[i].hasAiTitleOverride
-                        ? Text('原標題：${book.chapters[i].originalTitle}')
+                        ? Text(
+                            l10n.bookDetailOriginalTitlePrefix(
+                              book.chapters[i].originalTitle!,
+                            ),
+                          )
                         : null,
                     onTap: () {
                       Navigator.of(context).push(

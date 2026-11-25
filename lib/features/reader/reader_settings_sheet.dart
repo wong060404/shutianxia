@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../domain/models/app_settings.dart';
+import '../../l10n/app_localizations.dart';
 import '../../state/settings_controller.dart';
 
 /// Modal bottom sheet adjusting reader theme, font family, font size, and line
@@ -11,6 +12,7 @@ class ReaderSettingsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final settings = context.select<SettingsController, AppSettings>(
       (controller) => controller.settings,
     );
@@ -23,15 +25,27 @@ class ReaderSettingsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('閱讀排版設定', style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              l10n.readerSettingsTitle,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 16),
-            const Text('閱讀背景'),
+            Text(l10n.readerThemeLabel),
             const SizedBox(height: 8),
             SegmentedButton<ReaderTheme>(
-              segments: const [
-                ButtonSegment(value: ReaderTheme.paper, label: Text('紙張')),
-                ButtonSegment(value: ReaderTheme.sepia, label: Text('護眼')),
-                ButtonSegment(value: ReaderTheme.night, label: Text('夜間')),
+              segments: [
+                ButtonSegment(
+                  value: ReaderTheme.paper,
+                  label: Text(l10n.readerThemePaper),
+                ),
+                ButtonSegment(
+                  value: ReaderTheme.sepia,
+                  label: Text(l10n.readerThemeSepia),
+                ),
+                ButtonSegment(
+                  value: ReaderTheme.night,
+                  label: Text(l10n.readerThemeNight),
+                ),
               ],
               selected: {settings.readerTheme},
               onSelectionChanged: (values) {
@@ -41,12 +55,18 @@ class ReaderSettingsSheet extends StatelessWidget {
               },
             ),
             const SizedBox(height: 16),
-            const Text('字體風格'),
+            Text(l10n.readerFontLabel),
             const SizedBox(height: 8),
             SegmentedButton<ReaderFont>(
-              segments: const [
-                ButtonSegment(value: ReaderFont.serif, label: Text('明體 / 襯線')),
-                ButtonSegment(value: ReaderFont.sans, label: Text('黑體 / 無襯線')),
+              segments: [
+                ButtonSegment(
+                  value: ReaderFont.serif,
+                  label: Text(l10n.readerFontSerif),
+                ),
+                ButtonSegment(
+                  value: ReaderFont.sans,
+                  label: Text(l10n.readerFontSans),
+                ),
               ],
               selected: {settings.readerFont},
               onSelectionChanged: (values) {
@@ -59,7 +79,7 @@ class ReaderSettingsSheet extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('字級大小'),
+                Text(l10n.readerFontSizeLabel),
                 Text('${settings.readerFontSize.round()} pt'),
               ],
             ),
@@ -76,7 +96,7 @@ class ReaderSettingsSheet extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('行距倍數'),
+                Text(l10n.readerLineHeightLabel),
                 Text(settings.readerLineHeight.toStringAsFixed(2)),
               ],
             ),

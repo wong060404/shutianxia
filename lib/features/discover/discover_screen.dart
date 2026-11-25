@@ -6,6 +6,7 @@ import '../../app/widgets/state_banner.dart';
 import '../../core/locale_preference.dart';
 import '../../domain/models/catalog_book.dart';
 import '../../domain/services/license_gate.dart';
+import '../../l10n/app_localizations.dart';
 import '../../state/library_controller.dart';
 import '../../state/locale_controller.dart';
 import '../../state/search_controller.dart';
@@ -36,24 +37,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Future<bool> _confirmAttestation(String fileName) async {
+    final l10n = AppLocalizations.of(context);
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('本地匯入權利聲明'),
-          content: Text(
-            '即將匯入「$fileName」。\n\n'
-            '請確認您對此檔案擁有合法閱讀與個人使用權利，且檔案不含 DRM 保護。'
-            '本應用僅將檔案儲存在您的本機裝置上，不會上傳至開發者伺服器。',
-          ),
+          title: Text(l10n.attestationTitle),
+          content: Text(l10n.attestationBody(fileName)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
+              child: Text(l10n.actionCancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('我確認有權使用並匯入'),
+              child: Text(l10n.attestationConfirm),
             ),
           ],
         );
@@ -63,24 +61,25 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Future<bool?> _askDuplicateAction(String existingTitle, String existingId) {
+    final l10n = AppLocalizations.of(context);
     return showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('書架已有相同書籍'),
-          content: Text('偵測到《$existingTitle》已存在於您的書架中。您要直接開啟既有書籍，還是仍匯入為新副本？'),
+          title: Text(l10n.duplicateTitle),
+          content: Text(l10n.duplicateBody(existingTitle)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(null),
-              child: const Text('取消'),
+              child: Text(l10n.actionCancel),
             ),
             OutlinedButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('開啟既有書籍'),
+              child: Text(l10n.duplicateOpenExisting),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('匯入新副本'),
+              child: Text(l10n.duplicateImportCopy),
             ),
           ],
         );
@@ -176,21 +175,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return DefaultTabController(
       length: 2,
       child: Column(
         children: [
-          const TabBar(
+          TabBar(
             tabs: [
-              Tab(icon: Icon(Icons.public), text: '公版書目錄'),
-              Tab(icon: Icon(Icons.upload_file_outlined), text: '匯入本地檔案'),
+              Tab(
+                icon: const Icon(Icons.public),
+                text: l10n.discoverTabCatalog,
+              ),
+              Tab(
+                icon: const Icon(Icons.upload_file_outlined),
+                text: l10n.discoverTabLocal,
+              ),
             ],
           ),
           Expanded(
             child: TabBarView(
               children: [
-                _buildCatalogTab(context),
-                _buildLocalImportTab(context),
+                _buildCatalogTab(context, l10n),
+                _buildLocalImportTab(context, l10n),
               ],
             ),
           ),
@@ -199,7 +205,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  Widget _buildCatalogTab(BuildContext context) {
+  Widget _buildCatalogTab(BuildContext context, AppLocalizations l10n) {
     final search = context.watch<CatalogSearchController>();
     final isImporting = context.select<LibraryController, bool>(
       (c) => c.isImporting,
@@ -218,9 +224,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 child: TextField(
                   controller: _queryController,
                   textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
-                    hintText: '搜尋書名或作者（例如：三國、紅樓夢、Austen）',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    hintText: l10n.discoverSearchHint,
+                    border: const OutlineInputBorder(),
                     isDense: true,
                   ),
                   onSubmitted: (value) {
@@ -237,7 +243,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     : () => context.read<CatalogSearchController>().search(
                         _queryController.text,
                       ),
-                child: const Text('搜尋'),
+                child: Text(l10n.discoverSearchButton),
               ),
             ],
           ),
@@ -247,7 +253,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           child: Row(
             children: [
               ChoiceChip(
-                label: const Text('中文優先'),
+                label: Text(l10n.discoverFilterChinese),
                 selected: search.languageFilter == 'zh',
                 onSelected: (_) => context
                     .read<CatalogSearchController>()
@@ -255,7 +261,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: const Text('全部語言'),
+                label: Text(l10n.discoverFilterAllLanguages),
                 selected: search.languageFilter == null,
                 onSelected: (_) => context
                     .read<CatalogSearchController>()
@@ -264,11 +270,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ],
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Text(
-            '法域提示：目前公版目錄依美國版權法（Project Gutenberg）判定；若您位於其他地區，請自行確認當地版權法規。',
-            style: TextStyle(fontSize: 12),
+            l10n.discoverRegionDisclaimer,
+            style: const TextStyle(fontSize: 12),
           ),
         ),
         if (search.error != null)
@@ -287,10 +293,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         if (search.isSearching || isImporting) const LinearProgressIndicator(),
         Expanded(
           child: search.results.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('輸入關鍵字搜尋合法公版經典，或直接點「搜尋」瀏覽熱門中文公版書。'),
+                    padding: const EdgeInsets.all(24),
+                    child: Text(l10n.discoverEmptyPrompt),
                   ),
                 )
               : ListView.builder(
@@ -308,7 +314,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                       .read<CatalogSearchController>()
                                       .loadMore(),
                             child: Text(
-                              search.isLoadingMore ? '載入中…' : '載入更多結果',
+                              search.isLoadingMore
+                                  ? l10n.discoverLoadingMore
+                                  : l10n.discoverLoadMore,
                             ),
                           ),
                         ),
@@ -327,13 +335,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         title: Text(book.title),
                         subtitle: Text(
                           '${book.displayAuthor} · ${book.sourceName}'
-                          '${decision.canImportFullText ? '' : '（未確認公版，僅供參考）'}',
+                          '${decision.canImportFullText ? '' : l10n.discoverUnverifiedSuffix}',
                         ),
                         trailing: FilledButton.tonal(
                           onPressed: (!canDownload || isImporting)
                               ? null
                               : () => _handleCatalogImport(book),
-                          child: Text(canDownload ? '匯入' : '受限'),
+                          child: Text(
+                            canDownload
+                                ? l10n.discoverImportAction
+                                : l10n.discoverRestrictedAction,
+                          ),
                         ),
                       ),
                     );
@@ -344,7 +356,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  Widget _buildLocalImportTab(BuildContext context) {
+  Widget _buildLocalImportTab(BuildContext context, AppLocalizations l10n) {
     final isImporting = context.select<LibraryController, bool>(
       (c) => c.isImporting,
     );
@@ -366,20 +378,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '匯入您裝置上的電子書',
+                  l10n.discoverLocalCardTitle,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  '• 支援格式：無 DRM 的 EPUB（.epub）、純文字（.txt，自動辨識 UTF-8 / UTF-16 / 繁體 Big5 / 簡體 GBK）、以及書天下 BookPack（.wbook.zip）。\n'
-                  '• 安全防護：自動於背景執行緒解析，並具備檔案上限、Zip-Slip 與 Zip Bomb 防護。\n'
-                  '• 匯入前須先完成個人合法權利聲明。',
-                ),
+                Text(l10n.discoverLocalCardBody),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: isImporting ? null : _handlePickLocalFile,
                   icon: const Icon(Icons.folder_open),
-                  label: Text(isImporting ? '正在解析與匯入…' : '選擇本地檔案'),
+                  label: Text(
+                    isImporting
+                        ? l10n.discoverImporting
+                        : l10n.discoverPickLocalFile,
+                  ),
                 ),
               ],
             ),

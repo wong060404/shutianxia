@@ -2,16 +2,22 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shutianxia/app/app_container.dart';
+import 'package:shutianxia/core/locale_preference.dart';
 import 'package:shutianxia/data/local/ai_key_store.dart';
 import 'package:shutianxia/data/local/ios_backup_control.dart';
 import 'package:shutianxia/data/local/storage_paths.dart';
 import 'package:shutianxia/domain/models/book.dart';
 import 'package:shutianxia/features/reader/reader_screen.dart';
+import 'package:shutianxia/l10n/app_localizations.dart';
 
 void main() {
   testWidgets(
@@ -54,7 +60,20 @@ void main() {
         await tester.pumpWidget(
           MultiProvider(
             providers: container.providers,
-            child: MaterialApp(home: ReaderScreen(bookId: book.id)),
+            child: MaterialApp(
+              locale: AppLocalePreference.localeZhHant,
+              supportedLocales: const [
+                AppLocalePreference.localeZhHant,
+                AppLocalePreference.localeZhHans,
+              ],
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+              ],
+              home: ReaderScreen(bookId: book.id),
+            ),
           ),
         );
         await tester.pump();
