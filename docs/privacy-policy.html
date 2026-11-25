@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>書天下（ShuTianXia）隱私權政策 / 隐私权政策</title>
+  <style>
+    :root {
+      --bg: #faf8f3;
+      --card: #ffffff;
+      --text: #1f1d1a;
+      --muted: #5a534a;
+      --accent: #7a5337;
+      --border: #e5dfd3;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121417;
+        --card: #1b1f24;
+        --text: #dde2e8;
+        --muted: #9ba4b0;
+        --accent: #d3a47b;
+        --border: #2c323a;
+      }
+    }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "PingFang SC", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 28px 36px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 1.5rem; margin: 0; }
+    h2 { font-size: 1.15rem; margin-top: 28px; color: var(--accent); }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .lang-switch button {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .lang-switch button.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+    .hidden { display: none; }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1 id="page-title">書天下（ShuTianXia）隱私權政策</h1>
+        <div class="meta" id="page-meta">生效日期：2026-11-25 · 版本 1.0</div>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Language switch">
+        <button id="btn-hant" class="active" type="button" onclick="setLang('hant')">繁體中文</button>
+        <button id="btn-hans" type="button" onclick="setLang('hans')">简体中文</button>
+      </div>
+    </header>
+
+    <article id="content-hant">
+      <p><strong>書天下（ShuTianXia）</strong>是一款以「純本地優先、零追蹤」為核心原則的中文電子書閱讀器。我們沒有自家後端伺服器、不要求註冊帳號、不內建任何廣告或行為分析追蹤 SDK。</p>
+
+      <h2>1. 我們不收集哪些資料</h2>
+      <ul>
+        <li>我們<strong>不收集</strong>您的姓名、電子郵件、電話號碼、裝置廣告識別碼（IDFA / AAID）或精確定位資料。</li>
+        <li>我們<strong>不收集</strong>使用行為分析（Analytics）、當機回報遙測（Crash Telemetry）或跨應用追蹤資訊。</li>
+        <li>您從本機匯入的電子書、書架清單與閱讀進度<strong>不會</strong>上傳至開發者的任何伺服器。</li>
+      </ul>
+
+      <h2>2. 本機裝置儲存</h2>
+      <ul>
+        <li>書架索引、閱讀進度與使用者自帶檔案儲存在您裝置的應用程式私有目錄中；公版書下載檔案與匯出暫存包依平台儲存規範排除於系統雲端備份之外。</li>
+        <li>若您選擇填入第三方 AI API Key（BYOK 模式），該金鑰僅加密儲存在裝置的系統安全儲存區（iOS Keychain / Android EncryptedSharedPreferences），絕不寫入純文字設定檔或日誌。</li>
+        <li>您可以隨時在 App 內刪除單本書籍或直接移除應用程式，立即清除所有本機資料。</li>
+      </ul>
+
+      <h2>3. 由您主動觸發的第三方網路請求</h2>
+      <ul>
+        <li><strong>公版書目錄搜尋與下載</strong>：當您主動於「找書」搜尋或下載公版書時，App 會透過 HTTPS 將搜尋關鍵字送至您選擇的公版書目錄服務（預設為 <code>gutendex.com</code> / Project Gutenberg）。</li>
+        <li><strong>可選 BYOK 遠端 AI 章節標題建議</strong>：此功能預設關閉。僅當您自行啟用、填入自己的遠端 HTTPS API Key 並手動點擊「建議章節標題」時，App 會在<strong>先向您清楚揭露傳送範圍與目標網域並取得您的明確同意</strong>後，僅傳送前 24 章、每章開頭最多 500 字至您指定的第三方 AI 服務商（不傳送整書全文，亦不連線本機區域網路）。該第三方服務商對所接收片段之處理適用其各自之隱私權政策。</li>
+      </ul>
+
+      <h2>4. 智慧財產權與版權法域說明</h2>
+      <ul>
+        <li>本應用不內建任何書籍，亦不支援或破解任何受 DRM 保護之檔案。</li>
+        <li>Project Gutenberg 目錄之公版狀態依美國版權法認定；若您位於其他國家或地區，請自行確認是否符合當地版權法規。</li>
+      </ul>
+
+      <h2>5. 聯絡我們</h2>
+      <p>如對本隱私權政策或資料保護有任何疑問，請透過 App Store 開發者支援頁面或專案支援信箱與我們聯繫（請於上架前替換為您的實際支援信箱：<code>support@shutianxia.app</code>）。</p>
+    </article>
+
+    <article id="content-hans" class="hidden" lang="zh-Hans">
+      <p><strong>书天下（ShuTianXia）</strong>是一款以“纯本地优先、零追踪”为核心原则的中文电子书阅读器。我们没有自家后端服务器、不要求注册账号、不内置任何广告或行为分析追踪 SDK。</p>
+
+      <h2>1. 我们不收集哪些数据</h2>
+      <ul>
+        <li>我们<strong>不收集</strong>您的姓名、电子邮箱、电话号码、设备广告标识符（IDFA / AAID）或精确定位数据。</li>
+        <li>我们<strong>不收集</strong>使用行为分析（Analytics）、崩溃上报遥测（Crash Telemetry）或跨应用追踪信息。</li>
+        <li>您从本机导入的电子书、书架列表与阅读进度<strong>不会</strong>上传至开发者的任何服务器。</li>
+      </ul>
+
+      <h2>2. 本机设备存储</h2>
+      <ul>
+        <li>书架索引、阅读进度与用户自带文件存储在您设备的应用私有目录中；公版书下载文件与导出临时包依平台存储规范排除于系统云端备份之外。</li>
+        <li>若您选择填入第三方 AI API Key（BYOK 模式），该密钥仅加密存储在设备的系统安全存储区（iOS Keychain / Android EncryptedSharedPreferences），绝不写入明文配置文件或日志。</li>
+        <li>您可以随时在 App 内删除单本书籍或直接卸载应用，立即清除全部本机数据。</li>
+      </ul>
+
+      <h2>3. 由您主动触发的第三方网络请求</h2>
+      <ul>
+        <li><strong>公版书目录搜索与下载</strong>：当您主动在“找书”搜索或下载公版书时，App 会通过 HTTPS 将搜索关键词发送至您选择的公版书目录服务（默认为 <code>gutendex.com</code> / Project Gutenberg）。</li>
+        <li><strong>可选 BYOK 远程 AI 章节标题建议</strong>：此功能默认关闭。仅当您自行启用、填入自己的远程 HTTPS API Key 并手动点击“建议章节标题”时，App 会在<strong>先向您清楚披露发送范围与目标域名并取得您的明确同意</strong>后，仅发送前 24 章、每章开头最多 500 字至您指定的第三方 AI 服务商（不发送整书全文，也不连接本机局域网）。该第三方服务商对所接收片段的处理适用其各自的隐私权政策。</li>
+      </ul>
+
+      <h2>4. 知识产权与版权法域说明</h2>
+      <ul>
+        <li>本应用不内置任何书籍，也不支持或破解任何受 DRM 保护的文件。</li>
+        <li>Project Gutenberg 目录的公版状态依美国版权法认定；若您位于其他国家或地区，请自行确认是否符合当地版权法规。</li>
+      </ul>
+
+      <h2>5. 联系我们</h2>
+      <p>如对本隐私权政策或数据保护有任何疑问，请通过 App Store 开发者支持页面或项目支持邮箱与我们联系（请于上架前替换为您的实际支持邮箱：<code>support@shutianxia.app</code>）。</p>
+    </article>
+
+    <footer>
+      書天下（ShuTianXia） · 純靜態無追蹤隱私權政策頁面（可直接託管於 GitHub Pages）。
+    </footer>
+  </main>
+
+  <script>
+    function setLang(lang) {
+      const isHant = lang === 'hant';
+      document.documentElement.lang = isHant ? 'zh-Hant' : 'zh-Hans';
+      document.getElementById('content-hant').classList.toggle('hidden', !isHant);
+      document.getElementById('content-hans').classList.toggle('hidden', isHant);
+      document.getElementById('btn-hant').classList.toggle('active', isHant);
+      document.getElementById('btn-hans').classList.toggle('active', !isHant);
+      document.getElementById('page-title').textContent = isHant
+        ? '書天下（ShuTianXia）隱私權政策'
+        : '书天下（ShuTianXia）隐私权政策';
+      document.getElementById('page-meta').textContent = isHant
+        ? '生效日期：2026-11-25 · 版本 1.0'
+        : '生效日期：2026-11-25 · 版本 1.0';
+    }
+  </script>
+</body>
+</html>
