@@ -2,6 +2,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/design_tokens.dart';
+import '../../app/widgets/book_cover.dart';
+import '../../app/widgets/editorial_art.dart';
+import '../../app/widgets/motion.dart';
 import '../../app/widgets/state_banner.dart';
 import '../../core/locale_preference.dart';
 import '../../domain/models/catalog_book.dart';
@@ -12,11 +16,7 @@ import '../../state/locale_controller.dart';
 import '../../state/search_controller.dart';
 import '../book/book_detail_screen.dart';
 
-/// Discover & Import screen supporting:
-/// 1. Extensible public-domain catalog search (with copyright == false badge &
-///    regional public-domain disclaimer).
-/// 2. Local `.epub` / `.txt` / `.wbook.zip` import strictly gated behind user
-///    rights attestation before parsing any full-text bytes.
+/// Polished Discover & Local Import screen in ShuTianXia's cohesive visual style.
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key, this.onImported});
 
@@ -98,7 +98,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (!mounted || importCopy == null) return;
       if (!importCopy) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          FadeSlidePageRoute<void>(
             builder: (_) => BookDetailScreen(bookId: dup.id),
           ),
         );
@@ -124,7 +124,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return;
     }
 
-    // Legal invariant: ask user attestation BEFORE reading/parsing full text.
     final attested = await _confirmAttestation(picked.name);
     if (!mounted || !attested) {
       return;
@@ -153,7 +152,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (!mounted || importCopy == null) return;
       if (!importCopy) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          FadeSlidePageRoute<void>(
             builder: (_) => BookDetailScreen(bookId: dup.id),
           ),
         );
@@ -183,11 +182,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           TabBar(
             tabs: [
               Tab(
-                icon: const Icon(Icons.public),
+                icon: const Icon(Icons.public, size: 19),
                 text: l10n.discoverTabCatalog,
               ),
               Tab(
-                icon: const Icon(Icons.upload_file_outlined),
+                icon: const Icon(Icons.upload_file_outlined, size: 19),
                 text: l10n.discoverTabLocal,
               ),
             ],
@@ -206,6 +205,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _buildCatalogTab(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final search = context.watch<CatalogSearchController>();
     final isImporting = context.select<LibraryController, bool>(
       (c) => c.isImporting,
@@ -217,7 +218,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
           child: Row(
             children: [
               Expanded(
@@ -226,8 +227,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     hintText: l10n.discoverSearchHint,
-                    border: const OutlineInputBorder(),
-                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 20),
                   ),
                   onSubmitted: (value) {
                     if (value.trim().isNotEmpty) {
@@ -270,11 +270,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(DesignTokens.radiusButton),
+          ),
           child: Text(
             l10n.discoverRegionDisclaimer,
-            style: const TextStyle(fontSize: 12),
+            style: theme.textTheme.bodySmall,
           ),
         ),
         if (search.error != null)
@@ -295,17 +301,31 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           child: search.results.isEmpty
               ? Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(l10n.discoverEmptyPrompt),
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const BrandEmblem(size: 88),
+                        const SizedBox(height: 16),
+                        Text(
+                          l10n.discoverEmptyPrompt,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
                   ),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                   itemCount: search.results.length + (search.hasMore ? 1 : 0),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     if (index == search.results.length) {
                       return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Center(
                           child: OutlinedButton(
                             onPressed: search.isLoadingMore
@@ -329,22 +349,53 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         decision.canImportFullText &&
                         book.hasDownloadableFormat;
 
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        title: Text(book.title),
-                        subtitle: Text(
-                          '${book.displayAuthor} · ${book.sourceName}'
-                          '${decision.canImportFullText ? '' : l10n.discoverUnverifiedSuffix}',
-                        ),
-                        trailing: FilledButton.tonal(
-                          onPressed: (!canDownload || isImporting)
-                              ? null
-                              : () => _handleCatalogImport(book),
-                          child: Text(
-                            canDownload
-                                ? l10n.discoverImportAction
-                                : l10n.discoverRestrictedAction,
+                    return StaggeredEntrance(
+                      index: index,
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              BookCover(
+                                bookKey: book.sourceKey,
+                                title: book.title,
+                                width: 48,
+                                height: 68,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      book.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${book.displayAuthor} · ${book.sourceName}'
+                                      '${decision.canImportFullText ? '' : l10n.discoverUnverifiedSuffix}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.tonal(
+                                onPressed: (!canDownload || isImporting)
+                                    ? null
+                                    : () => _handleCatalogImport(book),
+                                child: Text(
+                                  canDownload
+                                      ? l10n.discoverImportAction
+                                      : l10n.discoverRestrictedAction,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -357,13 +408,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _buildLocalImportTab(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
     final isImporting = context.select<LibraryController, bool>(
       (c) => c.isImporting,
     );
     final error = context.select<LibraryController, String?>((c) => c.error);
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       children: [
         if (error != null)
           StateBanner(
@@ -377,20 +429,34 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.discoverLocalCardTitle,
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    const VermilionSealDot(size: 8),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.discoverLocalCardTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(l10n.discoverLocalCardBody),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: isImporting ? null : _handlePickLocalFile,
-                  icon: const Icon(Icons.folder_open),
-                  label: Text(
-                    isImporting
-                        ? l10n.discoverImporting
-                        : l10n.discoverPickLocalFile,
+                const SizedBox(height: 12),
+                Text(
+                  l10n.discoverLocalCardBody,
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: isImporting ? null : _handlePickLocalFile,
+                    icon: const Icon(Icons.folder_open),
+                    label: Text(
+                      isImporting
+                          ? l10n.discoverImporting
+                          : l10n.discoverPickLocalFile,
+                    ),
                   ),
                 ),
               ],

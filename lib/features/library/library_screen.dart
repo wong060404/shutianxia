@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/widgets/book_cover.dart';
+import '../../app/widgets/editorial_art.dart';
+import '../../app/widgets/motion.dart';
 import '../../app/widgets/state_banner.dart';
 import '../../domain/models/book.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/library_controller.dart';
 import '../book/book_detail_screen.dart';
 
-/// Main bookshelf listing all locally imported books with progress and license badges.
+/// Main bookshelf showcasing tactile hardcover [BookCover] cards, staggered
+/// entrance motion, tactile press scale, and Hero transitions to [BookDetailScreen].
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key, this.onGoDiscover});
 
@@ -16,6 +20,9 @@ class LibraryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     final books = context.select<LibraryController, List<BookSummary>>(
       (c) => c.books,
     );
@@ -41,31 +48,30 @@ class LibraryScreen extends StatelessWidget {
           child: books.isEmpty
               ? Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(28),
+                    padding: const EdgeInsets.all(32),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.menu_book_outlined,
-                          size: 56,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        const SizedBox(height: 16),
+                        const BrandEmblem(size: 120),
+                        const SizedBox(height: 20),
                         Text(
                           l10n.libraryEmptyTitle,
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: theme.textTheme.titleLarge,
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         Text(
                           l10n.libraryEmptySubtitle,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                           textAlign: TextAlign.center,
                         ),
                         if (onGoDiscover != null) ...[
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 24),
                           FilledButton.icon(
                             onPressed: onGoDiscover,
-                            icon: const Icon(Icons.add),
+                            icon: const Icon(Icons.explore_outlined),
                             label: Text(l10n.tabDiscover),
                           ),
                         ],
@@ -74,51 +80,97 @@ class LibraryScreen extends StatelessWidget {
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                   itemCount: books.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final book = books[index];
                     final percent = (book.progress * 100).round();
-                    return Card(
-                      child: ListTile(
-                        title: Text(
-                          book.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 4),
-                            Text(
-                              l10n.libraryBookMeta(
-                                book.author,
-                                book.chapterCount,
-                                book.wordCount,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 6),
-                            LinearProgressIndicator(value: book.progress),
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                LicensePill(license: book.license),
-                                Text(l10n.libraryReadPercent(percent)),
-                              ],
-                            ),
-                          ],
-                        ),
+                    return StaggeredEntrance(
+                      index: index,
+                      child: PressScaleCard(
                         onTap: () {
                           Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            FadeSlidePageRoute<void>(
                               builder: (_) => BookDetailScreen(bookId: book.id),
                             ),
                           );
                         },
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                BookCover(
+                                  bookKey: book.id,
+                                  title: book.title,
+                                  author: book.author,
+                                  width: 64,
+                                  height: 92,
+                                  heroTag: 'book-cover-${book.id}',
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        book.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleMedium,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        l10n.libraryBookMeta(
+                                          book.author,
+                                          book.chapterCount,
+                                          book.wordCount,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(4),
+                                        child: LinearProgressIndicator(
+                                          value: book.progress,
+                                          minHeight: 5,
+                                          backgroundColor:
+                                              scheme.surfaceContainerHighest,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          LicensePill(license: book.license),
+                                          Text(
+                                            l10n.libraryReadPercent(percent),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                  color: book.progress > 0
+                                                      ? scheme.primary
+                                                      : scheme.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     );
                   },

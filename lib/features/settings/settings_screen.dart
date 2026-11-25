@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/widgets/editorial_art.dart';
 import '../../app/widgets/state_banner.dart';
 import '../../core/locale_preference.dart';
 import '../../domain/models/app_settings.dart';
@@ -8,12 +9,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/locale_controller.dart';
 import '../../state/settings_controller.dart';
 
-/// Global Settings screen:
-/// - Instant Traditional / Simplified Chinese switch
-/// - Light / Dark / System theme mode
-/// - Remote HTTPS-only BYOK AI configuration (no external payment links per
-///   Apple Guideline 3.1.1; no local LLM per v1 scope)
-/// - Transparent privacy & legal disclosures + open-source licenses
+/// Polished Settings screen arranged in clean Xuan-paper stationery cards.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -93,9 +89,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _sectionHeader(BuildContext context, String title) {
+    return Row(
+      children: [
+        const VermilionSealDot(size: 8),
+        const SizedBox(width: 8),
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
     final localePref = context.select<LocaleController, AppLocalePreference>(
       (c) => c.preference,
     );
@@ -108,7 +115,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final error = context.select<SettingsController, String?>((c) => c.error);
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         if (error != null)
           StateBanner(
@@ -116,163 +123,198 @@ class _SettingsScreenState extends State<SettingsScreen> {
             isError: true,
             onDismiss: () => context.read<SettingsController>().clearError(),
           ),
-        Text(
-          l10n.settingsLanguageSection,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        Text(l10n.settingsLanguageLabel),
-        const SizedBox(height: 10),
-        SegmentedButton<AppLocalePreference>(
-          segments: [
-            ButtonSegment(
-              value: AppLocalePreference.system,
-              label: Text(l10n.languageSystem),
-            ),
-            ButtonSegment(
-              value: AppLocalePreference.zhHant,
-              label: Text(l10n.languageZhHant),
-            ),
-            ButtonSegment(
-              value: AppLocalePreference.zhHans,
-              label: Text(l10n.languageZhHans),
-            ),
-          ],
-          selected: {localePref},
-          onSelectionChanged: (values) {
-            if (values.isNotEmpty) {
-              context.read<LocaleController>().setPreference(values.first);
-            }
-          },
-        ),
-        const SizedBox(height: 16),
-        Text(l10n.settingsThemeLabel),
-        const SizedBox(height: 8),
-        SegmentedButton<AppThemeMode>(
-          segments: [
-            ButtonSegment(
-              value: AppThemeMode.system,
-              label: Text(l10n.themeSystem),
-            ),
-            ButtonSegment(
-              value: AppThemeMode.light,
-              label: Text(l10n.themeLight),
-            ),
-            ButtonSegment(
-              value: AppThemeMode.dark,
-              label: Text(l10n.themeDark),
-            ),
-          ],
-          selected: {settings.themeMode},
-          onSelectionChanged: (values) {
-            if (values.isNotEmpty) {
-              context.read<SettingsController>().updateThemeMode(values.first);
-            }
-          },
-        ),
-        const Divider(height: 32),
-        Text(
-          l10n.settingsAiSection,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        Text(l10n.settingsAiNotice, style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.settingsAiEnableSwitch),
-          value: _aiEnabled,
-          onChanged: (value) => setState(() => _aiEnabled = value),
-        ),
-        TextField(
-          controller: _baseUrlController,
-          decoration: InputDecoration(
-            labelText: l10n.settingsAiBaseUrlLabel,
-            hintText: AppSettings.defaultAiBaseUrl,
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _modelController,
-          decoration: InputDecoration(
-            labelText: l10n.settingsAiModelLabel,
-            hintText: AppSettings.defaultAiModel,
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _apiKeyController,
-          obscureText: true,
-          decoration: InputDecoration(
-            labelText: hasApiKey
-                ? l10n.settingsAiKeySavedLabel
-                : l10n.settingsAiKeyInputLabel,
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton(
-              onPressed: _saveAi,
-              child: Text(l10n.settingsAiSaveButton),
-            ),
-            if (hasApiKey)
-              OutlinedButton(
-                onPressed: () async {
-                  await context.read<SettingsController>().clearApiKey();
-                },
-                child: Text(l10n.settingsAiClearKeyButton),
-              ),
-            if (settings.aiConsentedHost != null)
-              OutlinedButton(
-                onPressed: () async {
-                  await context.read<SettingsController>().revokeAiConsent();
-                },
-                child: Text(
-                  l10n.settingsAiRevokeConsent(settings.aiConsentedHost!),
+        // Card 1: Language & Theme
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionHeader(context, l10n.settingsLanguageSection),
+                const SizedBox(height: 10),
+                Text(
+                  l10n.settingsLanguageLabel,
+                  style: theme.textTheme.bodySmall,
                 ),
-              ),
-          ],
-        ),
-        const Divider(height: 32),
-        Text(
-          l10n.settingsLegalSection,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        Text(l10n.settingsLegalNotice),
-        const SizedBox(height: 8),
-        Text(l10n.settingsDataDisclosure, style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(
-              onPressed: () => _showInAppPrivacySummary(l10n),
-              icon: const Icon(Icons.privacy_tip_outlined),
-              label: Text(l10n.settingsPrivacyPolicyButton),
+                const SizedBox(height: 10),
+                SegmentedButton<AppLocalePreference>(
+                  segments: [
+                    ButtonSegment(
+                      value: AppLocalePreference.system,
+                      label: Text(l10n.languageSystem),
+                    ),
+                    ButtonSegment(
+                      value: AppLocalePreference.zhHant,
+                      label: Text(l10n.languageZhHant),
+                    ),
+                    ButtonSegment(
+                      value: AppLocalePreference.zhHans,
+                      label: Text(l10n.languageZhHans),
+                    ),
+                  ],
+                  selected: {localePref},
+                  onSelectionChanged: (values) {
+                    if (values.isNotEmpty) {
+                      context.read<LocaleController>().setPreference(
+                        values.first,
+                      );
+                    }
+                  },
+                ),
+                const SizedBox(height: 18),
+                Text(l10n.settingsThemeLabel, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 10),
+                SegmentedButton<AppThemeMode>(
+                  segments: [
+                    ButtonSegment(
+                      value: AppThemeMode.system,
+                      label: Text(l10n.themeSystem),
+                    ),
+                    ButtonSegment(
+                      value: AppThemeMode.light,
+                      label: Text(l10n.themeLight),
+                    ),
+                    ButtonSegment(
+                      value: AppThemeMode.dark,
+                      label: Text(l10n.themeDark),
+                    ),
+                  ],
+                  selected: {settings.themeMode},
+                  onSelectionChanged: (values) {
+                    if (values.isNotEmpty) {
+                      context.read<SettingsController>().updateThemeMode(
+                        values.first,
+                      );
+                    }
+                  },
+                ),
+              ],
             ),
-            OutlinedButton.icon(
-              onPressed: () {
-                showLicensePage(
-                  context: context,
-                  applicationName: l10n.appTitle,
-                  applicationVersion: '0.1.0',
-                );
-              },
-              icon: const Icon(Icons.description_outlined),
-              label: Text(l10n.settingsOpenSourceLicensesButton),
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Card 2: Remote BYOK AI
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionHeader(context, l10n.settingsAiSection),
+                const SizedBox(height: 8),
+                Text(l10n.settingsAiNotice, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.settingsAiEnableSwitch),
+                  value: _aiEnabled,
+                  onChanged: (value) => setState(() => _aiEnabled = value),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _baseUrlController,
+                  decoration: InputDecoration(
+                    labelText: l10n.settingsAiBaseUrlLabel,
+                    hintText: AppSettings.defaultAiBaseUrl,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _modelController,
+                  decoration: InputDecoration(
+                    labelText: l10n.settingsAiModelLabel,
+                    hintText: AppSettings.defaultAiModel,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _apiKeyController,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: hasApiKey
+                        ? l10n.settingsAiKeySavedLabel
+                        : l10n.settingsAiKeyInputLabel,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      onPressed: _saveAi,
+                      child: Text(l10n.settingsAiSaveButton),
+                    ),
+                    if (hasApiKey)
+                      OutlinedButton(
+                        onPressed: () async {
+                          await context
+                              .read<SettingsController>()
+                              .clearApiKey();
+                        },
+                        child: Text(l10n.settingsAiClearKeyButton),
+                      ),
+                    if (settings.aiConsentedHost != null)
+                      OutlinedButton(
+                        onPressed: () async {
+                          await context
+                              .read<SettingsController>()
+                              .revokeAiConsent();
+                        },
+                        child: Text(
+                          l10n.settingsAiRevokeConsent(
+                            settings.aiConsentedHost!,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Card 3: Privacy & Legal
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionHeader(context, l10n.settingsLegalSection),
+                const SizedBox(height: 10),
+                Text(l10n.settingsLegalNotice),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.settingsDataDisclosure,
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _showInAppPrivacySummary(l10n),
+                      icon: const Icon(Icons.privacy_tip_outlined, size: 18),
+                      label: Text(l10n.settingsPrivacyPolicyButton),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        showLicensePage(
+                          context: context,
+                          applicationName: l10n.appTitle,
+                          applicationVersion: '0.1.0',
+                        );
+                      },
+                      icon: const Icon(Icons.description_outlined, size: 18),
+                      label: Text(l10n.settingsOpenSourceLicensesButton),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

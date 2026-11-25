@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/widgets/editorial_art.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/library_controller.dart';
 import '../audio/audio_tab_screen.dart';
@@ -8,7 +9,8 @@ import '../discover/discover_screen.dart';
 import '../library/library_screen.dart';
 import '../settings/settings_screen.dart';
 
-/// Four-tab IndexedStack root navigation shell (書架 / 找書 / 聽書 / 設定).
+/// Four-tab IndexedStack root navigation shell styled in ShuTianXia's
+/// Contemporary Eastern Literary Studio aesthetic.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -20,12 +22,15 @@ class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
 
   void _switchTab(int index) {
-    setState(() => _selectedIndex = index);
+    if (_selectedIndex != index) {
+      setState(() => _selectedIndex = index);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final pages = <Widget>[
       LibraryScreen(onGoDiscover: () => _switchTab(1)),
       DiscoverScreen(
@@ -39,33 +44,51 @@ class _HomeShellState extends State<HomeShell> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appTitle)),
+      appBar: AppBar(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const VermilionSealDot(size: 11),
+            const SizedBox(width: 10),
+            Text(l10n.appTitle),
+          ],
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: scheme.outlineVariant),
+        ),
+      ),
       body: IndexedStack(index: _selectedIndex, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _switchTab,
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.menu_book_outlined),
-            selectedIcon: const Icon(Icons.menu_book),
-            label: l10n.tabLibrary,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.explore_outlined),
-            selectedIcon: const Icon(Icons.explore),
-            label: l10n.tabDiscover,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.headphones_outlined),
-            selectedIcon: const Icon(Icons.headphones),
-            label: l10n.tabAudio,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.settings_outlined),
-            selectedIcon: const Icon(Icons.settings),
-            label: l10n.tabSettings,
-          ),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: _switchTab,
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.menu_book_outlined),
+              selectedIcon: const Icon(Icons.menu_book),
+              label: l10n.tabLibrary,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.explore_outlined),
+              selectedIcon: const Icon(Icons.explore),
+              label: l10n.tabDiscover,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.headphones_outlined),
+              selectedIcon: const Icon(Icons.headphones),
+              label: l10n.tabAudio,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings),
+              label: l10n.tabSettings,
+            ),
+          ],
+        ),
       ),
     );
   }

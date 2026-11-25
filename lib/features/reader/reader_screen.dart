@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/theme.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/book.dart';
@@ -13,9 +14,11 @@ import '../../state/settings_controller.dart';
 import 'pagination/text_painter_paginator.dart';
 import 'reader_settings_sheet.dart';
 
-/// Paginated book reader anchored by `charOffset`, with page caching,
-/// lifecycle progress flush, TOC navigation, and viewport-only text-scale
-/// clamping for accessibility compliance.
+/// Immersive paginated book reader featuring:
+/// - Smooth theme color morphing (宣紙 / 古籍 / 松煙)
+/// - Tap-center auto-hiding top/bottom chrome for distraction-free reading
+/// - Tap-left / tap-right smooth animated page turning in addition to swipe
+/// - Viewport-only text-scale clamping so app chrome stays accessibility-friendly
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({
     super.key,
@@ -37,6 +40,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   late int _chapterIndex;
   late int _anchorCharOffset;
   int _currentPageIndex = 0;
+  bool _chromeVisible = true;
 
   PageController? _pageController;
   String? _cachedKey;
@@ -165,6 +169,36 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
   }
 
+  void _handlePageTap(Book book, TapUpDetails details, double viewportWidth) {
+    final dx = details.localPosition.dx;
+    final disableMotion = MediaQuery.of(context).disableAnimations;
+    final turnDuration = disableMotion
+        ? const Duration(milliseconds: 1)
+        : DesignTokens.motionStandard;
+
+    if (dx < viewportWidth * 0.28) {
+      if (_currentPageIndex > 0) {
+        _pageController?.previousPage(
+          duration: turnDuration,
+          curve: DesignTokens.motionCurve,
+        );
+      } else if (_chapterIndex > 0) {
+        _jumpToChapter(book, _chapterIndex - 1);
+      }
+    } else if (dx > viewportWidth * 0.72) {
+      if (_currentPageIndex < _cachedPages.length - 1) {
+        _pageController?.nextPage(
+          duration: turnDuration,
+          curve: DesignTokens.motionCurve,
+        );
+      } else if (_chapterIndex < book.chapters.length - 1) {
+        _jumpToChapter(book, _chapterIndex + 1);
+      }
+    } else {
+      setState(() => _chromeVisible = !_chromeVisible);
+    }
+  }
+
   void _showTocSheet(Book book, AppLocalizations l10n) {
     showModalBottomSheet<void>(
       context: context,
@@ -223,6 +257,11 @@ class _ReaderScreenState extends State<ReaderScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final disableMotion = MediaQuery.of(context).disableAnimations;
+    final animDuration = disableMotion
+        ? Duration.zero
+        : DesignTokens.motionTheme;
+
     final book = context.select<ReaderSessionController, Book?>(
       (controller) => controller.openBook,
     );
@@ -241,124 +280,266 @@ class _ReaderScreenState extends State<ReaderScreen>
     final chapter = book.chapters[safeChapterIndex];
     final palette = readerPaletteFor(settings.readerTheme);
     final textStyle = readerTextStyleFor(settings, palette);
+    final chapterFraction = _cachedPages.isEmpty
+        ? 0.0
+        : (_currentPageIndex + 1) / _cachedPages.length;
+    final overallProgress =
+        (safeChapterIndex + chapterFraction) / book.chapters.length;
 
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
-        backgroundColor: palette.surface,
-        foregroundColor: palette.text,
-        title: Text(
-          chapter.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          IconButton(
-            tooltip: l10n.readerTocTooltip,
-            icon: const Icon(Icons.list),
-            onPressed: () => _showTocSheet(book, l10n),
-          ),
-          IconButton(
-            tooltip: l10n.readerSettingsTooltip,
-            icon: const Icon(Icons.text_fields),
-            onPressed: _showSettingsSheet,
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final pageWidth = (constraints.maxWidth - 40).clamp(
-                    80.0,
-                    double.infinity,
-                  );
-                  final pageHeight = (constraints.maxHeight - 24).clamp(
-                    80.0,
-                    double.infinity,
-                  );
+      body: AnimatedContainer(
+        duration: animDuration,
+        curve: DesignTokens.motionCurve,
+        color: palette.background,
+        child: SafeArea(
+          child: Stack(
+            children: [
+              // Main paginated book canvas (always occupies full readable area).
+              Positioned.fill(
+                child: Column(
+                  children: [
+                    // Subtle chapter header reserve so text never collides with top chrome.
+                    const SizedBox(height: 52),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final pageWidth = (constraints.maxWidth - 44).clamp(
+                            80.0,
+                            double.infinity,
+                          );
+                          final pageHeight = (constraints.maxHeight - 24).clamp(
+                            80.0,
+                            double.infinity,
+                          );
 
-                  _ensurePaginated(
-                    chapter: chapter,
-                    width: pageWidth,
-                    height: pageHeight,
-                    settings: settings,
-                    palette: palette,
-                  );
+                          _ensurePaginated(
+                            chapter: chapter,
+                            width: pageWidth,
+                            height: pageHeight,
+                            settings: settings,
+                            palette: palette,
+                          );
 
-                  if (_cachedPages.isEmpty) {
-                    return Center(
-                      child: Text(
-                        l10n.readerEmptyChapter,
-                        style: TextStyle(color: palette.secondaryText),
-                      ),
-                    );
-                  }
+                          if (_cachedPages.isEmpty) {
+                            return Center(
+                              child: Text(
+                                l10n.readerEmptyChapter,
+                                style: TextStyle(color: palette.secondaryText),
+                              ),
+                            );
+                          }
 
-                  // Accessibility rule: clamp system text scaling ONLY inside
-                  // the paginated reader body viewport.
-                  return MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.0,
-                    child: PageView.builder(
-                      controller: _pageController,
-                      itemCount: _cachedPages.length,
-                      onPageChanged: (index) => _onPageChanged(book, index),
-                      itemBuilder: (_, index) {
-                        final page = _cachedPages[index];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            child: Text(page.text, style: textStyle),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
-            Container(
-              color: palette.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  TextButton(
-                    onPressed: safeChapterIndex > 0
-                        ? () => _jumpToChapter(book, safeChapterIndex - 1)
-                        : null,
-                    child: Text(l10n.readerPrevChapter),
-                  ),
-                  Expanded(
-                    child: Text(
-                      l10n.readerFooterStatus(
-                        safeChapterIndex + 1,
-                        book.chapters.length,
-                        _cachedPages.isEmpty ? 0 : _currentPageIndex + 1,
-                        _cachedPages.length,
-                      ),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: palette.secondaryText,
-                        fontSize: 13,
+                          return GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTapUp: (details) => _handlePageTap(
+                              book,
+                              details,
+                              constraints.maxWidth,
+                            ),
+                            child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.0,
+                              child: PageView.builder(
+                                controller: _pageController,
+                                itemCount: _cachedPages.length,
+                                onPageChanged: (index) =>
+                                    _onPageChanged(book, index),
+                                itemBuilder: (_, index) {
+                                  final page = _cachedPages[index];
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 22,
+                                      vertical: 12,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.topLeft,
+                                      child: Text(page.text, style: textStyle),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: safeChapterIndex < book.chapters.length - 1
-                        ? () => _jumpToChapter(book, safeChapterIndex + 1)
-                        : null,
-                    child: Text(l10n.readerNextChapter),
-                  ),
-                ],
+                    // Subtle persistent progress hairline + bottom chrome space.
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: overallProgress.clamp(0.0, 1.0),
+                                minHeight: 2.5,
+                                color: palette.accent,
+                                backgroundColor: palette.border,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${(overallProgress * 100).round()}%',
+                            style: TextStyle(
+                              color: palette.secondaryText,
+                              fontSize: 11,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 52),
+                  ],
+                ),
               ),
-            ),
-          ],
+
+              // Auto-hiding Top AppBar Overlay
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: !_chromeVisible,
+                  child: AnimatedSlide(
+                    offset: _chromeVisible ? Offset.zero : const Offset(0, -1),
+                    duration: animDuration,
+                    curve: DesignTokens.motionCurve,
+                    child: AnimatedOpacity(
+                      opacity: _chromeVisible ? 1.0 : 0.0,
+                      duration: animDuration,
+                      child: Container(
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          border: Border(
+                            bottom: BorderSide(color: palette.border),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: Icon(
+                                Icons.arrow_back_ios_new,
+                                size: 18,
+                                color: palette.text,
+                              ),
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                            Expanded(
+                              child: Text(
+                                chapter.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.text,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: l10n.readerTocTooltip,
+                              icon: Icon(Icons.list, color: palette.text),
+                              onPressed: () => _showTocSheet(book, l10n),
+                            ),
+                            IconButton(
+                              tooltip: l10n.readerSettingsTooltip,
+                              icon: Icon(
+                                Icons.text_fields,
+                                color: palette.text,
+                              ),
+                              onPressed: _showSettingsSheet,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Auto-hiding Bottom Chapter Controls Overlay
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: !_chromeVisible,
+                  child: AnimatedSlide(
+                    offset: _chromeVisible ? Offset.zero : const Offset(0, 1),
+                    duration: animDuration,
+                    curve: DesignTokens.motionCurve,
+                    child: AnimatedOpacity(
+                      opacity: _chromeVisible ? 1.0 : 0.0,
+                      duration: animDuration,
+                      child: Container(
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          border: Border(
+                            top: BorderSide(color: palette.border),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            TextButton(
+                              onPressed: safeChapterIndex > 0
+                                  ? () => _jumpToChapter(
+                                      book,
+                                      safeChapterIndex - 1,
+                                    )
+                                  : null,
+                              child: Text(l10n.readerPrevChapter),
+                            ),
+                            Expanded(
+                              child: Text(
+                                l10n.readerFooterStatus(
+                                  safeChapterIndex + 1,
+                                  book.chapters.length,
+                                  _cachedPages.isEmpty
+                                      ? 0
+                                      : _currentPageIndex + 1,
+                                  _cachedPages.length,
+                                ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: palette.secondaryText,
+                                  fontSize: 12.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed:
+                                  safeChapterIndex < book.chapters.length - 1
+                                  ? () => _jumpToChapter(
+                                      book,
+                                      safeChapterIndex + 1,
+                                    )
+                                  : null,
+                              child: Text(l10n.readerNextChapter),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

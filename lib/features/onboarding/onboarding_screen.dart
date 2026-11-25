@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/design_tokens.dart';
+import '../../app/widgets/book_cover.dart';
+import '../../app/widgets/editorial_art.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/settings_controller.dart';
 
-/// Lightweight 3-step onboarding explaining ShuTianXia's local-first privacy,
-/// deterministic legal sources, and optional remote BYOK AI + audiobook roadmap.
+/// Polished 3-step editorial onboarding introducing ShuTianXia's local-first
+/// privacy, legal sources, and reserved multi-role audiobook experience.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -30,26 +33,75 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final disableMotion = MediaQuery.of(context).disableAnimations;
+
     final pages = [
       (
-        icon: Icons.menu_book_outlined,
+        visual: const BrandEmblem(size: 136),
         title: l10n.onboardingTitle1,
         body: l10n.onboardingBody1,
       ),
       (
-        icon: Icons.verified_user_outlined,
+        visual: SizedBox(
+          height: 136,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Transform.rotate(
+                angle: -0.07,
+                alignment: Alignment.bottomRight,
+                child: const BookCover(
+                  bookKey: 'onboarding-1',
+                  title: '三國演義',
+                  width: 64,
+                  height: 92,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const BookCover(
+                bookKey: 'onboarding-2',
+                title: '紅樓夢',
+                width: 76,
+                height: 110,
+              ),
+              const SizedBox(width: 8),
+              Transform.rotate(
+                angle: 0.07,
+                alignment: Alignment.bottomLeft,
+                child: const BookCover(
+                  bookKey: 'onboarding-3',
+                  title: '詩經',
+                  width: 64,
+                  height: 92,
+                ),
+              ),
+            ],
+          ),
+        ),
         title: l10n.onboardingTitle2,
         body: l10n.onboardingBody2,
       ),
       (
-        icon: Icons.auto_awesome_outlined,
+        visual: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const BrandEmblem(size: 86),
+              const SizedBox(height: 8),
+              const AudiobookWaveArt(height: 44),
+            ],
+          ),
+        ),
         title: l10n.onboardingTitle3,
         body: l10n.onboardingBody3,
       ),
     ];
 
     final isLast = _pageIndex == pages.length - 1;
-    final theme = Theme.of(context);
 
     return Scaffold(
       body: SafeArea(
@@ -57,9 +109,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           children: [
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _finish,
-                child: Text(l10n.actionSkip),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8, top: 4),
+                child: TextButton(
+                  onPressed: _finish,
+                  child: Text(l10n.actionSkip),
+                ),
               ),
             ),
             Expanded(
@@ -70,25 +125,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 itemBuilder: (_, index) {
                   final item = pages[index];
                   return Padding(
-                    padding: const EdgeInsets.all(32),
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          item.icon,
-                          size: 64,
-                          color: theme.colorScheme.primary,
-                        ),
-                        const SizedBox(height: 24),
+                        item.visual,
+                        const SizedBox(height: 32),
                         Text(
                           item.title,
                           style: theme.textTheme.headlineSmall,
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         Text(
                           item.body,
-                          style: theme.textTheme.bodyLarge,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -98,24 +151,49 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('${_pageIndex + 1} / ${pages.length}'),
+                  Row(
+                    children: List.generate(pages.length, (i) {
+                      final active = i == _pageIndex;
+                      return AnimatedContainer(
+                        duration: disableMotion
+                            ? Duration.zero
+                            : DesignTokens.motionStandard,
+                        curve: DesignTokens.motionCurve,
+                        margin: const EdgeInsets.only(right: 6),
+                        width: active ? 24 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: active ? scheme.primary : scheme.outline,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      );
+                    }),
+                  ),
                   FilledButton(
                     onPressed: () {
                       if (isLast) {
                         _finish();
                       } else {
                         _controller.nextPage(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOut,
+                          duration: disableMotion
+                              ? Duration.zero
+                              : DesignTokens.motionStandard,
+                          curve: DesignTokens.motionCurve,
                         );
                       }
                     },
-                    child: Text(
-                      isLast ? l10n.actionGetStarted : l10n.actionNext,
+                    child: AnimatedSwitcher(
+                      duration: disableMotion
+                          ? Duration.zero
+                          : DesignTokens.motionFast,
+                      child: Text(
+                        isLast ? l10n.actionGetStarted : l10n.actionNext,
+                        key: ValueKey(isLast),
+                      ),
                     ),
                   ),
                 ],

@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app/widgets/book_cover.dart';
+import '../../app/widgets/editorial_art.dart';
+import '../../app/widgets/motion.dart';
 import '../../app/widgets/state_banner.dart';
 import '../../core/locale_preference.dart';
 import '../../data/bookpack/bookpack_service.dart';
@@ -15,9 +18,9 @@ import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
 import '../reader/reader_screen.dart';
 
-/// Book details screen: metadata, reading launcher, BYOK AI chapter title card
-/// (with Apple 5.1.2(i) Consent Gate & one-tap restore), multi-role audiobook
-/// script preview reservation, compliant BookPack export, and deletion.
+/// Polished editorial Book Details screen featuring Hero cloth-bound BookCover,
+/// Consent-gated BYOK AI chapter labeling + one-tap restore, multi-role
+/// audiobook wave preview, compliant BookPack export, and deletion.
 class BookDetailScreen extends StatefulWidget {
   const BookDetailScreen({super.key, required this.bookId});
 
@@ -135,7 +138,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     );
     if (!mounted || file == null) return;
 
-    // Pass explicit sharePositionOrigin to prevent iPad popover crash on iOS.
     final renderBox = context.findRenderObject() as RenderBox?;
     final origin = renderBox == null
         ? const Rect.fromLTWH(0, 0, 1, 1)
@@ -185,6 +187,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     final isLoading = context.select<ReaderSessionController, bool>(
       (c) => c.isLoadingBook,
     );
@@ -223,70 +228,138 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [
-                Text(
-                  book.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l10n.libraryBookMeta(
-                    book.author,
-                    book.chapters.length,
-                    book.wordCount,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    LicensePill(license: book.license),
-                    Chip(
-                      label: Text(book.sourceName),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-                if (book.description.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(book.description),
-                ],
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ReaderScreen(
-                          bookId: book.id,
-                          initialChapterIndex: progress?.chapterIndex ?? 0,
-                          initialCharOffset: progress?.charOffset ?? 0,
+                // Editorial Hero Header Card
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            BookCover(
+                              bookKey: book.id,
+                              title: book.title,
+                              author: book.author,
+                              width: 96,
+                              height: 138,
+                              heroTag: 'book-cover-${book.id}',
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    book.title,
+                                    style: theme.textTheme.headlineSmall,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    l10n.libraryBookMeta(
+                                      book.author,
+                                      book.chapters.length,
+                                      book.wordCount,
+                                    ),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      LicensePill(license: book.license),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: scheme.surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          book.sourceName,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.chrome_reader_mode_outlined),
-                  label: Text(
-                    (progress != null && progress.percent > 0)
-                        ? l10n.bookDetailContinueReading(
-                            (progress.percent * 100).round(),
-                          )
-                        : l10n.bookDetailStartReading,
+                        if (book.description.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            book.description,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                FadeSlidePageRoute<void>(
+                                  builder: (_) => ReaderScreen(
+                                    bookId: book.id,
+                                    initialChapterIndex:
+                                        progress?.chapterIndex ?? 0,
+                                    initialCharOffset:
+                                        progress?.charOffset ?? 0,
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.chrome_reader_mode_outlined),
+                            label: Text(
+                              (progress != null && progress.percent > 0)
+                                  ? l10n.bookDetailContinueReading(
+                                      (progress.percent * 100).round(),
+                                    )
+                                  : l10n.bookDetailStartReading,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
+                // AI Chapter Title Card
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          l10n.bookDetailAiCardTitle,
-                          style: Theme.of(context).textTheme.titleMedium,
+                        Row(
+                          children: [
+                            const VermilionSealDot(size: 8),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.bookDetailAiCardTitle,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 6),
-                        Text(l10n.bookDetailAiCardDesc),
+                        Text(
+                          l10n.bookDetailAiCardDesc,
+                          style: theme.textTheme.bodySmall,
+                        ),
                         if (aiStatus != null) ...[
                           const SizedBox(height: 8),
                           StateBanner(message: aiStatus),
@@ -321,19 +394,37 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
+                // Multi-Role Audiobook Reservation Card
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          l10n.bookDetailAudioCardTitle,
-                          style: Theme.of(context).textTheme.titleMedium,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.headphones_outlined,
+                              size: 18,
+                              color: scheme.tertiary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.bookDetailAudioCardTitle,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(l10n.bookDetailAudioCardDesc),
+                        const SizedBox(height: 8),
+                        const AudiobookWaveArt(height: 36),
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.bookDetailAudioCardDesc,
+                          style: theme.textTheme.bodySmall,
+                        ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           onPressed: () {
@@ -350,7 +441,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         if (audioScript != null &&
                             audioScript.chapterId ==
                                 book.chapters.first.id) ...[
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Text(
                             l10n.bookDetailAudioPreviewResult(
                               audioScript.spans.length,
@@ -361,13 +452,18 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                   .where((s) => !s.isDialogue)
                                   .length,
                             ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.tertiary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
+                // Export & Delete Card
                 Card(
                   child: Column(
                     children: [
@@ -386,13 +482,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       ListTile(
                         leading: Icon(
                           Icons.delete_outline,
-                          color: Theme.of(context).colorScheme.error,
+                          color: scheme.error,
                         ),
                         title: Text(
                           l10n.bookDetailDeleteBook,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: TextStyle(color: scheme.error),
                         ),
                         onTap: () => _handleDelete(book),
                       ),
@@ -401,51 +495,75 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 ),
                 if (book.licenseNotice != null &&
                     book.licenseNotice!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  ExpansionTile(
-                    title: Text(l10n.bookDetailLicenseNoticeTitle),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          book.licenseNotice!,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Text(
-                  l10n.bookDetailChaptersPreview(
-                    book.chapters.length > 20 ? 20 : book.chapters.length,
-                  ),
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: 8),
-                for (var i = 0; i < book.chapters.length && i < 20; i++)
-                  ListTile(
-                    dense: true,
-                    title: Text(book.chapters[i].title),
-                    subtitle: book.chapters[i].hasAiTitleOverride
-                        ? Text(
-                            l10n.bookDetailOriginalTitlePrefix(
-                              book.chapters[i].originalTitle!,
-                            ),
-                          )
-                        : null,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ReaderScreen(
-                            bookId: book.id,
-                            initialChapterIndex: i,
-                            initialCharOffset: 0,
+                  const SizedBox(height: 14),
+                  Card(
+                    child: ExpansionTile(
+                      shape: const Border(),
+                      title: Text(l10n.bookDetailLicenseNoticeTitle),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: Text(
+                            book.licenseNotice!,
+                            style: theme.textTheme.bodySmall,
                           ),
                         ),
-                      );
-                    },
+                      ],
+                    ),
                   ),
+                ],
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const VermilionSealDot(size: 8),
+                    const SizedBox(width: 8),
+                    Text(
+                      l10n.bookDetailChaptersPreview(
+                        book.chapters.length > 20 ? 20 : book.chapters.length,
+                      ),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < book.chapters.length && i < 20; i++)
+                        Column(
+                          children: [
+                            if (i > 0) const Divider(height: 1),
+                            ListTile(
+                              dense: true,
+                              title: Text(book.chapters[i].title),
+                              subtitle: book.chapters[i].hasAiTitleOverride
+                                  ? Text(
+                                      l10n.bookDetailOriginalTitlePrefix(
+                                        book.chapters[i].originalTitle!,
+                                      ),
+                                    )
+                                  : null,
+                              trailing: const Icon(
+                                Icons.chevron_right,
+                                size: 18,
+                              ),
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  FadeSlidePageRoute<void>(
+                                    builder: (_) => ReaderScreen(
+                                      bookId: book.id,
+                                      initialChapterIndex: i,
+                                      initialCharOffset: 0,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ),
     );

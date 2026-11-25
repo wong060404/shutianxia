@@ -112,9 +112,10 @@ void main() {
         await tester.tap(find.text('略過'));
         await tester.pumpAndSettle();
 
-        // 2. Library lists the imported book; open BookDetailScreen.
-        expect(find.text('經典測試'), findsOneWidget);
-        await tester.tap(find.text('經典測試'));
+        // 2. Library lists the imported book (both on BookCover plaque & title);
+        // open BookDetailScreen.
+        expect(find.text('經典測試'), findsWidgets);
+        await tester.tap(find.text('經典測試').last);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         await _waitForRealAsync(
@@ -175,6 +176,8 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(find.text('預覽第一章對白拆解'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('預覽第一章對白拆解'));
         await tester.pumpAndSettle();
         expect(
@@ -183,7 +186,9 @@ void main() {
         );
 
         // 6. Scroll back up and launch ReaderScreen.
-        await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+        await tester.drag(find.byType(ListView).first, const Offset(0, 600));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('開始閱讀'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('開始閱讀'));
         await tester.pumpAndSettle();
