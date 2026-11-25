@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Generates cohesive iOS AppIcon.appiconset and Android mipmap icons for ShuTianXia.
+"""Generates cohesive iOS & Android brand artwork for ShuTianXia (書天下).
 
 Aesthetic: Contemporary Eastern Literary Studio (宣紙墨韻 · 現代東方書房)
-- Warm Xuan rice paper gradient backdrop (#FBF8F1 -> #ECE3D3)
-- Circular Chinese medallion window framing layered misty ink-wash mountains
-- Clean symmetrical curved open hardcover book with bronze binding & subtle vermilion ribbon
-- Signature carved vermilion seal accent (#A63D2F)
-- Strictly opaque RGB PNG output for App Store Connect compliance.
+- Warm Xuan rice paper backdrop (#F6F2EA) / Pine Ink dark mode (#141311)
+- Circular Chinese moon-window medallion framing layered misty ink-wash mountains
+- Symmetrical curved open hardcover book with bronze binding & vermilion ribbon
+- Signature carved vermilion seal accent (#A63D2F / #D46F5E)
+
+Outputs:
+- All 15 iOS AppIcon.appiconset opaque RGB PNGs (App Store Connect compliant)
+- All 5 Android mipmap ic_launcher.png icons
+- Adaptive Light & Dark iOS LaunchImage.imageset emblems (@1x/@2x/@3x)
+- Adaptive Light & Dark iOS LaunchBackground.colorset (#F6F2EA / #141311)
 """
 
 from __future__ import annotations
@@ -17,7 +22,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-IOS_ICON_DIR = ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
+IOS_ASSETS_DIR = ROOT / "ios/Runner/Assets.xcassets"
+IOS_ICON_DIR = IOS_ASSETS_DIR / "AppIcon.appiconset"
+IOS_LAUNCH_IMG_DIR = IOS_ASSETS_DIR / "LaunchImage.imageset"
+IOS_LAUNCH_COLOR_DIR = IOS_ASSETS_DIR / "LaunchBackground.colorset"
 ANDROID_RES_DIR = ROOT / "android/app/src/main/res"
 
 
@@ -42,40 +50,39 @@ def _cubic_bezier(p0, p1, p2, p3, steps: int = 80):
     return pts
 
 
-def _render_master_icon(size: int = 2048) -> Image.Image:
-    # 1. Warm Xuan rice paper radial gradient background.
-    grad_small = Image.new("RGBA", (256, 256))
-    px = grad_small.load()
-    for y in range(256):
-        for x in range(256):
-            dx = (x / 255.0) - 0.5
-            dy = (y / 255.0) - 0.42
-            dist = min(1.0, math.hypot(dx, dy) / 0.85)
-            # Center #FCF9F3 -> Edge #E9DFCE
-            r = int(252 + (233 - 252) * (dist**1.35))
-            g = int(249 + (223 - 249) * (dist**1.35))
-            b = int(243 + (206 - 243) * (dist**1.35))
-            px[x, y] = (r, g, b, 255)
-    bg = grad_small.resize((size, size), Image.Resampling.BICUBIC)
+def _render_emblem_overlay(size: int, *, dark: bool = False) -> Image.Image:
+    """Renders the shared circular medallion + open book + vermilion seal on RGBA."""
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
 
-    # 2. Circular Eastern Moon-Window Medallion (clipped cleanly, zero jagged overflow).
+    med_sky = (35, 32, 28, 255) if dark else (241, 233, 218, 255)
+    far_mtn_col = (124, 168, 156, 110) if dark else (74, 107, 98, 130)
+    near_mtn_col = (62, 58, 52, 220) if dark else (36, 33, 30, 215)
+    mist_col = (20, 19, 17, 100) if dark else (246, 242, 234, 95)
+    bronze = (196, 160, 118, 255) if dark else (140, 107, 72, 255)
+    bronze_ring = (196, 160, 118, 135) if dark else (140, 107, 72, 120)
+    vermilion = (212, 111, 94, 255) if dark else (166, 61, 47, 255)
+    board_col = (67, 61, 54, 255) if dark else (29, 27, 24, 255)
+    left_page_col = (231, 224, 211, 255) if dark else (253, 252, 248, 255)
+    right_page_col = (217, 208, 192, 255) if dark else (245, 239, 228, 255)
+    stroke_col = (43, 39, 35, 255) if dark else (29, 27, 24, 255)
+    text_line_col = (158, 150, 138, 255) if dark else (184, 178, 168, 255)
+    seal_ivory = (252, 249, 243, 240)
+    shadow_col = (0, 0, 0, 95) if dark else (29, 27, 24, 58)
+
+    # 1. Circular Eastern Moon-Window Medallion (cleanly circular-clipped).
     med_cx, med_cy = size * 0.50, size * 0.445
     med_r = size * 0.315
 
     mask = Image.new("L", (size, size), 0)
-    mask_draw = ImageDraw.Draw(mask)
-    mask_draw.ellipse(
+    ImageDraw.Draw(mask).ellipse(
         [med_cx - med_r, med_cy - med_r, med_cx + med_r, med_cy + med_r],
         fill=255,
     )
 
     med_content = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     mc = ImageDraw.Draw(med_content)
+    mc.rectangle([0, 0, size, size], fill=med_sky)
 
-    # Warm parchment medallion sky fill
-    mc.rectangle([0, 0, size, size], fill=(241, 233, 218, 255))
-
-    # Distant soft celadon mountain layer inside medallion
     far_mtn = (
         [(size * 0.14, size * 0.80)]
         + _cubic_bezier(
@@ -92,9 +99,8 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         )
         + [(size * 0.86, size * 0.80)]
     )
-    mc.polygon(far_mtn, fill=(74, 107, 98, 130))
+    mc.polygon(far_mtn, fill=far_mtn_col)
 
-    # Closer deep charcoal ink mountain peak inside medallion
     near_mtn = (
         [(size * 0.14, size * 0.80)]
         + _cubic_bezier(
@@ -111,48 +117,41 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         )
         + [(size * 0.86, size * 0.80)]
     )
-    mc.polygon(near_mtn, fill=(36, 33, 30, 215))
+    mc.polygon(near_mtn, fill=near_mtn_col)
 
-    # Subtle mist fade near base of mountains
     mist = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    mist_draw = ImageDraw.Draw(mist)
-    mist_draw.ellipse(
+    ImageDraw.Draw(mist).ellipse(
         [size * 0.22, size * 0.48, size * 0.78, size * 0.64],
-        fill=(246, 242, 234, 95),
+        fill=mist_col,
     )
     mist = mist.filter(ImageFilter.GaussianBlur(radius=size * 0.032))
     med_content = Image.alpha_composite(med_content, mist)
 
-    # Composite medallion through clean circular mask
     med_clipped = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     med_clipped.paste(med_content, (0, 0), mask)
-    bg = Image.alpha_composite(bg, med_clipped)
+    canvas = Image.alpha_composite(canvas, med_clipped)
 
-    # Delicate antique bronze hairline circle border around medallion
     ring_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(ring_layer)
-    rd.ellipse(
+    ImageDraw.Draw(ring_layer).ellipse(
         [med_cx - med_r, med_cy - med_r, med_cx + med_r, med_cy + med_r],
-        outline=(140, 107, 72, 120),
+        outline=bronze_ring,
         width=max(2, int(size * 0.0045)),
     )
-    bg = Image.alpha_composite(bg, ring_layer)
+    canvas = Image.alpha_composite(canvas, ring_layer)
 
-    # 3. Soft warm drop shadow under open book
+    # 2. Soft drop shadow under open book
     shadow_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow_layer)
-    sd.ellipse(
+    ImageDraw.Draw(shadow_layer).ellipse(
         [size * 0.16, size * 0.725, size * 0.84, size * 0.835],
-        fill=(29, 27, 24, 58),
+        fill=shadow_col,
     )
     shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(radius=size * 0.026))
-    bg = Image.alpha_composite(bg, shadow_layer)
+    canvas = Image.alpha_composite(canvas, shadow_layer)
 
-    # 4. Sculpted Open Classic Book (symmetrical, crisp curves, zero corner notches)
+    # 3. Sculpted Open Classic Book + Vermilion Ribbon + Seal
     book_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     bd = ImageDraw.Draw(book_layer)
 
-    # Subtle vermilion silk ribbon bookmark peeking below spine
     ribbon = [
         (size * 0.478, size * 0.765),
         (size * 0.522, size * 0.765),
@@ -160,9 +159,8 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         (size * 0.500, size * 0.830),
         (size * 0.478, size * 0.855),
     ]
-    bd.polygon(ribbon, fill=(166, 61, 47, 255))
+    bd.polygon(ribbon, fill=vermilion)
 
-    # Deep ink hardcover board cradling the pages
     board_top_l = _cubic_bezier(
         (size * 0.145, size * 0.730),
         (size * 0.270, size * 0.695),
@@ -187,12 +185,8 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         (size * 0.270, size * 0.736),
         (size * 0.145, size * 0.768),
     )
-    bd.polygon(
-        board_top_l + board_top_r + board_bot_r + board_bot_l,
-        fill=(29, 27, 24, 255),
-    )
+    bd.polygon(board_top_l + board_top_r + board_bot_r + board_bot_l, fill=board_col)
 
-    # Warm antique bronze gilded page edge block
     gilt_top_l = _cubic_bezier(
         (size * 0.168, size * 0.706),
         (size * 0.285, size * 0.672),
@@ -217,12 +211,8 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         (size * 0.285, size * 0.700),
         (size * 0.168, size * 0.734),
     )
-    bd.polygon(
-        gilt_top_l + gilt_top_r + gilt_bot_r + gilt_bot_l,
-        fill=(140, 107, 72, 255),
-    )
+    bd.polygon(gilt_top_l + gilt_top_r + gilt_bot_r + gilt_bot_l, fill=bronze)
 
-    # Left open ivory page
     lp_top = _cubic_bezier(
         (size * 0.178, size * 0.542),
         (size * 0.288, size * 0.500),
@@ -235,9 +225,8 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         (size * 0.288, size * 0.674),
         (size * 0.178, size * 0.710),
     )
-    bd.polygon(lp_top + lp_bot, fill=(253, 252, 248, 255))
+    bd.polygon(lp_top + lp_bot, fill=left_page_col)
 
-    # Right open ivory page (soft sculptural shade)
     rp_top = _cubic_bezier(
         (size * 0.500, size * 0.562),
         (size * 0.588, size * 0.504),
@@ -250,30 +239,27 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         (size * 0.588, size * 0.678),
         (size * 0.500, size * 0.732),
     )
-    bd.polygon(rp_top + rp_bot, fill=(245, 239, 228, 255))
+    bd.polygon(rp_top + rp_bot, fill=right_page_col)
 
-    # Refined hairline strokes framing open book pages
     stroke_w = max(4, int(size * 0.0085))
-    bd.line(lp_top, fill=(29, 27, 24, 245), width=stroke_w, joint="curve")
-    bd.line(rp_top, fill=(29, 27, 24, 245), width=stroke_w, joint="curve")
+    bd.line(lp_top, fill=stroke_col, width=stroke_w, joint="curve")
+    bd.line(rp_top, fill=stroke_col, width=stroke_w, joint="curve")
     bd.line(
         [(size * 0.178, size * 0.540), (size * 0.178, size * 0.712)],
-        fill=(29, 27, 24, 225),
+        fill=stroke_col,
         width=stroke_w,
     )
     bd.line(
         [(size * 0.822, size * 0.540), (size * 0.822, size * 0.712)],
-        fill=(29, 27, 24, 225),
+        fill=stroke_col,
         width=stroke_w,
     )
-    # Center book crease in warm bronze
     bd.line(
         [(size * 0.500, size * 0.562), (size * 0.500, size * 0.734)],
-        fill=(140, 107, 72, 235),
+        fill=bronze,
         width=max(3, int(size * 0.007)),
     )
 
-    # Minimalist curved literary line suggestions echoing page curvature
     line_w = max(2, int(size * 0.0055))
     for i in range(3):
         dy = size * (0.044 + i * 0.041)
@@ -291,10 +277,10 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
             (size * 0.765, size * 0.535 + dy),
             steps=32,
         )
-        bd.line(l_curve, fill=(106, 98, 88, 110), width=line_w, joint="curve")
-        bd.line(r_curve, fill=(106, 98, 88, 110), width=line_w, joint="curve")
+        bd.line(l_curve, fill=text_line_col, width=line_w, joint="curve")
+        bd.line(r_curve, fill=text_line_col, width=line_w, joint="curve")
 
-    # 5. Signature Vermilion Seal Stamp (minimalist carved red square with subtle inner ring)
+    # Signature Vermilion Seal Stamp (minimalist carved 「書」 abstraction)
     seal_s = size * 0.118
     sx0 = size * 0.715
     sy0 = size * 0.185
@@ -303,7 +289,7 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
     bd.rounded_rectangle(
         [sx0, sy0, sx1, sy1],
         radius=size * 0.020,
-        fill=(166, 61, 47, 255),
+        fill=vermilion,
     )
     in1 = size * 0.014
     bd.rounded_rectangle(
@@ -312,25 +298,25 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
         outline=(252, 249, 243, 235),
         width=max(2, int(size * 0.0055)),
     )
-    # Minimalist carved seal-script emblem (balanced asymmetric literary seal strokes)
     scx = (sx0 + sx1) * 0.5
     scy = (sy0 + sy1) * 0.5
     sw = max(3, int(size * 0.0065))
-    ivory = (252, 249, 243, 240)
-    # Stylized minimalist 「書」 seal abstraction: clean vertical spine + balanced stepped horizontals
     bd.line(
         [(scx, sy0 + seal_s * 0.25), (scx, sy1 - seal_s * 0.25)],
-        fill=ivory,
+        fill=seal_ivory,
         width=sw,
     )
     bd.line(
-        [(sx0 + seal_s * 0.30, sy0 + seal_s * 0.36), (sx1 - seal_s * 0.30, sy0 + seal_s * 0.36)],
-        fill=ivory,
+        [
+            (sx0 + seal_s * 0.30, sy0 + seal_s * 0.36),
+            (sx1 - seal_s * 0.30, sy0 + seal_s * 0.36),
+        ],
+        fill=seal_ivory,
         width=sw,
     )
     bd.line(
         [(sx0 + seal_s * 0.27, scy), (sx1 - seal_s * 0.27, scy)],
-        fill=ivory,
+        fill=seal_ivory,
         width=sw,
     )
     bd.rounded_rectangle(
@@ -341,12 +327,104 @@ def _render_master_icon(size: int = 2048) -> Image.Image:
             sy1 - seal_s * 0.24,
         ],
         radius=size * 0.004,
-        outline=ivory,
+        outline=seal_ivory,
         width=sw,
     )
 
-    bg = Image.alpha_composite(bg, book_layer)
-    return bg.convert("RGB")
+    return Image.alpha_composite(canvas, book_layer)
+
+
+def _render_master_icon(size: int = 2048) -> Image.Image:
+    # Warm Xuan rice paper radial gradient backdrop (#FCF9F3 -> #E9DFCE)
+    grad_small = Image.new("RGBA", (256, 256))
+    px = grad_small.load()
+    for y in range(256):
+        for x in range(256):
+            dx = (x / 255.0) - 0.5
+            dy = (y / 255.0) - 0.42
+            dist = min(1.0, math.hypot(dx, dy) / 0.85)
+            r = int(252 + (233 - 252) * (dist**1.35))
+            g = int(249 + (223 - 249) * (dist**1.35))
+            b = int(243 + (206 - 243) * (dist**1.35))
+            px[x, y] = (r, g, b, 255)
+    bg = grad_small.resize((size, size), Image.Resampling.BICUBIC)
+    emblem = _render_emblem_overlay(size, dark=False)
+    return Image.alpha_composite(bg, emblem).convert("RGB")
+
+
+def _generate_ios_launch_assets() -> None:
+    light_emblem = _render_emblem_overlay(1024, dark=False)
+    dark_emblem = _render_emblem_overlay(1024, dark=True)
+
+    IOS_LAUNCH_IMG_DIR.mkdir(parents=True, exist_ok=True)
+    scales = [(1, 140, ""), (2, 280, "@2x"), (3, 420, "@3x")]
+    images_meta = []
+    for scale, px, suffix in scales:
+        light_name = f"LaunchImage{suffix}.png"
+        dark_name = f"LaunchImageDark{suffix}.png"
+        light_emblem.resize((px, px), Image.Resampling.LANCZOS).save(
+            IOS_LAUNCH_IMG_DIR / light_name, format="PNG", optimize=True
+        )
+        dark_emblem.resize((px, px), Image.Resampling.LANCZOS).save(
+            IOS_LAUNCH_IMG_DIR / dark_name, format="PNG", optimize=True
+        )
+        images_meta.append(
+            {"idiom": "universal", "filename": light_name, "scale": f"{scale}x"}
+        )
+        images_meta.append(
+            {
+                "appearances": [{"appearance": "luminosity", "value": "dark"}],
+                "idiom": "universal",
+                "filename": dark_name,
+                "scale": f"{scale}x",
+            }
+        )
+
+    (IOS_LAUNCH_IMG_DIR / "Contents.json").write_text(
+        json.dumps(
+            {"images": images_meta, "info": {"author": "xcode", "version": 1}},
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Adaptive LaunchBackground.colorset: Light #F6F2EA / Dark #141311
+    IOS_LAUNCH_COLOR_DIR.mkdir(parents=True, exist_ok=True)
+    color_contents = {
+        "colors": [
+            {
+                "color": {
+                    "color-space": "srgb",
+                    "components": {
+                        "alpha": "1.000",
+                        "blue": "0xEA",
+                        "green": "0xF2",
+                        "red": "0xF6",
+                    },
+                },
+                "idiom": "universal",
+            },
+            {
+                "appearances": [{"appearance": "luminosity", "value": "dark"}],
+                "color": {
+                    "color-space": "srgb",
+                    "components": {
+                        "alpha": "1.000",
+                        "blue": "0x11",
+                        "green": "0x13",
+                        "red": "0x14",
+                    },
+                },
+                "idiom": "universal",
+            },
+        ],
+        "info": {"author": "xcode", "version": 1},
+    }
+    (IOS_LAUNCH_COLOR_DIR / "Contents.json").write_text(
+        json.dumps(color_contents, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
 def main() -> None:
@@ -380,8 +458,11 @@ def main() -> None:
                 target, format="PNG", optimize=True
             )
 
+    _generate_ios_launch_assets()
+
     print(
-        f"Generated {len(generated_ios)} iOS icons + {len(android_sizes)} Android icons."
+        f"Generated {len(generated_ios)} iOS icons, {len(android_sizes)} Android icons, "
+        "and Light/Dark iOS LaunchScreen assets."
     )
 
 
