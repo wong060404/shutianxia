@@ -148,7 +148,7 @@ class BookPackService {
       'language': book.language,
       'description': exportedDescription,
       'source': stripPgTrademark ? 'publicDomain' : book.source.name,
-      if (exportedSourceUrl != null) 'sourceUrl': exportedSourceUrl,
+      'sourceUrl': ?exportedSourceUrl,
       'sourceName': exportedSourceName,
       'license': book.license.name,
       'hasLicenseNotice': includeLicensePage,
