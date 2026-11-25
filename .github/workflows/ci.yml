@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**', 'fix/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Generate l10n
+        run: flutter gen-l10n
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Enforce Pure Dart Domain boundary
+        run: |
+          if [ -d lib/domain ]; then
+            if grep -rnE "import '(package:(flutter|material_ui|http)/|dart:io')" lib/domain/; then
+              echo "ERROR: lib/domain/ must remain 100% pure Dart!"
+              exit 1
+            fi
+          fi
+      - name: Analyze
+        run: flutter analyze
+      - name: Run unit and widget tests
+        run: flutter test

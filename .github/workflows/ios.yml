@@ -1,0 +1,33 @@
+name: iOS Build Check
+
+on:
+  push:
+    branches: [main, 'feat/**', 'fix/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  ios-unsigned-build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Validate iOS plist & Privacy Manifest
+        run: |
+          plutil -lint ios/Runner/Info.plist
+          plutil -lint ios/Runner/PrivacyInfo.xcprivacy
+          plutil -lint ios/Runner/zh-Hant.lproj/InfoPlist.strings
+          plutil -lint ios/Runner/zh-Hans.lproj/InfoPlist.strings
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Generate l10n
+        run: flutter gen-l10n
+      - name: Analyze & Test
+        run: |
+          flutter analyze
+          flutter test
+      - name: Build iOS (unsigned release verification)
+        run: flutter build ios --release --no-codesign
