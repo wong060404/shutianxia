@@ -1,0 +1,200 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/local/ai_key_store.dart';
+import '../data/remote/ai_client.dart';
+import '../domain/models/app_settings.dart';
+
+/// Manages app appearance, reader typography, remote BYOK AI configuration,
+/// Apple 5.1.2(i) AI host consent, and onboarding completion.
+class SettingsController extends ChangeNotifier {
+  SettingsController({SharedPreferences? preferences, AiKeyStore? keyStore})
+    : _preferences = preferences,
+      _keyStore = keyStore ?? SecureAiKeyStore();
+
+  static const _kThemeMode = 'settings.themeMode';
+  static const _kReaderTheme = 'settings.readerTheme';
+  static const _kReaderFontSize = 'settings.readerFontSize';
+  static const _kReaderLineHeight = 'settings.readerLineHeight';
+  static const _kReaderFont = 'settings.readerFont';
+  static const _kAiEnabled = 'settings.aiEnabled';
+  static const _kAiBaseUrl = 'settings.aiBaseUrl';
+  static const _kAiModel = 'settings.aiModel';
+  static const _kAiConsentedHost = 'settings.aiConsentedHost';
+  static const _kOnboardingDone = 'settings.onboardingDone';
+
+  SharedPreferences? _preferences;
+  final AiKeyStore _keyStore;
+
+  AppSettings _settings = AppSettings.defaults;
+  bool _hasApiKey = false;
+  bool _initialized = false;
+  String? _error;
+
+  AppSettings get settings => _settings;
+  bool get hasApiKey => _hasApiKey;
+  bool get isInitialized => _initialized;
+  String? get error => _error;
+
+  Future<void> initialize() async {
+    _preferences ??= await SharedPreferences.getInstance();
+    final prefs = _preferences!;
+    _settings = AppSettings(
+      themeMode: AppThemeMode.fromName(prefs.getString(_kThemeMode)),
+      readerTheme: ReaderTheme.fromName(prefs.getString(_kReaderTheme)),
+      readerFontSize: (prefs.getDouble(_kReaderFontSize) ?? 18.0).clamp(
+        13.0,
+        30.0,
+      ),
+      readerLineHeight: (prefs.getDouble(_kReaderLineHeight) ?? 1.65).clamp(
+        1.25,
+        2.2,
+      ),
+      readerFont: ReaderFont.fromName(prefs.getString(_kReaderFont)),
+      aiEnabled: prefs.getBool(_kAiEnabled) ?? false,
+      aiBaseUrl: prefs.getString(_kAiBaseUrl) ?? AppSettings.defaultAiBaseUrl,
+      aiModel: prefs.getString(_kAiModel) ?? AppSettings.defaultAiModel,
+      aiConsentedHost: _emptyToNull(prefs.getString(_kAiConsentedHost)),
+      onboardingDone: prefs.getBool(_kOnboardingDone) ?? false,
+    );
+    _hasApiKey = await _keyStore.hasApiKey();
+    _initialized = true;
+    notifyListeners();
+  }
+
+  void clearError() {
+    if (_error != null) {
+      _error = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateThemeMode(AppThemeMode mode) async {
+    _settings = _settings.copyWith(themeMode: mode);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setString(_kThemeMode, mode.name);
+  }
+
+  Future<void> updateReaderSettings({
+    ReaderTheme? readerTheme,
+    double? readerFontSize,
+    double? readerLineHeight,
+    ReaderFont? readerFont,
+  }) async {
+    _settings = _settings.copyWith(
+      readerTheme: readerTheme,
+      readerFontSize: readerFontSize,
+      readerLineHeight: readerLineHeight,
+      readerFont: readerFont,
+    );
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setString(_kReaderTheme, _settings.readerTheme.name);
+    await prefs.setDouble(_kReaderFontSize, _settings.readerFontSize);
+    await prefs.setDouble(_kReaderLineHeight, _settings.readerLineHeight);
+    await prefs.setString(_kReaderFont, _settings.readerFont.name);
+  }
+
+  /// Validates remote HTTPS-only AI config and persists settings.
+  ///
+  /// Automatically invalidates [AppSettings.aiConsentedHost] whenever the
+  /// configured API host changes so the user must re-consent to the new host.
+  Future<bool> saveAiConfig({
+    required bool enabled,
+    required String baseUrl,
+    required String model,
+    String? newApiKey,
+  }) async {
+    _error = null;
+    final trimmedUrl = baseUrl.trim();
+    final trimmedModel = model.trim();
+
+    String? nextConsentedHost = _settings.aiConsentedHost;
+    try {
+      final parsedUri = validateRemoteAiBaseUrl(trimmedUrl);
+      if (nextConsentedHost != null &&
+          nextConsentedHost.toLowerCase() != parsedUri.host.toLowerCase()) {
+        nextConsentedHost = null;
+      }
+    } on AiException catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return false;
+    }
+
+    if (trimmedModel.isEmpty) {
+      _error = '請輸入模型名稱（例如 gpt-4o-mini）。';
+      notifyListeners();
+      return false;
+    }
+
+    if (newApiKey != null && newApiKey.trim().isNotEmpty) {
+      await _keyStore.saveApiKey(newApiKey.trim());
+      _hasApiKey = true;
+    }
+
+    _settings = _settings.copyWith(
+      aiEnabled: enabled,
+      aiBaseUrl: trimmedUrl,
+      aiModel: trimmedModel,
+      aiConsentedHost: nextConsentedHost,
+      clearAiConsentedHost: nextConsentedHost == null,
+    );
+    notifyListeners();
+
+    final prefs = await _prefs();
+    await prefs.setBool(_kAiEnabled, _settings.aiEnabled);
+    await prefs.setString(_kAiBaseUrl, _settings.aiBaseUrl);
+    await prefs.setString(_kAiModel, _settings.aiModel);
+    if (nextConsentedHost == null) {
+      await prefs.remove(_kAiConsentedHost);
+    } else {
+      await prefs.setString(_kAiConsentedHost, nextConsentedHost);
+    }
+    return true;
+  }
+
+  Future<void> grantAiConsentForHost(String host) async {
+    final normalized = host.trim().toLowerCase();
+    _settings = _settings.copyWith(aiConsentedHost: normalized);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setString(_kAiConsentedHost, normalized);
+  }
+
+  Future<void> revokeAiConsent() async {
+    _settings = _settings.copyWith(clearAiConsentedHost: true);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.remove(_kAiConsentedHost);
+  }
+
+  Future<String?> readApiKey() => _keyStore.readApiKey();
+
+  Future<void> clearApiKey() async {
+    await _keyStore.clearApiKey();
+    _hasApiKey = false;
+    notifyListeners();
+  }
+
+  Future<void> completeOnboarding() async {
+    if (_settings.onboardingDone) {
+      return;
+    }
+    _settings = _settings.copyWith(onboardingDone: true);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setBool(_kOnboardingDone, true);
+  }
+
+  Future<SharedPreferences> _prefs() async {
+    _preferences ??= await SharedPreferences.getInstance();
+    return _preferences!;
+  }
+
+  static String? _emptyToNull(String? value) {
+    final trimmed = value?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+}

@@ -43,6 +43,9 @@ dependencies:
   enough_convert: ^1.7.1
   http: ^1.6.0
   flutter_secure_storage: ^11.2.0
+  file_picker: ^13.4.1
+  share_plus: ^13.3.1
+  url_launcher: ^6.3.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
