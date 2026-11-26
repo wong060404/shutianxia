@@ -299,7 +299,7 @@ Iterable<XmlElement> _findElementsByLocalName(XmlNode root, String localName) {
 }
 
 bool _looksLikeGutenbergLicenseSection(String text) {
-  return text.contains('PROJECT GUTENBERG');
+  return text.toUpperCase().contains('PROJECT GUTENBERG');
 }
 
 bool _isPureGutenbergBoilerplateChapter(String text) {

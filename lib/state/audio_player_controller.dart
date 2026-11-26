@@ -19,10 +19,14 @@ class AudioPlayerController extends ChangeNotifier {
 
   AudioPlaybackState _state = AudioPlaybackState.idle;
   ChapterAudioScript? _previewScript;
+  String? _previewBookTitle;
+  String? _previewChapterTitle;
   AudiobookCast _activeCast = AudiobookCast.defaultCast();
 
   AudioPlaybackState get state => _state;
   ChapterAudioScript? get previewScript => _previewScript;
+  String? get previewBookTitle => _previewBookTitle;
+  String? get previewChapterTitle => _previewChapterTitle;
   AudiobookCast get activeCast => _activeCast;
 
   /// Analyzes [chapter] into verbatim narration + dialogue spans aligned to
@@ -40,6 +44,8 @@ class AudioPlayerController extends ChangeNotifier {
       cast: _activeCast,
     );
     _previewScript = script;
+    _previewBookTitle = book.title;
+    _previewChapterTitle = chapter.title;
     _state = _state.copyWith(
       bookId: book.id,
       chapterIndex: safeIndex,
@@ -49,8 +55,16 @@ class AudioPlayerController extends ChangeNotifier {
     return script;
   }
 
+  void clearPreviewForBook(String bookId) {
+    if (_state.bookId == bookId) {
+      clearPreview();
+    }
+  }
+
   void clearPreview() {
     _previewScript = null;
+    _previewBookTitle = null;
+    _previewChapterTitle = null;
     _state = AudioPlaybackState.idle;
     notifyListeners();
   }

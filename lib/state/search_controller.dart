@@ -21,6 +21,7 @@ class CatalogSearchController extends ChangeNotifier {
   bool _isSearching = false;
   bool _isLoadingMore = false;
   String? _error;
+  int _requestToken = 0;
 
   List<CatalogClient> get availableCatalogs => _registry.clients;
   CatalogClient get activeCatalog =>
@@ -46,12 +47,20 @@ class CatalogSearchController extends ChangeNotifier {
       return;
     }
     _languageFilter = languageCode;
+    // Invalidate any in-flight requests and previous language's pagination cursor.
+    _requestToken++;
+    _nextCursor = null;
+    _hasMore = false;
+    _isSearching = false;
+    _isLoadingMore = false;
     notifyListeners();
   }
 
   Future<void> search(String query) async {
+    final token = ++_requestToken;
     _query = query.trim();
     _isSearching = true;
+    _isLoadingMore = false;
     _error = null;
     notifyListeners();
 
@@ -60,16 +69,27 @@ class CatalogSearchController extends ChangeNotifier {
         query: _query,
         languageCode: _languageFilter,
       );
+      if (token != _requestToken) {
+        return;
+      }
       _results = response.items;
       _hasMore = response.hasMore;
       _nextCursor = response.nextCursor;
     } on CatalogException catch (e) {
+      if (token != _requestToken) {
+        return;
+      }
       _error = e.message;
     } catch (e) {
+      if (token != _requestToken) {
+        return;
+      }
       _error = '搜尋失敗：$e';
     } finally {
-      _isSearching = false;
-      notifyListeners();
+      if (token == _requestToken) {
+        _isSearching = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -77,6 +97,8 @@ class CatalogSearchController extends ChangeNotifier {
     if (_isSearching || _isLoadingMore || !_hasMore || _nextCursor == null) {
       return;
     }
+    final token = _requestToken;
+    final cursor = _nextCursor;
     _isLoadingMore = true;
     _error = null;
     notifyListeners();
@@ -85,26 +107,40 @@ class CatalogSearchController extends ChangeNotifier {
       final response = await activeCatalog.search(
         query: _query,
         languageCode: _languageFilter,
-        cursor: _nextCursor,
+        cursor: cursor,
       );
+      if (token != _requestToken) {
+        return;
+      }
       _results = [..._results, ...response.items];
       _hasMore = response.hasMore;
       _nextCursor = response.nextCursor;
     } on CatalogException catch (e) {
+      if (token != _requestToken) {
+        return;
+      }
       _error = e.message;
     } catch (e) {
+      if (token != _requestToken) {
+        return;
+      }
       _error = '載入更多結果失敗：$e';
     } finally {
-      _isLoadingMore = false;
-      notifyListeners();
+      if (token == _requestToken) {
+        _isLoadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
   void clear() {
+    _requestToken++;
     _query = '';
     _results = const [];
     _nextCursor = null;
     _hasMore = false;
+    _isSearching = false;
+    _isLoadingMore = false;
     _error = null;
     notifyListeners();
   }

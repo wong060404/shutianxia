@@ -106,12 +106,18 @@ class SettingsController extends ChangeNotifier {
     String? newApiKey,
   }) async {
     _error = null;
-    final trimmedUrl = baseUrl.trim();
-    final trimmedModel = model.trim();
+    final rawUrl = baseUrl.trim();
+    final rawModel = model.trim();
+    final effectiveUrl = (!enabled && rawUrl.isEmpty)
+        ? _settings.aiBaseUrl
+        : rawUrl;
+    final effectiveModel = (!enabled && rawModel.isEmpty)
+        ? _settings.aiModel
+        : rawModel;
 
     String? nextConsentedHost = _settings.aiConsentedHost;
     try {
-      final parsedUri = validateRemoteAiBaseUrl(trimmedUrl);
+      final parsedUri = validateRemoteAiBaseUrl(effectiveUrl);
       if (nextConsentedHost != null &&
           nextConsentedHost.toLowerCase() != parsedUri.host.toLowerCase()) {
         nextConsentedHost = null;
@@ -122,11 +128,14 @@ class SettingsController extends ChangeNotifier {
       return false;
     }
 
-    if (trimmedModel.isEmpty) {
+    if (effectiveModel.isEmpty) {
       _error = '請輸入模型名稱（例如 gpt-4o-mini）。';
       notifyListeners();
       return false;
     }
+
+    final trimmedUrl = effectiveUrl;
+    final trimmedModel = effectiveModel;
 
     if (newApiKey != null && newApiKey.trim().isNotEmpty) {
       await _keyStore.saveApiKey(newApiKey.trim());

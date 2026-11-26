@@ -24,9 +24,32 @@ class AudioTabScreen extends StatelessWidget {
     final books = context.select<LibraryController, List<BookSummary>>(
       (c) => c.books,
     );
-    final preview = context.select<AudioPlayerController, ChapterAudioScript?>(
-      (c) => c.previewScript,
-    );
+    final previewBundle = context
+        .select<
+          AudioPlayerController,
+          (String?, String?, String?, ChapterAudioScript?)
+        >(
+          (c) => (
+            c.state.bookId,
+            c.previewBookTitle,
+            c.previewChapterTitle,
+            c.previewScript,
+          ),
+        );
+    final previewBookId = previewBundle.$1;
+    final previewBookTitle = previewBundle.$2;
+    final previewChapterTitle = previewBundle.$3;
+    final rawPreview = previewBundle.$4;
+    final preview =
+        (rawPreview != null &&
+            previewBookId != null &&
+            books.any((b) => b.id == previewBookId))
+        ? rawPreview
+        : null;
+    final previewLabel =
+        (previewBookTitle != null && previewChapterTitle != null)
+        ? '$previewBookTitle · $previewChapterTitle'
+        : (preview?.chapterId ?? '');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -165,7 +188,7 @@ class AudioTabScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    l10n.audioLatestPreviewTitle(preview.chapterId),
+                    l10n.audioLatestPreviewTitle(previewLabel),
                     style: theme.textTheme.titleSmall,
                   ),
                   const SizedBox(height: 6),

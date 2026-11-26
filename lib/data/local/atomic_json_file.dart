@@ -34,13 +34,24 @@ Future<void> writeJsonAtomic(
 
       if (Platform.isWindows) {
         final backup = File('${file.path}.bak');
+        var movedToBackup = false;
         if (await file.exists()) {
           if (await backup.exists()) {
             await backup.delete();
           }
           await file.rename(backup.path);
+          movedToBackup = true;
         }
-        await tmp.rename(file.path);
+        try {
+          await tmp.rename(file.path);
+        } catch (_) {
+          if (movedToBackup && await backup.exists() && !await file.exists()) {
+            try {
+              await backup.rename(file.path);
+            } catch (_) {}
+          }
+          rethrow;
+        }
         if (await backup.exists()) {
           await backup.delete();
         }

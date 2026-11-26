@@ -52,29 +52,93 @@ Uri validateRemoteAiBaseUrl(String rawBaseUrl) {
 }
 
 bool _isLocalOrPrivateHost(String rawHost) {
-  final host = rawHost.toLowerCase();
-  if (host == 'localhost' ||
+  var host = rawHost.trim().toLowerCase();
+  if (host.startsWith('[') && host.endsWith(']')) {
+    host = host.substring(1, host.length - 1);
+  }
+  final zoneIdx = host.indexOf('%');
+  if (zoneIdx != -1) {
+    host = host.substring(0, zoneIdx);
+  }
+
+  if (host.isEmpty ||
+      host == 'localhost' ||
       host == '127.0.0.1' ||
       host == '::1' ||
+      host == '::' ||
       host == '0.0.0.0' ||
       host.endsWith('.local') ||
       host.endsWith('.localhost')) {
     return true;
   }
-  final ipv4 = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$')
-      .firstMatch(host);
-  if (ipv4 != null) {
-    final a = int.parse(ipv4.group(1)!);
-    final b = int.parse(ipv4.group(2)!);
-    if (a == 10 ||
-        a == 127 ||
-        (a == 192 && b == 168) ||
-        (a == 172 && b >= 16 && b <= 31) ||
-        (a == 169 && b == 254)) {
+
+  // IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
+  if (host.startsWith('::ffff:')) {
+    final mapped = host.substring('::ffff:'.length);
+    if (_isPrivateIpv4String(mapped)) {
       return true;
     }
+    final hexParts = mapped.split(':');
+    if (hexParts.length == 2) {
+      final hi = int.tryParse(hexParts[0], radix: 16);
+      final lo = int.tryParse(hexParts[1], radix: 16);
+      if (hi != null && lo != null) {
+        final a = (hi >> 8) & 0xFF;
+        final b = hi & 0xFF;
+        if (_isPrivateIpv4Octets(a, b)) {
+          return true;
+        }
+      }
+    }
   }
-  return false;
+
+  // IPv6 loopback, link-local (fe80::/10), unique-local (fc00::/7), multicast
+  if (host.contains(':')) {
+    final firstHextet = host.split(':').first;
+    final firstVal = int.tryParse(firstHextet, radix: 16);
+    if (firstVal != null) {
+      // fc00::/7 (Unique Local Address: fc00..fdff)
+      if ((firstVal & 0xFE00) == 0xFC00) {
+        return true;
+      }
+      // fe80::/10 (Link-Local: fe80..febf)
+      if ((firstVal & 0xFFC0) == 0xFE80) {
+        return true;
+      }
+      // ff00::/8 (Multicast)
+      if ((firstVal & 0xFF00) == 0xFF00) {
+        return true;
+      }
+    }
+    // Any all-zero / ::1 variation (e.g. 0:0:0:0:0:0:0:1)
+    if (RegExp(r'^(0*:)+0*:?[01]?$').hasMatch(host)) {
+      return true;
+    }
+    return false;
+  }
+
+  return _isPrivateIpv4String(host);
+}
+
+bool _isPrivateIpv4String(String host) {
+  final ipv4 = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$')
+      .firstMatch(host);
+  if (ipv4 == null) {
+    return false;
+  }
+  final a = int.parse(ipv4.group(1)!);
+  final b = int.parse(ipv4.group(2)!);
+  return _isPrivateIpv4Octets(a, b);
+}
+
+bool _isPrivateIpv4Octets(int a, int b) {
+  return a == 0 ||
+      a == 10 ||
+      a == 127 ||
+      (a == 100 && b >= 64 && b <= 127) ||
+      (a == 169 && b == 254) ||
+      (a == 172 && b >= 16 && b <= 31) ||
+      (a == 192 && b == 168);
 }
 
 /// Remote BYOK OpenAI-compatible client strictly limited to extractive chapter

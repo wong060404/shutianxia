@@ -41,6 +41,18 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     });
   }
 
+  @override
+  void didUpdateWidget(covariant BookDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bookId != widget.bookId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<ReaderSessionController>().openBookById(widget.bookId);
+        }
+      });
+    }
+  }
+
   Future<bool> _showAiConsentDialog(String targetHost) async {
     final l10n = AppLocalizations.of(context);
     final approved = await showDialog<bool>(
@@ -177,7 +189,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
     final reader = context.read<ReaderSessionController>();
     final library = context.read<LibraryController>();
+    final audio = context.read<AudioPlayerController>();
     await reader.closeBook();
+    audio.clearPreviewForBook(book.id);
     await library.deleteBook(book.id);
     if (mounted) {
       Navigator.of(context).pop();
@@ -211,10 +225,12 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final isExporting = context.select<LibraryController, bool>(
       (c) => c.isExporting,
     );
-    final audioScript = context
-        .select<AudioPlayerController, ChapterAudioScript?>(
-          (c) => c.previewScript,
+    final audioPreview = context
+        .select<AudioPlayerController, (String?, ChapterAudioScript?)>(
+          (c) => (c.state.bookId, c.previewScript),
         );
+    final audioBookId = audioPreview.$1;
+    final audioScript = audioPreview.$2;
 
     return Scaffold(
       appBar: AppBar(title: Text(book?.title ?? l10n.bookDetailTitle)),
@@ -439,6 +455,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                           label: Text(l10n.bookDetailAudioPreviewButton),
                         ),
                         if (audioScript != null &&
+                            audioBookId == book.id &&
                             audioScript.chapterId ==
                                 book.chapters.first.id) ...[
                           const SizedBox(height: 10),
@@ -517,11 +534,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   children: [
                     const VermilionSealDot(size: 8),
                     const SizedBox(width: 8),
-                    Text(
-                      l10n.bookDetailChaptersPreview(
-                        book.chapters.length > 20 ? 20 : book.chapters.length,
+                    Expanded(
+                      child: Text(
+                        l10n.bookDetailChaptersPreview(
+                          book.chapters.length > 20 ? 20 : book.chapters.length,
+                        ),
+                        style: theme.textTheme.titleSmall,
                       ),
-                      style: theme.textTheme.titleSmall,
                     ),
                   ],
                 ),
