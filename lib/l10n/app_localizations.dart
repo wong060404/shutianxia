@@ -248,6 +248,24 @@ abstract class AppLocalizations {
   /// **'可選接入您的遠端 HTTPS AI API Key 整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。'**
   String get onboardingBody3;
 
+  /// No description provided for @onboardingSampleBook1.
+  ///
+  /// In zh, this message translates to:
+  /// **'三國演義'**
+  String get onboardingSampleBook1;
+
+  /// No description provided for @onboardingSampleBook2.
+  ///
+  /// In zh, this message translates to:
+  /// **'紅樓夢'**
+  String get onboardingSampleBook2;
+
+  /// No description provided for @onboardingSampleBook3.
+  ///
+  /// In zh, this message translates to:
+  /// **'詩經'**
+  String get onboardingSampleBook3;
+
   /// No description provided for @libraryEmptyTitle.
   ///
   /// In zh, this message translates to:
@@ -373,6 +391,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在解析與匯入…'**
   String get discoverImporting;
+
+  /// No description provided for @discoverFileTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'所選檔案超過 50 MB 安全上限，已中止載入以保護裝置記憶體。'**
+  String get discoverFileTooLarge;
 
   /// No description provided for @attestationTitle.
   ///

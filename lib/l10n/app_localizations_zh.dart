@@ -88,6 +88,15 @@ class AppLocalizationsZh extends AppLocalizations {
       '可選接入您的遠端 HTTPS AI API Key 整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。';
 
   @override
+  String get onboardingSampleBook1 => '三國演義';
+
+  @override
+  String get onboardingSampleBook2 => '紅樓夢';
+
+  @override
+  String get onboardingSampleBook3 => '詩經';
+
+  @override
   String get libraryEmptyTitle => '書架還是空的';
 
   @override
@@ -156,6 +165,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get discoverImporting => '正在解析與匯入…';
+
+  @override
+  String get discoverFileTooLarge => '所選檔案超過 50 MB 安全上限，已中止載入以保護裝置記憶體。';
 
   @override
   String get attestationTitle => '本地匯入權利聲明';
@@ -553,6 +565,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '可选接入您的远程 HTTPS AI API Key 整理章节标题（不碰正文、发送前必经明确同意）；底层也已预留多角色有声听书架构。';
 
   @override
+  String get onboardingSampleBook1 => '三国演义';
+
+  @override
+  String get onboardingSampleBook2 => '红楼梦';
+
+  @override
+  String get onboardingSampleBook3 => '诗经';
+
+  @override
   String get libraryEmptyTitle => '书架还是空的';
 
   @override
@@ -621,6 +642,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get discoverImporting => '正在解析与导入…';
+
+  @override
+  String get discoverFileTooLarge => '所选文件超过 50 MB 安全上限，已中止加载以保护设备内存。';
 
   @override
   String get attestationTitle => '本地导入权利声明';
@@ -1018,6 +1042,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '可選接入您的遠端 HTTPS AI API Key 整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。';
 
   @override
+  String get onboardingSampleBook1 => '三國演義';
+
+  @override
+  String get onboardingSampleBook2 => '紅樓夢';
+
+  @override
+  String get onboardingSampleBook3 => '詩經';
+
+  @override
   String get libraryEmptyTitle => '書架還是空的';
 
   @override
@@ -1086,6 +1119,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get discoverImporting => '正在解析與匯入…';
+
+  @override
+  String get discoverFileTooLarge => '所選檔案超過 50 MB 安全上限，已中止載入以保護裝置記憶體。';
 
   @override
   String get attestationTitle => '本地匯入權利聲明';

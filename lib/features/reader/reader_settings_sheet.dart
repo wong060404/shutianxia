@@ -57,61 +57,87 @@ class ReaderSettingsSheet extends StatelessWidget {
               children: [
                 const VermilionSealDot(size: 8),
                 const SizedBox(width: 8),
-                Text(
-                  l10n.readerSettingsTitle,
-                  style: theme.textTheme.titleMedium,
+                Expanded(
+                  child: Text(
+                    l10n.readerSettingsTitle,
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 18),
             Text(l10n.readerThemeLabel, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<ReaderTheme>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: ReaderTheme.paper,
-                  icon: _themeSwatch(ReaderTheme.paper, scheme.outline),
-                  label: Text(l10n.readerThemePaper),
-                ),
-                ButtonSegment(
-                  value: ReaderTheme.sepia,
-                  icon: _themeSwatch(ReaderTheme.sepia, scheme.outline),
-                  label: Text(l10n.readerThemeSepia),
-                ),
-                ButtonSegment(
-                  value: ReaderTheme.night,
-                  icon: _themeSwatch(ReaderTheme.night, scheme.outline),
-                  label: Text(l10n.readerThemeNight),
-                ),
-              ],
-              selected: {settings.readerTheme},
-              onSelectionChanged: (values) {
-                if (values.isNotEmpty) {
-                  controller.updateReaderSettings(readerTheme: values.first);
-                }
-              },
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ReaderTheme>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: [
+                  ButtonSegment(
+                    value: ReaderTheme.paper,
+                    icon: _themeSwatch(ReaderTheme.paper, scheme.outline),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerThemePaper, maxLines: 1),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: ReaderTheme.sepia,
+                    icon: _themeSwatch(ReaderTheme.sepia, scheme.outline),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerThemeSepia, maxLines: 1),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: ReaderTheme.night,
+                    icon: _themeSwatch(ReaderTheme.night, scheme.outline),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerThemeNight, maxLines: 1),
+                    ),
+                  ),
+                ],
+                selected: {settings.readerTheme},
+                onSelectionChanged: (values) {
+                  if (values.isNotEmpty) {
+                    controller.updateReaderSettings(readerTheme: values.first);
+                  }
+                },
+              ),
             ),
             const SizedBox(height: 16),
             Text(l10n.readerFontLabel, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<ReaderFont>(
-              segments: [
-                ButtonSegment(
-                  value: ReaderFont.serif,
-                  label: Text(l10n.readerFontSerif),
-                ),
-                ButtonSegment(
-                  value: ReaderFont.sans,
-                  label: Text(l10n.readerFontSans),
-                ),
-              ],
-              selected: {settings.readerFont},
-              onSelectionChanged: (values) {
-                if (values.isNotEmpty) {
-                  controller.updateReaderSettings(readerFont: values.first);
-                }
-              },
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ReaderFont>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: [
+                  ButtonSegment(
+                    value: ReaderFont.serif,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerFontSerif, maxLines: 1),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: ReaderFont.sans,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerFontSans, maxLines: 1),
+                    ),
+                  ),
+                ],
+                selected: {settings.readerFont},
+                onSelectionChanged: (values) {
+                  if (values.isNotEmpty) {
+                    controller.updateReaderSettings(readerFont: values.first);
+                  }
+                },
+              ),
             ),
             const SizedBox(height: 16),
             Row(

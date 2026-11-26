@@ -53,17 +53,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Transform.rotate(
                 angle: -0.07,
                 alignment: Alignment.bottomRight,
-                child: const BookCover(
+                child: BookCover(
                   bookKey: 'onboarding-1',
-                  title: '三國演義',
+                  title: l10n.onboardingSampleBook1,
                   width: 64,
                   height: 92,
                 ),
               ),
               const SizedBox(width: 8),
-              const BookCover(
+              BookCover(
                 bookKey: 'onboarding-2',
-                title: '紅樓夢',
+                title: l10n.onboardingSampleBook2,
                 width: 76,
                 height: 110,
               ),
@@ -71,9 +71,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Transform.rotate(
                 angle: 0.07,
                 alignment: Alignment.bottomLeft,
-                child: const BookCover(
+                child: BookCover(
                   bookKey: 'onboarding-3',
-                  title: '詩經',
+                  title: l10n.onboardingSampleBook3,
                   width: 64,
                   height: 92,
                 ),
@@ -124,28 +124,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onPageChanged: (index) => setState(() => _pageIndex = index),
                 itemBuilder: (_, index) {
                   final item = pages[index];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        item.visual,
-                        const SizedBox(height: 32),
-                        Text(
-                          item.title,
-                          style: theme.textTheme.headlineSmall,
-                          textAlign: TextAlign.center,
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 32,
+                          vertical: 12,
                         ),
-                        const SizedBox(height: 14),
-                        Text(
-                          item.body,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: (constraints.maxHeight - 24).clamp(
+                              0.0,
+                              double.infinity,
+                            ),
                           ),
-                          textAlign: TextAlign.center,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              item.visual,
+                              const SizedBox(height: 28),
+                              Text(
+                                item.title,
+                                style: theme.textTheme.headlineSmall,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                item.body,
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   );
                 },
               ),

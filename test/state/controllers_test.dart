@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -169,8 +170,92 @@ THE FULL PROJECT GUTENBERG LICENSE
         );
         expect(settings.settings.readerTheme, ReaderTheme.night);
         expect(settings.settings.readerFontSize, 22.0);
+
+        // Disabling AI succeeds even if inputs were cleared by the user.
+        expect(
+          await settings.saveAiConfig(enabled: false, baseUrl: '', model: ''),
+          isTrue,
+        );
+        expect(settings.settings.aiEnabled, isFalse);
+        expect(settings.settings.aiBaseUrl, 'https://api.deepseek.com/v1');
       },
     );
+
+    test('CatalogSearchController ignores stale out-of-order search responses and resets cursor on filter switch', () async {
+      final slowDone = Completer<http.Response>();
+      final racingClient = MockClient((request) async {
+        final q = request.url.queryParameters['search'];
+        if (q == 'slow') {
+          return slowDone.future;
+        }
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'count': 1,
+              'next': 'https://gutendex.com/books?languages=zh&page=2',
+              'results': [
+                {
+                  'id': 99,
+                  'title': '最新搜尋結果',
+                  'authors': [],
+                  'languages': ['zh'],
+                  'copyright': false,
+                  'formats': {},
+                },
+              ],
+            }),
+          ),
+          200,
+        );
+      });
+
+      final racingContainer = await AppContainer.create(
+        storagePaths: StoragePaths.forTesting(tempDir),
+        backupControl: const NoOpBackupExclusionControl(),
+        keyStore: InMemoryAiKeyStore(),
+        catalogRegistry: CatalogRegistry([
+          GutendexClient(client: racingClient),
+        ]),
+      );
+      try {
+        final search = racingContainer.searchController;
+        final slowFuture = search.search('slow');
+        await search.search('fast');
+        expect(search.results.first.title, '最新搜尋結果');
+        expect(search.hasMore, isTrue);
+
+        // Complete older slow search after newer search already succeeded.
+        slowDone.complete(
+          http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'count': 1,
+                'next': null,
+                'results': [
+                  {
+                    'id': 1,
+                    'title': '過期慢速結果',
+                    'authors': [],
+                    'languages': ['zh'],
+                    'copyright': false,
+                    'formats': {},
+                  },
+                ],
+              }),
+            ),
+            200,
+          ),
+        );
+        await slowFuture;
+        expect(search.results.first.title, '最新搜尋結果');
+
+        // Changing language filter MUST invalidate the previous language's pagination cursor.
+        search.setLanguageFilter(null);
+        expect(search.hasMore, isFalse);
+      } finally {
+        racingContainer.dispose();
+      }
+    });
   });
 
   group('CatalogSearchController & LibraryController', () {

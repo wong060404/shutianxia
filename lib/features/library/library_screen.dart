@@ -46,38 +46,50 @@ class LibraryScreen extends StatelessWidget {
           ),
         Expanded(
           child: books.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const BrandEmblem(size: 120),
-                        const SizedBox(height: 20),
-                        Text(
-                          l10n.libraryEmptyTitle,
-                          style: theme.textTheme.titleLarge,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          l10n.libraryEmptySubtitle,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.all(32),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - 64).clamp(
+                            0.0,
+                            double.infinity,
                           ),
-                          textAlign: TextAlign.center,
                         ),
-                        if (onGoDiscover != null) ...[
-                          const SizedBox(height: 24),
-                          FilledButton.icon(
-                            onPressed: onGoDiscover,
-                            icon: const Icon(Icons.explore_outlined),
-                            label: Text(l10n.tabDiscover),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const BrandEmblem(size: 120),
+                              const SizedBox(height: 20),
+                              Text(
+                                l10n.libraryEmptyTitle,
+                                style: theme.textTheme.titleLarge,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                l10n.libraryEmptySubtitle,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              if (onGoDiscover != null) ...[
+                                const SizedBox(height: 24),
+                                FilledButton.icon(
+                                  onPressed: onGoDiscover,
+                                  icon: const Icon(Icons.explore_outlined),
+                                  label: Text(l10n.tabDiscover),
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
+                        ),
+                      ),
+                    );
+                  },
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -144,25 +156,32 @@ class LibraryScreen extends StatelessWidget {
                                         ),
                                       ),
                                       const SizedBox(height: 10),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          LicensePill(license: book.license),
-                                          Text(
-                                            l10n.libraryReadPercent(percent),
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                  fontFeatures: const [
-                                                    FontFeature.tabularFigures(),
-                                                  ],
-                                                  color: book.progress > 0
-                                                      ? scheme.primary
-                                                      : scheme.onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ],
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: Wrap(
+                                          alignment: WrapAlignment.spaceBetween,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          children: [
+                                            LicensePill(license: book.license),
+                                            Text(
+                                              l10n.libraryReadPercent(percent),
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                    color: book.progress > 0
+                                                        ? scheme.primary
+                                                        : scheme
+                                                              .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),

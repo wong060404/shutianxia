@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shutianxia/data/local/atomic_json_file.dart';
+import 'package:shutianxia/data/local/write_queue.dart';
 
 void main() {
   late Directory tempDir;
@@ -26,6 +27,7 @@ void main() {
           writeJsonAtomic(target, {'step': i, 'label': '第 $i 頁'}),
       ];
       await Future.wait(futures);
+      await Future<void>.delayed(Duration.zero);
 
       final decoded = await readJsonFile(target) as Map<String, dynamic>?;
       expect(decoded, isNotNull);
@@ -38,6 +40,7 @@ void main() {
           .where((entity) => entity.path.endsWith('.tmp'))
           .toList();
       expect(leftoverTmp, isEmpty);
+      expect(WriteQueue.activeKeyCount, 0);
     });
 
     test(

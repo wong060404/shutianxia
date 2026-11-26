@@ -49,6 +49,12 @@ class ShuTianXiaApp extends StatelessWidget {
       localeResolutionCallback: (deviceLocale, _) {
         return AppLocalePreference.resolveSystemLocale(deviceLocale);
       },
+      builder: (context, child) {
+        return MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 2.0,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: onboardingDone ? const HomeShell() : const OnboardingScreen(),
     );
   }

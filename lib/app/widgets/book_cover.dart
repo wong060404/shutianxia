@@ -172,7 +172,12 @@ class BookCover extends StatelessWidget {
       ),
     );
 
-    final semanticCover = ExcludeSemantics(child: cover);
+    final semanticCover = ExcludeSemantics(
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.0,
+        child: cover,
+      ),
+    );
 
     if (heroTag == null) {
       return semanticCover;

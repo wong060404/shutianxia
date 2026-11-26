@@ -94,7 +94,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         const VermilionSealDot(size: 8),
         const SizedBox(width: 8),
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
       ],
     );
   }
@@ -137,56 +139,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 10),
-                SegmentedButton<AppLocalePreference>(
-                  segments: [
-                    ButtonSegment(
-                      value: AppLocalePreference.system,
-                      label: Text(l10n.languageSystem),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<AppLocalePreference>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
                     ),
-                    ButtonSegment(
-                      value: AppLocalePreference.zhHant,
-                      label: Text(l10n.languageZhHant),
-                    ),
-                    ButtonSegment(
-                      value: AppLocalePreference.zhHans,
-                      label: Text(l10n.languageZhHans),
-                    ),
-                  ],
-                  selected: {localePref},
-                  onSelectionChanged: (values) {
-                    if (values.isNotEmpty) {
-                      context.read<LocaleController>().setPreference(
-                        values.first,
-                      );
-                    }
-                  },
+                    segments: [
+                      ButtonSegment(
+                        value: AppLocalePreference.system,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.languageSystem, maxLines: 1),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: AppLocalePreference.zhHant,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.languageZhHant, maxLines: 1),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: AppLocalePreference.zhHans,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.languageZhHans, maxLines: 1),
+                        ),
+                      ),
+                    ],
+                    selected: {localePref},
+                    onSelectionChanged: (values) {
+                      if (values.isNotEmpty) {
+                        context.read<LocaleController>().setPreference(
+                          values.first,
+                        );
+                      }
+                    },
+                  ),
                 ),
                 const SizedBox(height: 18),
                 Text(l10n.settingsThemeLabel, style: theme.textTheme.bodySmall),
                 const SizedBox(height: 10),
-                SegmentedButton<AppThemeMode>(
-                  segments: [
-                    ButtonSegment(
-                      value: AppThemeMode.system,
-                      label: Text(l10n.themeSystem),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<AppThemeMode>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
                     ),
-                    ButtonSegment(
-                      value: AppThemeMode.light,
-                      label: Text(l10n.themeLight),
-                    ),
-                    ButtonSegment(
-                      value: AppThemeMode.dark,
-                      label: Text(l10n.themeDark),
-                    ),
-                  ],
-                  selected: {settings.themeMode},
-                  onSelectionChanged: (values) {
-                    if (values.isNotEmpty) {
-                      context.read<SettingsController>().updateThemeMode(
-                        values.first,
-                      );
-                    }
-                  },
+                    segments: [
+                      ButtonSegment(
+                        value: AppThemeMode.system,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.themeSystem, maxLines: 1),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: AppThemeMode.light,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.themeLight, maxLines: 1),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: AppThemeMode.dark,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.themeDark, maxLines: 1),
+                        ),
+                      ),
+                    ],
+                    selected: {settings.themeMode},
+                    onSelectionChanged: (values) {
+                      if (values.isNotEmpty) {
+                        context.read<SettingsController>().updateThemeMode(
+                          values.first,
+                        );
+                      }
+                    },
+                  ),
                 ),
               ],
             ),

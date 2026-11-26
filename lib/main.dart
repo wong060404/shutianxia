@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import 'app/app.dart';
 import 'app/app_container.dart';
+import 'app/theme.dart';
+import 'app/widgets/editorial_art.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -10,7 +12,7 @@ Future<void> main() async {
 }
 
 /// Ensures startup failures surface a recoverable retry UI rather than leaving
-/// a blank screen.
+/// a blank screen, while matching iOS LaunchScreen Xuan Paper / Pine Ink themes.
 class _BootstrapApp extends StatefulWidget {
   const _BootstrapApp();
 
@@ -71,10 +73,24 @@ class _BootstrapAppState extends State<_BootstrapApp> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: buildAppTheme(Brightness.light),
+      darkTheme: buildAppTheme(Brightness.dark),
+      themeMode: ThemeMode.system,
       home: Scaffold(
         body: Center(
           child: _loading
-              ? const CircularProgressIndicator()
+              ? const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    BrandEmblem(size: 112),
+                    SizedBox(height: 20),
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                    ),
+                  ],
+                )
               : Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(

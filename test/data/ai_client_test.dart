@@ -35,6 +35,26 @@ void main() {
           () => validateRemoteAiBaseUrl('https://ollama.local/v1'),
           throwsA(isA<AiException>()),
         );
+        expect(
+          () => validateRemoteAiBaseUrl('https://[fe80::1]/v1'),
+          throwsA(isA<AiException>()),
+        );
+        expect(
+          () => validateRemoteAiBaseUrl('https://[fd12:3456::1]/v1'),
+          throwsA(isA<AiException>()),
+        );
+        expect(
+          () => validateRemoteAiBaseUrl('https://[fc00::1]/v1'),
+          throwsA(isA<AiException>()),
+        );
+        expect(
+          () => validateRemoteAiBaseUrl('https://[::ffff:127.0.0.1]/v1'),
+          throwsA(isA<AiException>()),
+        );
+        expect(
+          () => validateRemoteAiBaseUrl('https://100.64.0.1/v1'),
+          throwsA(isA<AiException>()),
+        );
       },
     );
   });

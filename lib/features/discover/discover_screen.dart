@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +10,7 @@ import '../../app/widgets/editorial_art.dart';
 import '../../app/widgets/motion.dart';
 import '../../app/widgets/state_banner.dart';
 import '../../core/locale_preference.dart';
+import '../../data/parsers/text_file_parser.dart' show maxPlainTextImportBytes;
 import '../../domain/models/catalog_book.dart';
 import '../../domain/services/license_gate.dart';
 import '../../l10n/app_localizations.dart';
@@ -115,6 +118,22 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
+  Future<Uint8List?> _readBoundedFileBytes(
+    PlatformFile picked,
+    int maxBytes,
+  ) async {
+    final builder = BytesBuilder(copy: false);
+    var total = 0;
+    await for (final chunk in picked.readAsByteStream()) {
+      total += chunk.length;
+      if (total > maxBytes) {
+        return null;
+      }
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
+  }
+
   Future<void> _handlePickLocalFile() async {
     final picked = await FilePicker.pickFile(
       type: FileType.custom,
@@ -124,13 +143,31 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return;
     }
 
+    // Enforce the 50 MB memory safety ceiling BEFORE loading file bytes.
+    final knownLength = picked.lengthSync() ?? await picked.length();
+    if (!mounted) {
+      return;
+    }
+    if (knownLength != null && knownLength > maxPlainTextImportBytes) {
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.discoverFileTooLarge)));
+      return;
+    }
+
     final attested = await _confirmAttestation(picked.name);
     if (!mounted || !attested) {
       return;
     }
 
-    final bytes = await picked.readAsBytes();
+    final bytes = await _readBoundedFileBytes(picked, maxPlainTextImportBytes);
     if (!mounted) {
+      return;
+    }
+    if (bytes == null) {
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.discoverFileTooLarge)));
       return;
     }
 
@@ -230,9 +267,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     prefixIcon: const Icon(Icons.search, size: 20),
                   ),
                   onSubmitted: (value) {
-                    if (value.trim().isNotEmpty) {
-                      context.read<CatalogSearchController>().search(value);
-                    }
+                    context.read<CatalogSearchController>().search(value);
                   },
                 ),
               ),
@@ -250,24 +285,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Row(
-            children: [
-              ChoiceChip(
-                label: Text(l10n.discoverFilterChinese),
-                selected: search.languageFilter == 'zh',
-                onSelected: (_) => context
-                    .read<CatalogSearchController>()
-                    .setLanguageFilter('zh'),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: Text(l10n.discoverFilterAllLanguages),
-                selected: search.languageFilter == null,
-                onSelected: (_) => context
-                    .read<CatalogSearchController>()
-                    .setLanguageFilter(null),
-              ),
-            ],
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: Text(l10n.discoverFilterChinese),
+                  selected: search.languageFilter == 'zh',
+                  onSelected: (_) => context
+                      .read<CatalogSearchController>()
+                      .setLanguageFilter('zh'),
+                ),
+                ChoiceChip(
+                  label: Text(l10n.discoverFilterAllLanguages),
+                  selected: search.languageFilter == null,
+                  onSelected: (_) => context
+                      .read<CatalogSearchController>()
+                      .setLanguageFilter(null),
+                ),
+              ],
+            ),
           ),
         ),
         Container(
@@ -299,24 +338,36 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         if (search.isSearching || isImporting) const LinearProgressIndicator(),
         Expanded(
           child: search.results.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const BrandEmblem(size: 88),
-                        const SizedBox(height: 16),
-                        Text(
-                          l10n.discoverEmptyPrompt,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - 48).clamp(
+                            0.0,
+                            double.infinity,
                           ),
-                          textAlign: TextAlign.center,
                         ),
-                      ],
-                    ),
-                  ),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const BrandEmblem(size: 88),
+                              const SizedBox(height: 16),
+                              Text(
+                                l10n.discoverEmptyPrompt,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),

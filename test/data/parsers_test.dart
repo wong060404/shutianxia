@@ -181,5 +181,16 @@ void main() {
       expect(parsed.title, '紅樓夢');
       expect(parsed.chapters.length, 1);
     });
+
+    test('detects mixed-case Project Gutenberg license sections case-insensitively', () {
+      final epubBytes = _buildMinimalEpub(
+        chapter1Html: '<html><body><h1>第一回</h1><p>正文內容。</p></body></html>',
+        chapter2Html: '<html><body><p>The Full Project Gutenberg License — please retain this notice.</p></body></html>',
+      );
+
+      final parsed = parseEpubBytes(epubBytes, fallbackTitle: '公版測試');
+      expect(parsed.chapters.length, 1);
+      expect(parsed.licenseNotice, contains('Project Gutenberg License'));
+    });
   });
 }
