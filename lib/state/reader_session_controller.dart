@@ -47,6 +47,7 @@ class ReaderSessionController extends ChangeNotifier {
 
   Timer? _debounceTimer;
   bool _hasPendingFlush = false;
+  bool _disposed = false;
 
   Book? get openBook => _openBook;
   ReadingProgress? get openProgress => _openProgress;
@@ -57,6 +58,7 @@ class ReaderSessionController extends ChangeNotifier {
 
   Future<Book?> openBookById(String bookId) async {
     await flushProgress();
+    if (_disposed) return null;
     _isLoadingBook = true;
     _error = null;
     _aiStatus = null;
@@ -64,6 +66,7 @@ class ReaderSessionController extends ChangeNotifier {
 
     try {
       final loaded = await _library.loadFullBook(bookId);
+      if (_disposed) return null;
       if (loaded == null) {
         _openBook = null;
         _openProgress = null;
@@ -86,7 +89,9 @@ class ReaderSessionController extends ChangeNotifier {
       return null;
     } finally {
       _isLoadingBook = false;
-      notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -99,7 +104,7 @@ class ReaderSessionController extends ChangeNotifier {
     PlaybackMode mode = PlaybackMode.read,
   }) {
     final book = _openBook;
-    if (book == null) {
+    if (_disposed || book == null) {
       return;
     }
     final clampedChapter = chapterIndex.clamp(0, book.chapters.length - 1);
@@ -130,7 +135,7 @@ class ReaderSessionController extends ChangeNotifier {
   Future<void> flushProgress() async {
     _debounceTimer?.cancel();
     _debounceTimer = null;
-    if (!_hasPendingFlush || _openProgress == null) {
+    if (_disposed || !_hasPendingFlush || _openProgress == null) {
       return;
     }
     _hasPendingFlush = false;
@@ -271,6 +276,7 @@ class ReaderSessionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _debounceTimer?.cancel();
     super.dispose();
   }

@@ -60,6 +60,7 @@ class LibraryController extends ChangeNotifier {
   bool _isExporting = false;
   String? _error;
   String? _statusMessage;
+  bool _disposed = false;
 
   List<BookSummary> get books => List<BookSummary>.unmodifiable(_books);
   bool get isInitialized => _initialized;
@@ -378,6 +379,9 @@ class LibraryController extends ChangeNotifier {
   /// (actual disk persistence of `progress.json` is coordinated via
   /// [persistProgressMap]).
   void syncProgressSnapshot(ReadingProgress progress) {
+    if (_disposed) {
+      return;
+    }
     _progress = Map<String, ReadingProgress>.from(_progress)
       ..[progress.bookId] = progress;
     final updated = <BookSummary>[];
@@ -403,6 +407,9 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> persistProgressMap() async {
+    if (_disposed) {
+      return;
+    }
     await _progressStore.save(_progress);
     await _libraryStore.saveSummaries(_books);
   }
@@ -439,7 +446,9 @@ class LibraryController extends ChangeNotifier {
       return null;
     } finally {
       _isExporting = false;
-      notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -452,7 +461,9 @@ class LibraryController extends ChangeNotifier {
     await _libraryStore.saveSummaries(_books);
     await _progressStore.save(_progress);
     _statusMessage = '已從書架移除書籍與本地檔案。';
-    notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+    }
   }
 
   Future<void> _persistNewBook(Book book) async {
@@ -482,5 +493,11 @@ class LibraryController extends ChangeNotifier {
       }
     }
     return base;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }
