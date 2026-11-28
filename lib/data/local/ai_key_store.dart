@@ -8,6 +8,13 @@ abstract interface class AiKeyStore {
   Future<bool> hasApiKey();
   Future<void> saveApiKey(String apiKey);
   Future<void> clearApiKey();
+
+  /// Optional third-party web search API key (e.g. Tavily / Brave) kept in
+  /// platform secure storage alongside the BYOK LLM key.
+  Future<String?> readSearchApiKey();
+  Future<bool> hasSearchApiKey();
+  Future<void> saveSearchApiKey(String apiKey);
+  Future<void> clearSearchApiKey();
 }
 
 /// Production [AiKeyStore] backed by `flutter_secure_storage`.
@@ -19,6 +26,7 @@ class SecureAiKeyStore implements AiKeyStore {
     : _storage = storage ?? const FlutterSecureStorage();
 
   static const String keyName = 'ai.apiKey';
+  static const String searchKeyName = 'ai.searchApiKey';
 
   final FlutterSecureStorage _storage;
 
@@ -44,11 +52,35 @@ class SecureAiKeyStore implements AiKeyStore {
 
   @override
   Future<void> clearApiKey() => _storage.delete(key: keyName);
+
+  @override
+  Future<String?> readSearchApiKey() async {
+    final value = await _storage.read(key: searchKeyName);
+    final trimmed = value?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  @override
+  Future<bool> hasSearchApiKey() async => (await readSearchApiKey()) != null;
+
+  @override
+  Future<void> saveSearchApiKey(String apiKey) async {
+    final trimmed = apiKey.trim();
+    if (trimmed.isEmpty) {
+      await clearSearchApiKey();
+      return;
+    }
+    await _storage.write(key: searchKeyName, value: trimmed);
+  }
+
+  @override
+  Future<void> clearSearchApiKey() => _storage.delete(key: searchKeyName);
 }
 
 /// Fast in-memory key store for unit and widget testing.
 class InMemoryAiKeyStore implements AiKeyStore {
   String? _key;
+  String? _searchKey;
 
   @override
   Future<String?> readApiKey() async => _key;
@@ -65,5 +97,23 @@ class InMemoryAiKeyStore implements AiKeyStore {
   @override
   Future<void> clearApiKey() async {
     _key = null;
+  }
+
+  @override
+  Future<String?> readSearchApiKey() async => _searchKey;
+
+  @override
+  Future<bool> hasSearchApiKey() async =>
+      _searchKey != null && _searchKey!.isNotEmpty;
+
+  @override
+  Future<void> saveSearchApiKey(String apiKey) async {
+    final trimmed = apiKey.trim();
+    _searchKey = trimmed.isEmpty ? null : trimmed;
+  }
+
+  @override
+  Future<void> clearSearchApiKey() async {
+    _searchKey = null;
   }
 }
