@@ -286,7 +286,7 @@ class WikisourceCatalogClient implements CatalogClient {
   Future<CatalogBookPreview> fetchBookPreview(
     CatalogBook book, {
     bool preferTraditional = true,
-    int maxChapters = 500,
+    int? maxChapters,
   }) async {
     final rootTitle = book.externalId.trim().isEmpty
         ? book.title.trim()
@@ -422,7 +422,7 @@ class WikisourceCatalogClient implements CatalogClient {
   Future<ParsedBook> fetchParsedBook(
     CatalogBook book, {
     bool preferTraditional = true,
-    int maxChapters = 180,
+    int? maxChapters,
     Duration politeDelay = const Duration(milliseconds: 120),
     void Function(int done, int total)? onProgress,
   }) async {
@@ -578,35 +578,65 @@ class WikisourceCatalogClient implements CatalogClient {
 
   Future<List<String>> _listSubpages({
     required String rootTitle,
-    required int maxChapters,
+    int? maxChapters,
   }) async {
-    final uri = Uri.parse(apiBaseUrl).replace(
-      queryParameters: {
-        'action': 'query',
-        'list': 'allpages',
-        'apprefix': '$rootTitle/',
-        'apnamespace': '0',
-        'apfilterredir': 'nonredirects',
-        'aplimit': '${maxChapters.clamp(1, 500)}',
-        'format': 'json',
-        'formatversion': '2',
-      },
-    );
-
-    final decoded = await _getJson(uri, timeout: searchTimeout);
-    final queryObj = decoded['query'];
-    if (queryObj is! Map<String, dynamic> || queryObj['allpages'] is! List) {
-      return const [];
-    }
-
+    const maxPages = 40; // Up to 20,000 subpages (40 × 500 MediaWiki max).
     final titles = <String>[];
-    for (final entry in queryObj['allpages'] as List<dynamic>) {
-      if (entry is Map<String, dynamic>) {
-        final t = (entry['title'] as String?)?.trim();
-        if (t != null && t.isNotEmpty) {
-          titles.add(t);
+    final seen = <String>{};
+    final seenContinueTokens = <String>{};
+    String? apContinue;
+
+    for (var page = 0; page < maxPages; page++) {
+      final remaining = maxChapters == null
+          ? 500
+          : (maxChapters - titles.length).clamp(1, 500);
+      final uri = Uri.parse(apiBaseUrl).replace(
+        queryParameters: {
+          'action': 'query',
+          'list': 'allpages',
+          'apprefix': '$rootTitle/',
+          'apnamespace': '0',
+          'apfilterredir': 'nonredirects',
+          'aplimit': '$remaining',
+          if (apContinue != null && apContinue.isNotEmpty)
+            'apcontinue': apContinue,
+          'format': 'json',
+          'formatversion': '2',
+        },
+      );
+
+      final decoded = await _getJson(uri, timeout: searchTimeout);
+      final queryObj = decoded['query'];
+      if (queryObj is! Map<String, dynamic> || queryObj['allpages'] is! List) {
+        break;
+      }
+
+      for (final entry in queryObj['allpages'] as List<dynamic>) {
+        if (entry is Map<String, dynamic>) {
+          final t = (entry['title'] as String?)?.trim();
+          if (t != null && t.isNotEmpty && seen.add(t)) {
+            titles.add(t);
+            if (maxChapters != null && titles.length >= maxChapters) {
+              break;
+            }
+          }
         }
       }
+
+      if (maxChapters != null && titles.length >= maxChapters) {
+        break;
+      }
+
+      final cont = decoded['continue'];
+      final nextToken = cont is Map<String, dynamic>
+          ? (cont['apcontinue'] as String?)?.trim()
+          : null;
+      if (nextToken == null ||
+          nextToken.isEmpty ||
+          !seenContinueTokens.add(nextToken)) {
+        break;
+      }
+      apContinue = nextToken;
     }
 
     titles.sort(compareChapterTitlesNaturally);

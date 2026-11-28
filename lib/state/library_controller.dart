@@ -774,6 +774,17 @@ class LibraryController extends ChangeNotifier {
         preferTraditional: preferTraditional,
       );
 
+      final chapters = parsed.chapters;
+      _setImportProgress(
+        _t(
+          preferTraditional,
+          '正在建立目錄索引與寫入書庫（共 ${chapters.length} 章）…',
+          '正在建立目录索引与写入书库（共 ${chapters.length} 章）…',
+        ),
+        0.95,
+      );
+      final metrics = await _computeBookMetrics(chapters);
+
       final book = _bookFactory.create(
         parsed: parsed,
         decision: decision,
@@ -784,6 +795,8 @@ class LibraryController extends ChangeNotifier {
         sourceUrl: targetUrl,
         sourceKey: candidate.sourceKey,
         attestedAt: attestedAt,
+        precomputedContentHash: metrics.hash,
+        precomputedWordCount: metrics.words,
       );
 
       if (!allowDuplicate) {
@@ -899,18 +912,25 @@ class LibraryController extends ChangeNotifier {
         fallbackDescription: candidate.description,
         preferTraditional: preferTraditional,
         onProgress: (done, total, stage) {
-          final ratio = total > 0 ? done / total : null;
+          final ratio = total > 0 ? (done / total) * 0.92 : null;
           final label = switch (stage) {
             'chapter' => _t(
               preferTraditional,
               '正在從「${source.name}」擷取章節（$done/$total）…',
               '正在从“${source.name}”抓取章节（$done/$total）…',
             ),
-            'toc' => _t(
-              preferTraditional,
-              '正在解析「${source.name}」章節目錄…',
-              '正在解析“${source.name}”章节目录…',
-            ),
+            'toc' =>
+              done > 0
+                  ? _t(
+                      preferTraditional,
+                      '正在解析「${source.name}」章節目錄（已發現 $done 章）…',
+                      '正在解析“${source.name}”章节目录（已发现 $done 章）…',
+                    )
+                  : _t(
+                      preferTraditional,
+                      '正在解析「${source.name}」章節目錄…',
+                      '正在解析“${source.name}”章节目录…',
+                    ),
             _ => _t(
               preferTraditional,
               '正在連線書源「${source.name}」…',
@@ -928,6 +948,17 @@ class LibraryController extends ChangeNotifier {
         preferTraditional: preferTraditional,
       );
 
+      final chapters = parsed.chapters;
+      _setImportProgress(
+        _t(
+          preferTraditional,
+          '正在建立目錄索引與寫入書庫（共 ${chapters.length} 章）…',
+          '正在建立目录索引与写入书库（共 ${chapters.length} 章）…',
+        ),
+        0.95,
+      );
+      final metrics = await _computeBookMetrics(chapters);
+
       final decision = _licenseGate.evaluatePublicWebUrl(attested: true);
       final book = _bookFactory.create(
         parsed: parsed,
@@ -937,6 +968,8 @@ class LibraryController extends ChangeNotifier {
         sourceUrl: targetUrl,
         sourceKey: candidate.sourceKey,
         attestedAt: DateTime.now().toUtc(),
+        precomputedContentHash: metrics.hash,
+        precomputedWordCount: metrics.words,
       );
 
       if (!allowDuplicate) {
@@ -952,8 +985,8 @@ class LibraryController extends ChangeNotifier {
       await _persistNewBook(book);
       _statusMessage = _t(
         preferTraditional,
-        '已從書源匯入《${book.title}》',
-        '已从书源导入《${book.title}》',
+        '已從書源匯入《${book.title}》（共 ${book.chapters.length} 章）',
+        '已从书源导入《${book.title}》（共 ${book.chapters.length} 章）',
       );
       return BookImportOutcome(importedBook: book);
     } on BookSourceException catch (e) {
@@ -1481,6 +1514,25 @@ class LibraryController extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  static Future<({String hash, int words})> _computeBookMetrics(
+    List<Chapter> chapters,
+  ) async {
+    var totalChars = 0;
+    for (final chapter in chapters) {
+      totalChars += chapter.content.length;
+    }
+    if (chapters.length < 50 && totalChars < 200000) {
+      final hash = BookFactory.computeContentHash(chapters);
+      final words = chapters.fold<int>(0, (sum, c) => sum + c.wordCount);
+      return (hash: hash, words: words);
+    }
+    return Isolate.run<({String hash, int words})>(() {
+      final hash = BookFactory.computeContentHash(chapters);
+      final words = chapters.fold<int>(0, (sum, c) => sum + c.wordCount);
+      return (hash: hash, words: words);
+    });
   }
 
   Future<void> _persistNewBook(Book book) async {

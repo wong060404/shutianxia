@@ -90,7 +90,7 @@ class WebBookExtractor {
     String fallbackDescription = '',
     String sourceName = '公開網頁',
     bool preferTraditional = true,
-    int maxChapters = 500,
+    int? maxChapters,
   }) async {
     final Uri initialUri;
     try {
@@ -239,7 +239,7 @@ class WebBookExtractor {
     String? fallbackTitle,
     String? fallbackAuthor,
     bool preferTraditional = true,
-    int maxChapters = 80,
+    int? maxChapters,
     Duration politeDelay = const Duration(milliseconds: 200),
     WebExtractionProgressCallback? onProgress,
   }) async {
@@ -336,9 +336,14 @@ class WebBookExtractor {
 
         final link = chapterLinks[i];
         try {
-          final chapterFetch = await _fetchValidatedResource(
-            link.uri.toString(),
-          );
+          ({Uint8List bytes, Uri finalUri, String contentType}) chapterFetch;
+          try {
+            chapterFetch = await _fetchValidatedResource(link.uri.toString());
+          } on WebBookExtractionException {
+            // Retry once after a short delay on transient chapter fetch glitches.
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+            chapterFetch = await _fetchValidatedResource(link.uri.toString());
+          }
           final chapterHtml = decodeHtmlBytes(
             chapterFetch.bytes,
             contentTypeHeader: chapterFetch.contentType,

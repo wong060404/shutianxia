@@ -244,4 +244,204 @@ void main() {
       expect(preview.note, isNotNull);
     });
   });
+
+  group('Unlimited chapter import & transient retry regressions', () {
+    test('BookSourceClient.fetchBook imports >200 chapters across >8 TOC pages and retries transient chapter failures', () async {
+      const totalPages = 12;
+      const perPage =
+          25; // 300 chapters total (> old 200 cap & > old 8 TOC pages).
+      final chapterAttempts = <int, int>{};
+
+      final mockHttp = MockClient((request) async {
+        final path = request.url.path;
+        if (path == '/book/long.html' || path.startsWith('/toc/')) {
+          final pageIndex = path == '/book/long.html'
+              ? 1
+              : int.parse(path.replaceAll(RegExp(r'[^0-9]'), ''));
+          final start = (pageIndex - 1) * perPage + 1;
+          final end = pageIndex * perPage;
+          final buffer = StringBuffer('<html><body><h1>超長篇修仙錄</h1><ul>');
+          for (var i = start; i <= end; i++) {
+            buffer.write('<li><a href="/ch/$i.html">第$i章 修仙之路</a></li>');
+          }
+          buffer.write('</ul>');
+          if (pageIndex < totalPages) {
+            buffer.write(
+              '<a class="next" href="/toc/${pageIndex + 1}.html">下一頁</a>',
+            );
+          }
+          buffer.write('</body></html>');
+          return http.Response.bytes(
+            utf8.encode(buffer.toString()),
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+
+        if (path.startsWith('/ch/')) {
+          final idx = int.parse(path.replaceAll(RegExp(r'[^0-9]'), ''));
+          final attempt = (chapterAttempts[idx] ?? 0) + 1;
+          chapterAttempts[idx] = attempt;
+          // Simulate transient HTTP 502 on first attempt for chapter 50 & 188.
+          if ((idx == 50 || idx == 188) && attempt == 1) {
+            return http.Response('Bad Gateway', 502);
+          }
+          return http.Response.bytes(
+            utf8.encode(
+              '<html><body><div id="content">這是第$idx章的完整正文內容，用於驗證不會在兩百章截斷。</div></body></html>',
+            ),
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+
+        return http.Response('Not found', 404);
+      });
+
+      final client = BookSourceClient(httpClient: mockHttp);
+      final source = LegadoBookSource.fromJson({
+        'bookSourceName': '超長測試書源',
+        'bookSourceUrl': 'https://long.example.com',
+        'searchUrl': '/search?q={{key}}',
+        'ruleSearch': {'bookList': 'li', 'name': 'a@text', 'bookUrl': 'a@href'},
+        'ruleBookInfo': {'name': 'h1@text'},
+        'ruleToc': {
+          'chapterList': 'ul li a',
+          'chapterName': 'text',
+          'chapterUrl': 'href',
+          'nextTocUrl': 'a.next@href',
+        },
+        'ruleContent': {'content': '#content@html'},
+      });
+
+      final book = await client.fetchBook(
+        source: source,
+        bookUrl: 'https://long.example.com/book/long.html',
+        fallbackTitle: '超長篇修仙錄',
+      );
+
+      expect(book.chapters.length, totalPages * perPage);
+      expect(book.chapters.first.title, '第1章 修仙之路');
+      expect(book.chapters.last.title, '第300章 修仙之路');
+      expect(chapterAttempts[50], 2);
+      expect(chapterAttempts[188], 2);
+    });
+
+    test('WikisourceCatalogClient follows apcontinue pagination and imports >180 subpages without truncation', () async {
+      final mockHttp = MockClient((request) async {
+        final list = request.url.queryParameters['list'];
+        if (list == 'allpages') {
+          final cont = request.url.queryParameters['apcontinue'];
+          if (cont == null) {
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode({
+                  'query': {
+                    'allpages': [
+                      for (var i = 1; i <= 120; i++) {'title': '資治通鑑/卷$i'},
+                    ],
+                  },
+                  'continue': {'apcontinue': 'page_2'},
+                }),
+              ),
+              200,
+            );
+          }
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'query': {
+                  'allpages': [
+                    for (var i = 121; i <= 220; i++) {'title': '資治通鑑/卷$i'},
+                  ],
+                },
+              }),
+            ),
+            200,
+          );
+        }
+
+        if (request.url.queryParameters['action'] == 'parse') {
+          final page = request.url.queryParameters['page'] ?? '';
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'parse': {
+                  'title': page,
+                  'displaytitle': page,
+                  'text':
+                      '<article><p>$page 的完整古典史書正文段落，長度超過二十個字以確保正常收錄。</p></article>',
+                },
+              }),
+            ),
+            200,
+          );
+        }
+
+        return http.Response('Not found', 404);
+      });
+
+      final client = WikisourceCatalogClient(client: mockHttp);
+      const book = CatalogBook(
+        catalogId: 'wikisource',
+        externalId: '資治通鑑',
+        title: '資治通鑑',
+        authors: ['司馬光'],
+        languages: ['zh-Hant'],
+        copyright: false,
+        webUrl: 'https://zh.wikisource.org/wiki/%E8%B3%87%E6%B2%BB%E9%80%9A%E9%91%91',
+        sourceUrl: 'https://zh.wikisource.org/wiki/%E8%B3%87%E6%B2%BB%E9%80%9A%E9%91%91',
+        sourceName: '維基文庫',
+      );
+
+      final preview = await client.fetchBookPreview(book);
+      expect(preview.chapters.length, 220);
+
+      final parsed = await client.fetchParsedBook(
+        book,
+        politeDelay: Duration.zero,
+      );
+      expect(parsed.chapters.length, 220);
+      expect(parsed.chapters.last.title, '卷220');
+    });
+
+    test('WebBookExtractor.extractFromUrl extracts >120 chapters without artificial 80/120 cap', () async {
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/toc/index.html') {
+          final buffer = StringBuffer(
+            '<html><head><title>長篇公開典籍</title></head><body>',
+          );
+          for (var i = 1; i <= 140; i++) {
+            buffer.write('<a href="/toc/ch$i.html">第$i章 篇章標題</a>');
+          }
+          buffer.write('</body></html>');
+          return http.Response.bytes(
+            utf8.encode(buffer.toString()),
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (request.url.path.startsWith('/toc/ch')) {
+          final idx = request.url.path.replaceAll(RegExp(r'[^0-9]'), '');
+          return http.Response.bytes(
+            utf8.encode(
+              '<html><body><article><p>這是公開網頁第$idx章的完整純文字正文內容，確保超過二十個字。</p></article></body></html>',
+            ),
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final extractor = WebBookExtractor(client: mockHttp);
+      final parsed = await extractor.extractFromUrl(
+        'https://open.example.org/toc/index.html',
+        politeDelay: Duration.zero,
+      );
+
+      expect(parsed.chapters.length, 140);
+      expect(parsed.chapters.last.title, '第140章 篇章標題');
+    });
+  });
 }

@@ -19,7 +19,7 @@ class ArchiveSecurityException implements Exception {
 class ZipSecurityLimits {
   const ZipSecurityLimits({
     this.maxArchiveBytes = 200 * 1024 * 1024,
-    this.maxEntries = 5000,
+    this.maxEntries = 20000,
     this.maxSingleEntryBytes = 50 * 1024 * 1024,
     this.maxTotalUncompressedBytes = 500 * 1024 * 1024,
     this.maxCompressionRatio = 100.0,

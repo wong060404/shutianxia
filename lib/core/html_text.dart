@@ -334,7 +334,7 @@ final RegExp _chapterLinkTitlePattern = RegExp(
 List<ChapterLinkCandidate> extractSameOriginChapterLinks(
   String htmlSource,
   Uri pageUri, {
-  int maxChapters = 120,
+  int? maxChapters,
 }) {
   final document = html_parser.parse(htmlSource);
   final body = document.body ?? document.documentElement;
@@ -386,7 +386,7 @@ List<ChapterLinkCandidate> extractSameOriginChapterLinks(
     if (isChapterLabel || isSubpath) {
       seen.add(key);
       candidates.add(ChapterLinkCandidate(title: label, uri: resolved));
-      if (candidates.length >= maxChapters) {
+      if (maxChapters != null && candidates.length >= maxChapters) {
         break;
       }
     }

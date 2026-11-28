@@ -48,8 +48,8 @@ class BookSourceClient {
     this._searchConcurrency = 10,
     this._maxSearchSourcesPerPass = 50,
     this._earlyStopHitThreshold = 15,
-    this._maxImportChapters = 200,
-    this._chapterFetchConcurrency = 4,
+    this._maxImportChapters,
+    this._chapterFetchConcurrency = 6,
   }) : _http = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
 
@@ -57,7 +57,7 @@ class BookSourceClient {
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) '
       'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
   static const int _maxResponseBytes = 8 * 1024 * 1024; // 8 MB per page
-  static const int _maxTocPages = 8;
+  static const int _maxTocPages = 200;
   static const int _maxContentNextPages = 6;
 
   final http.Client _http;
@@ -67,7 +67,7 @@ class BookSourceClient {
   final int _searchConcurrency;
   final int _maxSearchSourcesPerPass;
   final int _earlyStopHitThreshold;
-  final int _maxImportChapters;
+  final int? _maxImportChapters;
   final int _chapterFetchConcurrency;
 
   /// Session health scores: positive = fast/responsive hits, negative = failed.
@@ -478,7 +478,7 @@ class BookSourceClient {
       initialBody: tocBody,
       initialUrl: tocUrl,
       headers: headers,
-      maxEntries: 5000,
+      maxEntries: null,
     );
 
     return CatalogBookPreview(
@@ -609,6 +609,8 @@ class BookSourceClient {
       initialBody: tocBody,
       initialUrl: tocUrl,
       headers: headers,
+      maxEntries: _maxImportChapters,
+      onPageCollected: (count) => onProgress?.call(count, 0, 'toc'),
     );
 
     if (tocEntries.isEmpty) {
@@ -619,7 +621,9 @@ class BookSourceClient {
       );
     }
 
-    final limitedEntries = tocEntries.take(_maxImportChapters).toList();
+    final limitedEntries = _maxImportChapters == null
+        ? tocEntries
+        : tocEntries.take(_maxImportChapters).toList();
     final total = limitedEntries.length;
     onProgress?.call(0, total, 'chapter');
 
@@ -749,8 +753,8 @@ class BookSourceClient {
     required String initialUrl,
     required Map<String, String> headers,
     int? maxEntries,
+    void Function(int collectedCount)? onPageCollected,
   }) async {
-    final limit = maxEntries ?? _maxImportChapters;
     final collected = <BookSourceChapterEntry>[];
     final seenChapterUrls = <String>{};
     final visitedTocPages = <String>{initialUrl};
@@ -764,14 +768,21 @@ class BookSourceClient {
         responseBody: currentBody,
         pageUrl: currentUrl,
       );
+      var addedOnPage = 0;
       for (final entry in pageEntries) {
         if (seenChapterUrls.add(entry.url)) {
           collected.add(entry);
+          addedOnPage++;
+          if (maxEntries != null && collected.length >= maxEntries) {
+            break;
+          }
         }
       }
+      onPageCollected?.call(collected.length);
 
-      if (collected.length >= limit ||
-          source.ruleToc.nextTocUrl.trim().isEmpty) {
+      if ((maxEntries != null && collected.length >= maxEntries) ||
+          source.ruleToc.nextTocUrl.trim().isEmpty ||
+          (page > 0 && addedOnPage == 0)) {
         break;
       }
 
@@ -829,7 +840,13 @@ class BookSourceClient {
       if (spec == null) {
         break;
       }
-      final response = await _executeRequest(spec, timeout: _fetchTimeout);
+      var response = await _executeRequest(spec, timeout: _fetchTimeout);
+      if (response == null) {
+        // Retry once after a brief backoff on transient network hiccups so
+        // chapters are not silently dropped mid-book.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        response = await _executeRequest(spec, timeout: _fetchTimeout);
+      }
       if (response == null || _looksLikeAntiBotChallenge(response.body)) {
         break;
       }
