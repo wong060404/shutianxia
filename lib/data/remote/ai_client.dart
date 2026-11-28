@@ -423,18 +423,18 @@ class AiStructurer {
     final scriptHint = preferTraditionalChinese ? '繁體中文' : '简体中文';
 
     final webInstruction = hasWebSearch
-        ? 'You have live web search capability. Search the web for the book first, then in addition to searchQueries, include up to 6 REAL, verified public https:// URLs in "webCandidates" where readers can legally read the public-domain or open-licensed book text (such as zh.wikisource.org, archive.org, gutenberg.org, ctext.org, or open literary archives). NEVER invent or guess URLs.'
+        ? 'You have live web search capability. Search the web for the EXACT book first, then in addition to searchQueries, include up to 6 REAL, verified public https:// URLs in "webCandidates" that point directly to readable book text, chapter TOC pages, or public-domain archives (such as zh.wikisource.org, archive.org, gutenberg.org, ctext.org, or open online novel/book reading pages). NEVER include encyclopedias (Wikipedia, Baidu Baike), book review sites (Douban, Goodreads), Q&A/forums (Zhihu, Tieba, Reddit), video sites (Bilibili, YouTube), or shopping sites. NEVER invent or guess URLs.'
         : 'You do not have live web browsing. Focus on high-precision canonical book titles and author variants in "searchQueries", and return an empty array [] for "webCandidates".';
 
     final systemPrompt =
-        'You are a scholarly Chinese & world literature librarian assistant for an offline e-book reader. '
+        'You are a high-precision Chinese & world book discovery assistant for an offline e-book reader. '
         'Given a user book query (title, partial title, author, or natural-language description), output ONLY valid JSON of the exact shape: '
         '{"searchQueries": ["...", "..."], "summaryHint": "...", "webCandidates": [{"title": "...", "author": "...", "description": "...", "url": "https://..."}]}. '
         'Rules: '
-        '1. "searchQueries" must contain 1 to 4 concise canonical book titles or author keywords (include both Traditional and Simplified Chinese variants when helpful for catalog lookup). '
+        '1. "searchQueries" must contain 1 to 4 concise, HIGH-PRECISION canonical book titles or "title author" keywords for the EXACT book the user wants. Put the exact canonical title FIRST; include both Simplified and Traditional Chinese forms when they differ. Do NOT drift to unrelated recommendation titles. '
         '2. "summaryHint" is a concise 1-sentence note in $scriptHint (max 50 chars). '
         '3. $webInstruction '
-        '4. Never include copyrighted pirated mirror links or login/paywall sites.';
+        '4. Never include login/paywall pages or non-reading review/encyclopedia links.';
 
     final userPayload = jsonEncode({
       'query': trimmedQuery,

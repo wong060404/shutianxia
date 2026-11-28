@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/catalog_book.dart';
+import '../../domain/services/search_relevance.dart';
 import 'ai_client.dart';
 
 /// Thrown when an optional third-party web search API call fails.
@@ -55,6 +56,50 @@ class WebSearchApiClient {
     '.apk',
     '.ipa',
   };
+
+  /// Non-book encyclopedia, social, video, Q&A, and shopping hosts filtered out
+  /// so web search surfaces genuine readable book/TOC pages instead of reviews.
+  static const List<String> _blockedNonBookHostPatterns = [
+    'baike.baidu.com',
+    'wikipedia.org',
+    'douban.com',
+    'zhihu.com',
+    'bilibili.com',
+    'youtube.com',
+    'youtu.be',
+    'jd.com',
+    'taobao.com',
+    'tmall.com',
+    'amazon.',
+    'weibo.com',
+    'xiaohongshu.com',
+    'tieba.baidu.com',
+    'douyin.com',
+    'kuaishou.com',
+    'tiktok.com',
+    'reddit.com',
+    'facebook.com',
+    'twitter.com',
+    'instagram.com',
+    'goodreads.com',
+  ];
+
+  static bool isNonBookHost(String host) {
+    final lower = host.trim().toLowerCase();
+    if (lower.isEmpty || lower == 'x.com' || lower.endsWith('.x.com')) {
+      return true;
+    }
+    for (final pattern in _blockedNonBookHostPatterns) {
+      if (pattern.endsWith('.')) {
+        if (lower.contains(pattern)) {
+          return true;
+        }
+      } else if (lower == pattern || lower.endsWith('.$pattern')) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   final http.Client _client;
   final bool _ownsClient;
@@ -390,6 +435,10 @@ class WebSearchApiClient {
         continue;
       }
 
+      if (isNonBookHost(uri.host)) {
+        continue;
+      }
+
       final lowerPath = uri.path.toLowerCase();
       if (_ignoredBinaryExtensions.any(lowerPath.endsWith)) {
         continue;
@@ -400,9 +449,10 @@ class WebSearchApiClient {
         continue;
       }
 
-      final title = AiStructurer.sanitizeTitle(
+      final rawTitle = AiStructurer.sanitizeTitle(
         (raw[titleKey] as String?) ?? '',
       );
+      final title = SearchRelevance.stripSiteTitleSuffix(rawTitle);
       if (title.isEmpty) {
         continue;
       }

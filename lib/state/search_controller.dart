@@ -7,6 +7,7 @@ import '../domain/booksource/book_source_model.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/catalog_book.dart';
 import '../domain/services/catalog_client.dart';
+import '../domain/services/search_relevance.dart';
 import 'book_source_controller.dart';
 import 'settings_controller.dart';
 
@@ -158,11 +159,13 @@ class CatalogSearchController extends ChangeNotifier {
         return;
       }
 
+      final cleanQuery = SearchRelevance.sanitizeQuery(_query);
+
       // Stage 1: Prioritize built-in `shuyuan` book sources when enabled.
       var fellBackFromBookSources = false;
-      if (!skipBookSources && _hasActiveBookSources && _query.isNotEmpty) {
+      if (!skipBookSources && _hasActiveBookSources && cleanQuery.isNotEmpty) {
         final sourceBooks = await _searchBuiltInBookSources(
-          query: _query,
+          query: cleanQuery,
           token: token,
           preferTraditional: preferTraditional,
         );
@@ -170,12 +173,12 @@ class CatalogSearchController extends ChangeNotifier {
           return;
         }
         if (sourceBooks.isNotEmpty) {
-          _results = _dedupeAndRank(sourceBooks);
+          _results = _dedupeAndRank(sourceBooks, query: cleanQuery);
           _searchStage = SearchSourceStage.bookSource;
           _searchStatusLabel = null;
           _aiSummaryHint = preferTraditional
-              ? '已優先從內建書源找到 ${_results.length} 本書（如需全網結果可點下方「改用網路搜尋」）'
-              : '已优先从内置书源找到 ${_results.length} 本书（如需全网结果可点下方“改用网络搜索”）';
+              ? '已優先從內建書源找到 ${_results.length} 本高相關書籍（如需全網結果可點下方「改用網路搜尋」）'
+              : '已优先从内置书源找到 ${_results.length} 本高相关书籍（如需全网结果可点下方“改用网络搜索”）';
           return;
         }
         fellBackFromBookSources = true;
@@ -189,14 +192,46 @@ class CatalogSearchController extends ChangeNotifier {
       _safeNotify();
 
       final outcome = await _searchCatalogsParallel(
-        query: _query,
+        query: cleanQuery,
         languageCode: _languageFilter,
       );
       if (token != _requestToken || _disposed) {
         return;
       }
 
-      _results = _dedupeAndRank(outcome.items);
+      final combined = <CatalogBook>[...outcome.items];
+      // Cross-script fallback: when Traditional query differs from Simplified
+      // and the initial query yielded no strong match, also query Simplified
+      // so Simplified catalog records (e.g. Internet Archive / Gutenberg) are
+      // never missed without doubling requests when already matched.
+      final simplified = SearchRelevance.toSimplified(cleanQuery);
+      final hasStrongInitialMatch = combined.any(
+        (b) => SearchRelevance.isStrongMatch(
+          SearchRelevance.scoreResult(
+            query: cleanQuery,
+            title: b.title,
+            author: b.authors.isEmpty ? '' : b.displayAuthor,
+            description: b.description,
+            sourceUrl: b.webUrl ?? b.sourceUrl,
+            catalogId: b.catalogId,
+          ),
+        ),
+      );
+      if (cleanQuery.isNotEmpty &&
+          simplified != cleanQuery &&
+          outcome.succeededCount > 0 &&
+          !hasStrongInitialMatch) {
+        final altOutcome = await _searchCatalogsParallel(
+          query: simplified,
+          languageCode: _languageFilter,
+        );
+        if (token != _requestToken || _disposed) {
+          return;
+        }
+        combined.addAll(altOutcome.items);
+      }
+
+      _results = _dedupeAndRank(combined, query: cleanQuery);
       _searchStage = fellBackFromBookSources
           ? SearchSourceStage.onlineFallback
           : SearchSourceStage.onlineDirect;
@@ -239,8 +274,8 @@ class CatalogSearchController extends ChangeNotifier {
 
   /// Priority two-stage book discovery:
   /// 1. **Built-in `shuyuan` book sources FIRST**: if enabled executable book
-  ///    sources return >= 1 result, returns immediately WITHOUT calling online
-  ///    catalogs, BYOK AI, or external Web Search APIs.
+  ///    sources return >= 1 relevant result, returns immediately WITHOUT calling
+  ///    online catalogs, BYOK AI, or external Web Search APIs.
   /// 2. **Automatic online + AI fallback**: ONLY when built-in book sources
   ///    return 0 matches (or [skipBookSources] is explicitly true), executes
   ///    online public-domain catalogs + BYOK AI query planning + Search APIs
@@ -261,9 +296,11 @@ class CatalogSearchController extends ChangeNotifier {
       );
     }
 
+    final cleanQuery = SearchRelevance.sanitizeQuery(trimmed);
+
     // Stage 1: Built-in `shuyuan` book sources FIRST!
     var fellBackFromBookSources = false;
-    if (!skipBookSources && _hasActiveBookSources) {
+    if (!skipBookSources && _hasActiveBookSources && cleanQuery.isNotEmpty) {
       final token = ++_requestToken;
       _query = trimmed;
       _isSearching = true;
@@ -280,7 +317,7 @@ class CatalogSearchController extends ChangeNotifier {
       _safeNotify();
 
       final sourceBooks = await _searchBuiltInBookSources(
-        query: trimmed,
+        query: cleanQuery,
         token: token,
         preferTraditional: preferTraditional,
       );
@@ -288,13 +325,13 @@ class CatalogSearchController extends ChangeNotifier {
         return;
       }
       if (sourceBooks.isNotEmpty) {
-        _results = _dedupeAndRank(sourceBooks);
+        _results = _dedupeAndRank(sourceBooks, query: cleanQuery);
         _searchStage = SearchSourceStage.bookSource;
         _isSearching = false;
         _searchStatusLabel = null;
         _aiSummaryHint = preferTraditional
-            ? '已優先從內建書源找到 ${_results.length} 本書（未觸發網路搜尋；如需可點下方「改用網路搜尋」）'
-            : '已优先从内置书源找到 ${_results.length} 本书（未触发网络搜索；如需可点下方“改用网络搜索”）';
+            ? '已優先從內建書源找到 ${_results.length} 本高相關書籍（未觸發網路搜尋；如需可點下方「改用網路搜尋」）'
+            : '已优先从内置书源找到 ${_results.length} 本高相关书籍（未触发网络搜索；如需可点下方“改用网络搜索”）';
         _safeNotify();
         return;
       }
@@ -303,7 +340,7 @@ class CatalogSearchController extends ChangeNotifier {
     }
 
     return _runOnlineAndAiSearch(
-      trimmed: trimmed,
+      trimmed: cleanQuery.isEmpty ? trimmed : cleanQuery,
       settingsController: settingsController,
       preferTraditional: preferTraditional,
       fellBackFromBookSources: fellBackFromBookSources,
@@ -500,15 +537,17 @@ class CatalogSearchController extends ChangeNotifier {
           return;
         }
         if (searchKey != null && searchKey.trim().isNotEmpty) {
-          final webQuery = (plan != null && plan.searchQueries.isNotEmpty)
+          final rawWebQuery = (plan != null && plan.searchQueries.isNotEmpty)
               ? plan.searchQueries.first
               : trimmed;
-          final suffix = preferTraditional ? '全文 閱讀' : '全文 阅读';
+          final cleanWebQuery = SearchRelevance.sanitizeQuery(rawWebQuery);
+          final suffix = preferTraditional ? '在線閱讀 目錄 全文' : '在线阅读 目录 全文';
           webSearchFuture = _webSearchClient
               .search(
                 provider: settings.webSearchProvider,
                 apiKey: searchKey,
-                query: '$webQuery $suffix',
+                query: '"$cleanWebQuery" $suffix',
+                maxResults: 10,
                 languageCode: preferTraditional ? 'zh-Hant' : 'zh-Hans',
               )
               .then((hits) => (items: hits, error: null as String?))
@@ -545,23 +584,39 @@ class CatalogSearchController extends ChangeNotifier {
               : 'AI 已展开检索词：$joined';
         }
 
-        // 1. Add validated native web-search candidates (Qwen / Zhipu / Kimi /
-        //    Perplexity / OpenRouter :online).
+        // 1. Add validated native web-search candidates (filtering out
+        //    encyclopedia/review/video/shopping sites).
         for (final candidate in plan.webCandidates) {
+          final candidateUri = Uri.tryParse(candidate.url);
+          if (candidateUri != null &&
+              WebSearchApiClient.isNonBookHost(candidateUri.host)) {
+            continue;
+          }
           combined.add(_toWebDiscoveryBook(candidate, preferTraditional));
         }
 
         // 2. Run up to 2 expanded canonical queries across catalogs ONLY if at
         //    least one catalog was reachable in the initial round (avoids
         //    doubling timeout latency when overseas catalogs are blocked).
-        final extraQueries = plan.searchQueries
-            .where((q) => q.toLowerCase() != trimmed.toLowerCase())
-            .take(2)
-            .toList();
+        final extraQueries = <String>[
+          ...plan.searchQueries
+              .map(SearchRelevance.sanitizeQuery)
+              .where(
+                (q) => q.isNotEmpty && q.toLowerCase() != trimmed.toLowerCase(),
+              ),
+        ];
+        final simplified = SearchRelevance.toSimplified(trimmed);
+        if (simplified != trimmed &&
+            !extraQueries.any(
+              (q) => q.toLowerCase() == simplified.toLowerCase(),
+            )) {
+          extraQueries.add(simplified);
+        }
+        final cappedExtras = extraQueries.take(2).toList();
 
-        if (extraQueries.isNotEmpty && baseOutcome.succeededCount > 0) {
+        if (cappedExtras.isNotEmpty && baseOutcome.succeededCount > 0) {
           final extraOutcomes = await Future.wait(
-            extraQueries.map(
+            cappedExtras.map(
               (q) => _searchCatalogsParallel(
                 query: q,
                 languageCode: _languageFilter,
@@ -584,7 +639,7 @@ class CatalogSearchController extends ChangeNotifier {
         combined.addAll(webSearchOutcome.items);
       }
 
-      _results = _dedupeAndRank(combined);
+      _results = _dedupeAndRank(combined, query: trimmed);
       _nextCursors
         ..clear()
         ..addAll(cursors);
@@ -705,7 +760,7 @@ class CatalogSearchController extends ChangeNotifier {
         }
       }
 
-      _results = _dedupeAndRank(nextItems);
+      _results = _dedupeAndRank(nextItems, query: _query);
       if (!addedAny && errors.isNotEmpty) {
         _error = errors.first;
       }
@@ -967,7 +1022,10 @@ class CatalogSearchController extends ChangeNotifier {
     );
   }
 
-  static List<CatalogBook> _dedupeAndRank(List<CatalogBook> input) {
+  static List<CatalogBook> _dedupeAndRank(
+    List<CatalogBook> input, {
+    String query = '',
+  }) {
     final seenKeys = <String>{};
     final seenUrls = <String>{};
     final deduped = <CatalogBook>[];
@@ -982,8 +1040,6 @@ class CatalogSearchController extends ChangeNotifier {
       deduped.add(item);
     }
 
-    // Preserve deterministic catalog order: Book Source -> Wikisource ->
-    // Internet Archive -> Gutenberg -> Web Discovery.
     int priorityOf(CatalogBook book) {
       return switch (book.catalogId) {
         'book_source' => 0,
@@ -995,18 +1051,55 @@ class CatalogSearchController extends ChangeNotifier {
       };
     }
 
-    final indexed = [
-      for (var i = 0; i < deduped.length; i++) (index: i, book: deduped[i]),
+    final cleanQuery = SearchRelevance.sanitizeQuery(query);
+    if (cleanQuery.isEmpty) {
+      final indexed = [
+        for (var i = 0; i < deduped.length; i++) (index: i, book: deduped[i]),
+      ];
+      indexed.sort((a, b) {
+        final p = priorityOf(a.book).compareTo(priorityOf(b.book));
+        if (p != 0) {
+          return p;
+        }
+        return a.index.compareTo(b.index);
+      });
+      return [for (final e in indexed) e.book];
+    }
+
+    final scored = [
+      for (var i = 0; i < deduped.length; i++)
+        (
+          index: i,
+          book: deduped[i],
+          score: SearchRelevance.scoreResult(
+            query: cleanQuery,
+            title: deduped[i].title,
+            author: deduped[i].authors.isEmpty ? '' : deduped[i].displayAuthor,
+            description: deduped[i].description,
+            sourceUrl: deduped[i].webUrl ?? deduped[i].sourceUrl,
+            catalogId: deduped[i].catalogId,
+            hasLastChapter: deduped[i].description.contains('最新：'),
+          ),
+        ),
     ];
-    indexed.sort((a, b) {
+
+    scored.sort((a, b) {
+      // Primary: query relevance score (exact title / author match always on top).
+      if ((a.score - b.score).abs() > 25) {
+        return b.score.compareTo(a.score);
+      }
+      // Tie-breaker within similar relevance tier: authoritative source priority.
       final p = priorityOf(a.book).compareTo(priorityOf(b.book));
       if (p != 0) {
         return p;
       }
+      if (a.score != b.score) {
+        return b.score.compareTo(a.score);
+      }
       return a.index.compareTo(b.index);
     });
 
-    return [for (final e in indexed) e.book];
+    return [for (final e in scored) e.book];
   }
 
   void _safeNotify() {

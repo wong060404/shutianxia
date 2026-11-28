@@ -12,6 +12,7 @@ import '../../domain/models/book.dart';
 import '../../domain/models/catalog_book_preview.dart';
 import '../../domain/models/parsed_book.dart';
 import '../../domain/services/book_text_organizer.dart';
+import '../../domain/services/search_relevance.dart';
 import 'legado_rule_evaluator.dart';
 
 /// Exception thrown when a book source cannot be fetched or yields no readable
@@ -45,9 +46,9 @@ class BookSourceClient {
     http.Client? httpClient,
     this._searchTimeout = const Duration(seconds: 5),
     this._fetchTimeout = const Duration(seconds: 12),
-    this._searchConcurrency = 10,
-    this._maxSearchSourcesPerPass = 50,
-    this._earlyStopHitThreshold = 15,
+    this._searchConcurrency = 12,
+    this._maxSearchSourcesPerPass = 80,
+    this._earlyStopHitThreshold = 20,
     this._maxImportChapters,
     this._chapterFetchConcurrency = 6,
   }) : _http = httpClient ?? http.Client(),
@@ -112,21 +113,61 @@ class BookSourceClient {
     return Uri.encodeQueryComponent(value);
   }
 
-  /// Searches a single [LegadoBookSource] for [query]. Returns an empty list on
-  /// network/anti-bot failure so other sources continue uninterrupted.
+  /// Searches a single [LegadoBookSource] for [query]. Automatically folds
+  /// Traditional Chinese queries to Simplified for Mainland Simplified book
+  /// sources (with Traditional fallback when needed) and filters out unrelated
+  /// site recommendations.
   Future<List<BookSourceSearchHit>> searchSingleSource(
     LegadoBookSource source,
     String query,
   ) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty || !source.isExecutable) {
+    final sanitized = SearchRelevance.sanitizeQuery(query);
+    if (sanitized.isEmpty || !source.isExecutable) {
       return const [];
     }
 
+    final simplified = SearchRelevance.toSimplified(sanitized);
+    final preferTradQuery = _looksLikeTraditionalSource(source);
+    final primaryQuery = preferTradQuery ? sanitized : simplified;
+
+    final primaryHits = await _executeSingleSourceSearch(
+      source: source,
+      requestKey: primaryQuery,
+      originalQuery: sanitized,
+    );
+    if (primaryHits.isNotEmpty) {
+      _recordHealth(source.id, 3);
+      return primaryHits;
+    }
+
+    // If the user's query had Traditional characters and Simplified returned 0
+    // relevant hits (e.g. a Traditional-only site without `.tw`/`.hk` host),
+    // retry once with the original script.
+    if (simplified != sanitized) {
+      final alternateQuery = preferTradQuery ? simplified : sanitized;
+      final alternateHits = await _executeSingleSourceSearch(
+        source: source,
+        requestKey: alternateQuery,
+        originalQuery: sanitized,
+      );
+      if (alternateHits.isNotEmpty) {
+        _recordHealth(source.id, 3);
+        return alternateHits;
+      }
+    }
+
+    return const [];
+  }
+
+  Future<List<BookSourceSearchHit>> _executeSingleSourceSearch({
+    required LegadoBookSource source,
+    required String requestKey,
+    required String originalQuery,
+  }) async {
     final spec = LegadoUrlTemplate.resolve(
       template: source.searchUrl,
       baseUrl: source.cleanBaseUrl,
-      key: trimmed,
+      key: requestKey,
       page: 1,
       defaultHeaders: source.parseHeaders(),
       encodeQuery: encodeQueryByCharset,
@@ -141,17 +182,27 @@ class BookSourceClient {
       return const [];
     }
 
-    final hits = parseSearchResponse(
+    return parseSearchResponse(
       source: source,
       responseBody: fetched.body,
       responseUrl: fetched.finalUrl,
-      query: trimmed,
+      query: originalQuery,
     );
-    _recordHealth(source.id, hits.isNotEmpty ? 3 : 0);
-    return hits;
   }
 
-  /// Parses raw HTML/JSON from a search response using [source.ruleSearch].
+  static bool _looksLikeTraditionalSource(LegadoBookSource source) {
+    final lowerUrl = source.cleanBaseUrl.toLowerCase();
+    final meta = '${source.name} ${source.group}';
+    return lowerUrl.contains('.tw') ||
+        lowerUrl.contains('.hk') ||
+        meta.contains('繁') ||
+        meta.contains('台灣') ||
+        meta.contains('台湾') ||
+        meta.contains('香港');
+  }
+
+  /// Parses raw HTML/JSON from a search response using [source.ruleSearch],
+  /// filtering out unrelated site recommendation lists and navigation chrome.
   /// Exposed publicly so unit tests can verify rule parsing deterministically.
   List<BookSourceSearchHit> parseSearchResponse({
     required LegadoBookSource source,
@@ -180,6 +231,20 @@ class BookSourceClient {
         continue;
       }
 
+      final author = _cleanInline(
+        itemEvaluator.evaluateString(item, source.ruleSearch.author),
+      );
+
+      // Reject unrelated "hot recommendations" / navigation links returned by
+      // sites when they have no real match for the user's query.
+      if (!SearchRelevance.isRelevantBookSourceHit(
+        query: query,
+        title: name,
+        author: author,
+      )) {
+        continue;
+      }
+
       final rawBookUrl = source.ruleSearch.bookUrl.trim().isEmpty
           ? responseUrl
           : itemEvaluator.evaluateString(item, source.ruleSearch.bookUrl);
@@ -195,9 +260,6 @@ class BookSourceClient {
         continue;
       }
 
-      final author = _cleanInline(
-        itemEvaluator.evaluateString(item, source.ruleSearch.author),
-      );
       final intro = _cleanInline(
         itemEvaluator.evaluateString(
           item,
@@ -252,10 +314,15 @@ class BookSourceClient {
       final directName = _cleanInline(
         evaluator.evaluateString(root, source.ruleBookInfo.name),
       );
-      if (directName.isNotEmpty && _isRelevantMatch(directName, query)) {
-        final directAuthor = _cleanInline(
-          evaluator.evaluateString(root, source.ruleBookInfo.author),
-        );
+      final directAuthor = _cleanInline(
+        evaluator.evaluateString(root, source.ruleBookInfo.author),
+      );
+      if (directName.isNotEmpty &&
+          SearchRelevance.isRelevantBookSourceHit(
+            query: query,
+            title: directName,
+            author: directAuthor,
+          )) {
         final directIntro = _cleanInline(
           evaluator.evaluateString(
             root,
@@ -280,15 +347,15 @@ class BookSourceClient {
   }
 
   /// Searches across [sources] in priority order with bounded concurrency and
-  /// early stop once enough results are gathered.
+  /// precision-aware early stop once enough strong matches are gathered.
   Future<List<BookSourceSearchHit>> searchAcrossSources({
     required List<LegadoBookSource> sources,
     required String query,
     void Function(BookSourceSearchProgress progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty || sources.isEmpty) {
+    final sanitized = SearchRelevance.sanitizeQuery(query);
+    if (sanitized.isEmpty || sources.isEmpty) {
       return const [];
     }
 
@@ -303,6 +370,8 @@ class BookSourceClient {
     final allHits = <BookSourceSearchHit>[];
     final seenBookUrls = <String>{};
     var scanned = 0;
+    var batchesScanned = 0;
+    var strongMatches = 0;
 
     for (
       var offset = 0;
@@ -318,7 +387,7 @@ class BookSourceClient {
       final batchResults = await Future.wait(
         batch.map((src) async {
           try {
-            return await searchSingleSource(src, trimmed);
+            return await searchSingleSource(src, sanitized);
           } catch (_) {
             _recordHealth(src.id, -1);
             return const <BookSourceSearchHit>[];
@@ -327,10 +396,15 @@ class BookSourceClient {
       );
 
       scanned += batch.length;
+      batchesScanned++;
       for (final hits in batchResults) {
         for (final hit in hits) {
           if (seenBookUrls.add(hit.bookUrl)) {
             allHits.add(hit);
+            final score = _scoreHit(hit, sanitized);
+            if (SearchRelevance.isStrongMatch(score)) {
+              strongMatches++;
+            }
           }
         }
       }
@@ -343,26 +417,44 @@ class BookSourceClient {
         ),
       );
 
-      if (allHits.length >= _earlyStopHitThreshold) {
+      // Avoid stopping prematurely on loose/partial matches from a single
+      // batch; require strong matches across multiple sources before stopping.
+      final hasEnoughStrong = strongMatches >= 6 && batchesScanned >= 2;
+      final hasEnoughTotal =
+          allHits.length >= _earlyStopHitThreshold &&
+          strongMatches >= 2 &&
+          batchesScanned >= 2;
+      if (hasEnoughStrong || hasEnoughTotal) {
         break;
       }
     }
 
-    // Rank exact / prefix title matches first while preserving discovery order.
-    final lowerQuery = trimmed.toLowerCase();
+    // Rank by multi-signal relevance score (exact title + author match first,
+    // preferring clean titles and complete metadata over loose spin-offs).
     final indexed = [
-      for (var i = 0; i < allHits.length; i++) (index: i, hit: allHits[i]),
+      for (var i = 0; i < allHits.length; i++)
+        (index: i, hit: allHits[i], score: _scoreHit(allHits[i], sanitized)),
     ];
     indexed.sort((a, b) {
-      final scoreA = _matchRank(a.hit, lowerQuery);
-      final scoreB = _matchRank(b.hit, lowerQuery);
-      if (scoreA != scoreB) {
-        return scoreA.compareTo(scoreB);
+      if (a.score != b.score) {
+        return b.score.compareTo(a.score);
       }
       return a.index.compareTo(b.index);
     });
 
     return [for (final e in indexed) e.hit];
+  }
+
+  static int _scoreHit(BookSourceSearchHit hit, String query) {
+    return SearchRelevance.scoreResult(
+      query: query,
+      title: hit.bookName,
+      author: hit.author,
+      description: hit.intro,
+      sourceUrl: hit.bookUrl,
+      catalogId: 'book_source',
+      hasLastChapter: hit.lastChapter.trim().isNotEmpty,
+    );
   }
 
   /// Quickly fetches book metadata (title, author, synopsis, category, word
@@ -1040,22 +1132,6 @@ class BookSourceClient {
   void _recordHealth(String sourceId, int delta) {
     final next = ((_healthScore[sourceId] ?? 0) + delta).clamp(-5, 20);
     _healthScore[sourceId] = next;
-  }
-
-  static int _matchRank(BookSourceSearchHit hit, String lowerQuery) {
-    final title = hit.bookName.toLowerCase();
-    final author = hit.author.toLowerCase();
-    if (title == lowerQuery) return 0;
-    if (title.startsWith(lowerQuery)) return 1;
-    if (title.contains(lowerQuery)) return 2;
-    if (author.contains(lowerQuery)) return 3;
-    return 4;
-  }
-
-  static bool _isRelevantMatch(String title, String query) {
-    final t = title.toLowerCase();
-    final q = query.toLowerCase();
-    return t.contains(q) || q.contains(t);
   }
 
   static bool _looksLikeAntiBotChallenge(String html) {
