@@ -17,11 +17,13 @@ enum AppThemeMode {
 enum ReaderTheme {
   paper,
   sepia,
+  sage,
   night;
 
   static ReaderTheme fromName(String? value) {
     return switch (value) {
       'sepia' => ReaderTheme.sepia,
+      'sage' => ReaderTheme.sage,
       'night' => ReaderTheme.night,
       _ => ReaderTheme.paper,
     };
@@ -36,6 +38,69 @@ enum ReaderFont {
     return switch (value) {
       'sans' => ReaderFont.sans,
       _ => ReaderFont.serif,
+    };
+  }
+}
+
+/// Reading layout flow: horizontal paginated pages vs continuous vertical scroll
+/// (the two signature modes across Apple Books, WeRead, Kindle, and Legado).
+enum ReaderFlowMode {
+  paginated,
+  scrolled;
+
+  static ReaderFlowMode fromName(String? value) {
+    return switch (value) {
+      'scrolled' => ReaderFlowMode.scrolled,
+      _ => ReaderFlowMode.paginated,
+    };
+  }
+}
+
+/// Horizontal page margin comfort presets.
+enum ReaderMarginPreset {
+  compact(14.0),
+  standard(22.0),
+  generous(32.0);
+
+  const ReaderMarginPreset(this.horizontalPadding);
+
+  final double horizontalPadding;
+
+  static ReaderMarginPreset fromName(String? value) {
+    return switch (value) {
+      'compact' => ReaderMarginPreset.compact,
+      'generous' => ReaderMarginPreset.generous,
+      _ => ReaderMarginPreset.standard,
+    };
+  }
+}
+
+/// Bookshelf layout mode: detailed list cards vs classic hardcover cover grid.
+enum LibraryViewMode {
+  list,
+  grid;
+
+  static LibraryViewMode fromName(String? value) {
+    return switch (value) {
+      'grid' => LibraryViewMode.grid,
+      _ => LibraryViewMode.list,
+    };
+  }
+}
+
+/// Bookshelf sort order options.
+enum LibrarySortOrder {
+  recent,
+  title,
+  progress,
+  added;
+
+  static LibrarySortOrder fromName(String? value) {
+    return switch (value) {
+      'title' => LibrarySortOrder.title,
+      'progress' => LibrarySortOrder.progress,
+      'added' => LibrarySortOrder.added,
+      _ => LibrarySortOrder.recent,
     };
   }
 }
@@ -67,6 +132,11 @@ class AppSettings {
     this.readerFontSize = 18.0,
     this.readerLineHeight = 1.65,
     this.readerFont = ReaderFont.serif,
+    this.readerFlowMode = ReaderFlowMode.paginated,
+    this.readerMarginPreset = ReaderMarginPreset.standard,
+    this.readerBrightnessDim = 0.0,
+    this.libraryViewMode = LibraryViewMode.list,
+    this.librarySortOrder = LibrarySortOrder.recent,
     this.aiEnabled = false,
     this.aiBaseUrl = defaultAiBaseUrl,
     this.aiModel = defaultAiModel,
@@ -85,6 +155,15 @@ class AppSettings {
   final double readerFontSize;
   final double readerLineHeight;
   final ReaderFont readerFont;
+  final ReaderFlowMode readerFlowMode;
+  final ReaderMarginPreset readerMarginPreset;
+
+  /// Optional eye-care dimming veil (`0.0` = off, up to `0.6` = extra dim for
+  /// late-night reading without needing invasive OS screen brightness permissions).
+  final double readerBrightnessDim;
+  final LibraryViewMode libraryViewMode;
+  final LibrarySortOrder librarySortOrder;
+
   final bool aiEnabled;
   final String aiBaseUrl;
   final String aiModel;
@@ -108,6 +187,11 @@ class AppSettings {
     double? readerFontSize,
     double? readerLineHeight,
     ReaderFont? readerFont,
+    ReaderFlowMode? readerFlowMode,
+    ReaderMarginPreset? readerMarginPreset,
+    double? readerBrightnessDim,
+    LibraryViewMode? libraryViewMode,
+    LibrarySortOrder? librarySortOrder,
     bool? aiEnabled,
     String? aiBaseUrl,
     String? aiModel,
@@ -126,6 +210,12 @@ class AppSettings {
         2.2,
       ),
       readerFont: readerFont ?? this.readerFont,
+      readerFlowMode: readerFlowMode ?? this.readerFlowMode,
+      readerMarginPreset: readerMarginPreset ?? this.readerMarginPreset,
+      readerBrightnessDim: (readerBrightnessDim ?? this.readerBrightnessDim)
+          .clamp(0.0, 0.6),
+      libraryViewMode: libraryViewMode ?? this.libraryViewMode,
+      librarySortOrder: librarySortOrder ?? this.librarySortOrder,
       aiEnabled: aiEnabled ?? this.aiEnabled,
       aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
       aiModel: aiModel ?? this.aiModel,
