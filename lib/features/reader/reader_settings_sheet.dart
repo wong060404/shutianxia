@@ -12,7 +12,9 @@ import 'reader_font_picker.dart';
 /// reading flow (paginated vs vertical scroll), font family, page margins,
 /// font size, line height, and eye-care night dimming in real time.
 class ReaderSettingsSheet extends StatelessWidget {
-  const ReaderSettingsSheet({super.key});
+  const ReaderSettingsSheet({super.key, this.onDisableAutoRead});
+
+  final VoidCallback? onDisableAutoRead;
 
   Widget _themeSwatch(ReaderTheme theme, Color borderColor) {
     final palette = readerPaletteFor(theme);
@@ -471,40 +473,8 @@ class ReaderSettingsSheet extends StatelessWidget {
                         );
                       },
                     ),
-                    // 8. Auto-read speed
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.readerAutoReadSpeedLabel,
-                            style: theme.textTheme.titleSmall,
-                          ),
-                        ),
-                        Text(
-                          '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                    Slider(
-                      value: settings.readerAutoReadSpeed,
-                      min: 0.5,
-                      max: 3.0,
-                      divisions: 10,
-                      label:
-                          '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
-                      onChanged: (value) {
-                        controller.updateReaderSettings(
-                          readerAutoReadSpeed: value,
-                        );
-                      },
-                    ),
                     const Divider(height: 18),
-                    // 9. Typography & Ambient Status Bar switches
+                    // 8. Typography, Ambient Status Bar & Opt-in Auto-Read switches
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
@@ -527,6 +497,64 @@ class ReaderSettingsSheet extends StatelessWidget {
                         readerShowStatusBar: value,
                       ),
                     ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        l10n.readerAutoReadEnableTitle,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      subtitle: Text(
+                        l10n.readerAutoReadEnableSubtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      value: settings.readerAutoReadEnabled,
+                      onChanged: (value) {
+                        if (!value) {
+                          onDisableAutoRead?.call();
+                        }
+                        controller.updateReaderSettings(
+                          readerAutoReadEnabled: value,
+                        );
+                      },
+                    ),
+                    if (settings.readerAutoReadEnabled) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.readerAutoReadSpeedLabel,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                          Text(
+                            '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: settings.readerAutoReadSpeed,
+                        min: 0.5,
+                        max: 3.0,
+                        divisions: 10,
+                        label:
+                            '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
+                        onChanged: (value) {
+                          controller.updateReaderSettings(
+                            readerAutoReadSpeed: value,
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),

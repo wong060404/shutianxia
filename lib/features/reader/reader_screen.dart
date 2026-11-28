@@ -193,6 +193,9 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   void _startAutoRead() {
+    if (!context.read<SettingsController>().settings.readerAutoReadEnabled) {
+      return;
+    }
     _autoReadTimer?.cancel();
     setState(() {
       _autoReadActive = true;
@@ -246,6 +249,10 @@ class _ReaderScreenState extends State<ReaderScreen>
       return;
     }
     final settings = context.read<SettingsController>().settings;
+    if (!settings.readerAutoReadEnabled) {
+      _stopAutoRead();
+      return;
+    }
     final speed = settings.readerAutoReadSpeed;
 
     if (settings.readerFlowMode == ReaderFlowMode.scrolled) {
@@ -611,6 +618,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      isDismissible: true,
+      enableDrag: false,
       builder: (_) => ReaderNavigationSheet(
         book: book,
         currentChapterIndex: _chapterIndex,
@@ -643,7 +652,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       useSafeArea: true,
       isDismissible: true,
       enableDrag: false,
-      builder: (_) => const ReaderSettingsSheet(),
+      builder: (_) => ReaderSettingsSheet(onDisableAutoRead: _stopAutoRead),
     );
   }
 
@@ -1463,23 +1472,25 @@ class _ReaderScreenState extends State<ReaderScreen>
                                             onPressed: () =>
                                                 _showNavigationSheet(book),
                                           ),
-                                          IconButton(
-                                            tooltip: _autoReadActive
-                                                ? l10n.readerAutoReadStopTooltip
-                                                : l10n.readerAutoReadTooltip,
-                                            icon: Icon(
-                                              _autoReadActive
-                                                  ? Icons.stop_circle_outlined
-                                                  : Icons.play_circle_outline,
-                                              size: 20,
-                                              color: _autoReadActive
-                                                  ? palette.accent
-                                                  : palette.text,
+                                          if (settings.readerAutoReadEnabled ||
+                                              _autoReadActive)
+                                            IconButton(
+                                              tooltip: _autoReadActive
+                                                  ? l10n.readerAutoReadStopTooltip
+                                                  : l10n.readerAutoReadTooltip,
+                                              icon: Icon(
+                                                _autoReadActive
+                                                    ? Icons.stop_circle_outlined
+                                                    : Icons.play_circle_outline,
+                                                size: 20,
+                                                color: _autoReadActive
+                                                    ? palette.accent
+                                                    : palette.text,
+                                              ),
+                                              onPressed: _autoReadActive
+                                                  ? () => _stopAutoRead()
+                                                  : _startAutoRead,
                                             ),
-                                            onPressed: _autoReadActive
-                                                ? () => _stopAutoRead()
-                                                : _startAutoRead,
-                                          ),
                                           Expanded(
                                             child: Text(
                                               settings.readerFlowMode ==

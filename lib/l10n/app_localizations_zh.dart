@@ -1205,6 +1205,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String readerFontDeletedToast(String name) {
     return '已移除自訂字體：$name';
   }
+
+  @override
+  String get readerAutoReadEnableTitle => '啟用自動閱讀功能';
+
+  @override
+  String get readerAutoReadEnableSubtitle =>
+      '預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2407,6 +2414,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String readerFontDeletedToast(String name) {
     return '已移除自定义字体：$name';
   }
+
+  @override
+  String get readerAutoReadEnableTitle => '启用自动阅读功能';
+
+  @override
+  String get readerAutoReadEnableSubtitle =>
+      '默认关闭；主动开启后才会显示自动阅读按钮与速度设置，进入书籍时不会自动启动。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3609,4 +3623,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String readerFontDeletedToast(String name) {
     return '已移除自訂字體：$name';
   }
+
+  @override
+  String get readerAutoReadEnableTitle => '啟用自動閱讀功能';
+
+  @override
+  String get readerAutoReadEnableSubtitle =>
+      '預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。';
 }

@@ -34,13 +34,51 @@ class ReaderNavigationSheet extends StatefulWidget {
 }
 
 class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
+  static const double _tocItemExtent = 58.0;
+
   final TextEditingController _tocFilterController = TextEditingController();
+  final ScrollController _tocScrollController = ScrollController();
   String _tocFilter = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToCurrentChapter(animate: false);
+    });
+  }
 
   @override
   void dispose() {
     _tocFilterController.dispose();
+    _tocScrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollToCurrentChapter({required bool animate}) {
+    if (!mounted || !_tocScrollController.hasClients) {
+      return;
+    }
+    final total = widget.book.chapters.length;
+    if (total <= 1) {
+      return;
+    }
+    final safeIdx = widget.currentChapterIndex.clamp(0, total - 1);
+    final viewport = _tocScrollController.position.viewportDimension;
+    final rawTarget = safeIdx * _tocItemExtent - (viewport * 0.32);
+    final clamped = rawTarget.clamp(
+      0.0,
+      _tocScrollController.position.maxScrollExtent,
+    );
+    if (animate) {
+      _tocScrollController.animateTo(
+        clamped,
+        duration: DesignTokens.motionStandard,
+        curve: DesignTokens.motionCurve,
+      );
+    } else {
+      _tocScrollController.jumpTo(clamped);
+    }
   }
 
   Future<void> _exportNotes(BuildContext context, BookAnnotations data) async {
@@ -71,6 +109,10 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.78;
+    final safeCurrent = widget.book.chapters.isEmpty
+        ? 0
+        : widget.currentChapterIndex.clamp(0, widget.book.chapters.length - 1);
 
     final annotations = context
         .select<ReaderSessionController, BookAnnotations>(
@@ -86,339 +128,474 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
       }
     }
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.72,
-      maxChildSize: 0.92,
-      minChildSize: 0.45,
-      builder: (sheetContext, scrollController) {
-        return DefaultTabController(
-          length: 3,
-          initialIndex: widget.initialTabIndex.clamp(0, 2),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 4),
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: scheme.outline,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                child: Row(
-                  children: [
-                    const VermilionSealDot(size: 7),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.readerTocHeader(widget.book.chapters.length),
-                        style: theme.textTheme.titleMedium,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              TabBar(
-                tabs: [
-                  Tab(text: l10n.readerNavTabToc),
-                  Tab(
-                    text:
-                        '${l10n.readerNavTabBookmarks} (${annotations.bookmarks.length})',
-                  ),
-                  Tab(
-                    text:
-                        '${l10n.readerNavTabNotes} (${annotations.notes.length})',
-                  ),
-                ],
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    // Tab 1: Searchable Table of Contents
-                    Column(
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxSheetHeight),
+        child: Builder(
+          builder: (sheetContext) {
+            return DefaultTabController(
+              length: 3,
+              initialIndex: widget.initialTabIndex.clamp(0, 2),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 10, 6),
+                    child: Row(
                       children: [
-                        if (widget.book.chapters.length > 8)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                            child: TextField(
-                              controller: _tocFilterController,
-                              decoration: InputDecoration(
-                                hintText: l10n.readerTocSearchHint,
-                                prefixIcon: const Icon(Icons.search, size: 19),
-                                isDense: true,
-                                suffixIcon: _tocFilter.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        icon: const Icon(Icons.clear, size: 18),
-                                        onPressed: () {
-                                          _tocFilterController.clear();
-                                          setState(() => _tocFilter = '');
-                                        },
-                                      ),
+                        const VermilionSealDot(size: 7),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.readerTocHeader(widget.book.chapters.length),
+                            style: theme.textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (widget.book.chapters.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer.withValues(
+                                alpha: 0.75,
                               ),
-                              onChanged: (v) => setState(() => _tocFilter = v),
+                              borderRadius: BorderRadius.circular(
+                                DesignTokens.radiusPill,
+                              ),
+                            ),
+                            child: Text(
+                              '${safeCurrent + 1}/${widget.book.chapters.length}',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                           ),
-                        Expanded(
-                          child: ListView.builder(
-                            controller: scrollController,
-                            itemCount: filteredChapters.length,
-                            itemBuilder: (_, idx) {
-                              final entry = filteredChapters[idx];
-                              final chapterIndex = entry.$1;
-                              final chapter = entry.$2;
-                              final selected =
-                                  chapterIndex == widget.currentChapterIndex;
-                              return ListTile(
-                                selected: selected,
-                                title: Text(
-                                  chapter.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                trailing: selected
-                                    ? const Icon(Icons.check, size: 18)
-                                    : null,
-                                onTap: () {
-                                  Navigator.of(sheetContext).pop();
-                                  widget.onJumpToLocation(chapterIndex, 0);
-                                },
-                              );
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: widget.book.chapters[safeCurrent].title,
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.my_location_rounded,
+                              size: 19,
+                              color: scheme.primary,
+                            ),
+                            onPressed: () {
+                              if (_tocFilter.isNotEmpty) {
+                                _tocFilterController.clear();
+                                setState(() => _tocFilter = '');
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => _scrollToCurrentChapter(animate: true),
+                                );
+                              } else {
+                                _scrollToCurrentChapter(animate: true);
+                              }
                             },
                           ),
+                        ],
+                        IconButton.filledTonal(
+                          tooltip: l10n.actionClose,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: const Icon(Icons.close_rounded, size: 18),
                         ),
                       ],
                     ),
-                    // Tab 2: Bookmarks
-                    annotations.bookmarks.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                l10n.readerBookmarksEmpty,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.all(12),
-                            itemCount: annotations.bookmarks.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (_, idx) {
-                              final bm = annotations.bookmarks[idx];
-                              return Card(
-                                child: ListTile(
-                                  leading: Icon(
-                                    Icons.bookmark,
-                                    color: scheme.primary,
-                                  ),
-                                  title: Text(
-                                    bm.chapterTitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: bm.excerpt.isEmpty
-                                      ? null
-                                      : Text(
-                                          bm.excerpt,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                  trailing: IconButton(
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      size: 20,
-                                    ),
-                                    onPressed: () {
-                                      context
-                                          .read<ReaderSessionController>()
-                                          .removeBookmark(
-                                            bm.id,
-                                            bookId: widget.book.id,
-                                          );
-                                    },
-                                  ),
-                                  onTap: () {
-                                    Navigator.of(sheetContext).pop();
-                                    widget.onJumpToLocation(
-                                      bm.chapterIndex,
-                                      bm.charOffset,
-                                    );
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                    // Tab 3: Highlights & Notes + Markdown export
-                    Column(
+                  ),
+                  TabBar(
+                    tabs: [
+                      Tab(text: l10n.readerNavTabToc),
+                      Tab(
+                        text:
+                            '${l10n.readerNavTabBookmarks} (${annotations.bookmarks.length})',
+                      ),
+                      Tab(
+                        text:
+                            '${l10n.readerNavTabNotes} (${annotations.notes.length})',
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
                       children: [
-                        if (!annotations.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () =>
-                                    _exportNotes(context, annotations),
-                                icon: const Icon(Icons.ios_share, size: 18),
-                                label: Text(l10n.readerNotesExportAction),
+                        // Tab 1: Searchable Table of Contents (auto-scrolled to current chapter)
+                        Column(
+                          children: [
+                            if (widget.book.chapters.length > 8)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  16,
+                                  6,
+                                ),
+                                child: TextField(
+                                  controller: _tocFilterController,
+                                  decoration: InputDecoration(
+                                    hintText: l10n.readerTocSearchHint,
+                                    prefixIcon: const Icon(
+                                      Icons.search,
+                                      size: 19,
+                                    ),
+                                    isDense: true,
+                                    suffixIcon: _tocFilter.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            icon: const Icon(
+                                              Icons.clear,
+                                              size: 18,
+                                            ),
+                                            onPressed: () {
+                                              _tocFilterController.clear();
+                                              setState(() => _tocFilter = '');
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback(
+                                                    (_) =>
+                                                        _scrollToCurrentChapter(
+                                                          animate: false,
+                                                        ),
+                                                  );
+                                            },
+                                          ),
+                                  ),
+                                  onChanged: (v) =>
+                                      setState(() => _tocFilter = v),
+                                ),
+                              ),
+                            Expanded(
+                              child: ListView.builder(
+                                controller: _tocScrollController,
+                                itemExtent: _tocItemExtent,
+                                itemCount: filteredChapters.length,
+                                itemBuilder: (_, idx) {
+                                  final entry = filteredChapters[idx];
+                                  final chapterIndex = entry.$1;
+                                  final chapter = entry.$2;
+                                  final selected = chapterIndex == safeCurrent;
+                                  return Material(
+                                    color: selected
+                                        ? scheme.primaryContainer.withValues(
+                                            alpha: 0.55,
+                                          )
+                                        : Colors.transparent,
+                                    child: InkWell(
+                                      onTap: () {
+                                        Navigator.of(sheetContext).pop();
+                                        widget.onJumpToLocation(
+                                          chapterIndex,
+                                          0,
+                                        );
+                                      },
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 3.5,
+                                            height: double.infinity,
+                                            color: selected
+                                                ? scheme.primary
+                                                : Colors.transparent,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          SizedBox(
+                                            width: 34,
+                                            child: Text(
+                                              '${chapterIndex + 1}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    color: selected
+                                                        ? scheme.primary
+                                                        : scheme
+                                                              .onSurfaceVariant,
+                                                    fontWeight: selected
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                  ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              chapter.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    color: selected
+                                                        ? scheme.primary
+                                                        : scheme.onSurface,
+                                                    fontWeight: selected
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w400,
+                                                  ),
+                                            ),
+                                          ),
+                                          if (selected) ...[
+                                            const SizedBox(width: 8),
+                                            Icon(
+                                              Icons.check_circle_rounded,
+                                              size: 18,
+                                              color: scheme.primary,
+                                            ),
+                                          ],
+                                          const SizedBox(width: 14),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
-                          ),
-                        Expanded(
-                          child: annotations.notes.isEmpty
-                              ? Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Text(
-                                      l10n.readerNotesEmpty,
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: scheme.onSurfaceVariant,
-                                          ),
+                          ],
+                        ),
+                        // Tab 2: Bookmarks
+                        annotations.bookmarks.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Text(
+                                    l10n.readerBookmarksEmpty,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurfaceVariant,
                                     ),
                                   ),
-                                )
-                              : ListView.separated(
-                                  padding: const EdgeInsets.all(12),
-                                  itemCount: annotations.notes.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(height: 8),
-                                  itemBuilder: (_, idx) {
-                                    final item = annotations.notes[idx];
-                                    final accent = highlightAccentFor(
-                                      item.color,
-                                      isNight: isDark,
-                                    );
-                                    return Card(
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(
-                                          DesignTokens.radiusCard,
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.all(12),
+                                itemCount: annotations.bookmarks.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 8),
+                                itemBuilder: (_, idx) {
+                                  final bm = annotations.bookmarks[idx];
+                                  return Card(
+                                    child: ListTile(
+                                      leading: Icon(
+                                        Icons.bookmark,
+                                        color: scheme.primary,
+                                      ),
+                                      title: Text(
+                                        bm.chapterTitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: bm.excerpt.isEmpty
+                                          ? null
+                                          : Text(
+                                              bm.excerpt,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                      trailing: IconButton(
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          size: 20,
                                         ),
-                                        onTap: () {
-                                          Navigator.of(sheetContext).pop();
-                                          widget.onJumpToLocation(
-                                            item.chapterIndex,
-                                            item.startOffset,
-                                          );
+                                        onPressed: () {
+                                          context
+                                              .read<ReaderSessionController>()
+                                              .removeBookmark(
+                                                bm.id,
+                                                bookId: widget.book.id,
+                                              );
                                         },
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
+                                      ),
+                                      onTap: () {
+                                        Navigator.of(sheetContext).pop();
+                                        widget.onJumpToLocation(
+                                          bm.chapterIndex,
+                                          bm.charOffset,
+                                        );
+                                      },
+                                    ),
+                                  );
+                                },
+                              ),
+                        // Tab 3: Highlights & Notes + Markdown export
+                        Column(
+                          children: [
+                            if (!annotations.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  16,
+                                  4,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _exportNotes(context, annotations),
+                                    icon: const Icon(Icons.ios_share, size: 18),
+                                    label: Text(l10n.readerNotesExportAction),
+                                  ),
+                                ),
+                              ),
+                            Expanded(
+                              child: annotations.notes.isEmpty
+                                  ? Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(24),
+                                        child: Text(
+                                          l10n.readerNotesEmpty,
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ),
+                                    )
+                                  : ListView.separated(
+                                      padding: const EdgeInsets.all(12),
+                                      itemCount: annotations.notes.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(height: 8),
+                                      itemBuilder: (_, idx) {
+                                        final item = annotations.notes[idx];
+                                        final accent = highlightAccentFor(
+                                          item.color,
+                                          isNight: isDark,
+                                        );
+                                        return Card(
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(
+                                              DesignTokens.radiusCard,
+                                            ),
+                                            onTap: () {
+                                              Navigator.of(sheetContext).pop();
+                                              widget.onJumpToLocation(
+                                                item.chapterIndex,
+                                                item.startOffset,
+                                              );
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(12),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
                                                 children: [
-                                                  Container(
-                                                    width: 10,
-                                                    height: 10,
-                                                    decoration: BoxDecoration(
-                                                      color: accent,
-                                                      shape: BoxShape.circle,
-                                                    ),
+                                                  Row(
+                                                    children: [
+                                                      Container(
+                                                        width: 10,
+                                                        height: 10,
+                                                        decoration:
+                                                            BoxDecoration(
+                                                              color: accent,
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                            ),
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      Expanded(
+                                                        child: Text(
+                                                          item.chapterTitle,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: theme
+                                                              .textTheme
+                                                              .bodySmall,
+                                                        ),
+                                                      ),
+                                                      IconButton(
+                                                        visualDensity:
+                                                            VisualDensity
+                                                                .compact,
+                                                        icon: const Icon(
+                                                          Icons.delete_outline,
+                                                          size: 18,
+                                                        ),
+                                                        onPressed: () {
+                                                          context
+                                                              .read<
+                                                                ReaderSessionController
+                                                              >()
+                                                              .removeNote(
+                                                                item.id,
+                                                                bookId: widget
+                                                                    .book
+                                                                    .id,
+                                                              );
+                                                        },
+                                                      ),
+                                                    ],
                                                   ),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
+                                                  Container(
+                                                    margin:
+                                                        const EdgeInsets.only(
+                                                          top: 4,
+                                                        ),
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          left: 10,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      border: Border(
+                                                        left: BorderSide(
+                                                          color: accent,
+                                                          width: 3,
+                                                        ),
+                                                      ),
+                                                    ),
                                                     child: Text(
-                                                      item.chapterTitle,
-                                                      maxLines: 1,
+                                                      item.quote,
+                                                      maxLines: 3,
                                                       overflow:
                                                           TextOverflow.ellipsis,
                                                       style: theme
                                                           .textTheme
-                                                          .bodySmall,
+                                                          .bodyMedium,
                                                     ),
                                                   ),
-                                                  IconButton(
-                                                    visualDensity:
-                                                        VisualDensity.compact,
-                                                    icon: const Icon(
-                                                      Icons.delete_outline,
-                                                      size: 18,
+                                                  if (item.note
+                                                      .trim()
+                                                      .isNotEmpty) ...[
+                                                    const SizedBox(height: 8),
+                                                    Text(
+                                                      item.note.trim(),
+                                                      style: theme
+                                                          .textTheme
+                                                          .bodySmall
+                                                          ?.copyWith(
+                                                            color: scheme
+                                                                .onSurface,
+                                                          ),
                                                     ),
-                                                    onPressed: () {
-                                                      context
-                                                          .read<
-                                                            ReaderSessionController
-                                                          >()
-                                                          .removeNote(
-                                                            item.id,
-                                                            bookId:
-                                                                widget.book.id,
-                                                          );
-                                                    },
-                                                  ),
+                                                  ],
                                                 ],
                                               ),
-                                              Container(
-                                                margin: const EdgeInsets.only(
-                                                  top: 4,
-                                                ),
-                                                padding: const EdgeInsets.only(
-                                                  left: 10,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  border: Border(
-                                                    left: BorderSide(
-                                                      color: accent,
-                                                      width: 3,
-                                                    ),
-                                                  ),
-                                                ),
-                                                child: Text(
-                                                  item.quote,
-                                                  maxLines: 3,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: theme
-                                                      .textTheme
-                                                      .bodyMedium,
-                                                ),
-                                              ),
-                                              if (item.note
-                                                  .trim()
-                                                  .isNotEmpty) ...[
-                                                const SizedBox(height: 8),
-                                                Text(
-                                                  item.note.trim(),
-                                                  style: theme
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        color: scheme.onSurface,
-                                                      ),
-                                                ),
-                                              ],
-                                            ],
+                                            ),
                                           ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
+                                        );
+                                      },
+                                    ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 }

@@ -37,6 +37,7 @@ class SettingsController extends ChangeNotifier {
   static const _kReaderMarginPreset = 'settings.readerMarginPreset';
   static const _kReaderFirstLineIndent = 'settings.readerFirstLineIndent';
   static const _kReaderShowStatusBar = 'settings.readerShowStatusBar';
+  static const _kReaderAutoReadEnabled = 'settings.readerAutoReadEnabled';
   static const _kReaderAutoReadSpeed = 'settings.readerAutoReadSpeed';
   static const _kReaderBrightnessDim = 'settings.readerBrightnessDim';
   static const _kLibraryViewMode = 'settings.libraryViewMode';
@@ -145,6 +146,7 @@ class SettingsController extends ChangeNotifier {
       ),
       readerFirstLineIndent: prefs.getBool(_kReaderFirstLineIndent) ?? false,
       readerShowStatusBar: prefs.getBool(_kReaderShowStatusBar) ?? true,
+      readerAutoReadEnabled: prefs.getBool(_kReaderAutoReadEnabled) ?? false,
       readerAutoReadSpeed: (prefs.getDouble(_kReaderAutoReadSpeed) ?? 1.0)
           .clamp(0.5, 3.0),
       readerBrightnessDim: (prefs.getDouble(_kReaderBrightnessDim) ?? 0.0)
@@ -267,6 +269,7 @@ class SettingsController extends ChangeNotifier {
     ReaderMarginPreset? readerMarginPreset,
     bool? readerFirstLineIndent,
     bool? readerShowStatusBar,
+    bool? readerAutoReadEnabled,
     double? readerAutoReadSpeed,
     double? readerBrightnessDim,
   }) async {
@@ -289,6 +292,7 @@ class SettingsController extends ChangeNotifier {
       readerMarginPreset: readerMarginPreset,
       readerFirstLineIndent: readerFirstLineIndent,
       readerShowStatusBar: readerShowStatusBar,
+      readerAutoReadEnabled: readerAutoReadEnabled,
       readerAutoReadSpeed: readerAutoReadSpeed,
       readerBrightnessDim: readerBrightnessDim,
     );
@@ -322,6 +326,10 @@ class SettingsController extends ChangeNotifier {
       _settings.readerFirstLineIndent,
     );
     await prefs.setBool(_kReaderShowStatusBar, _settings.readerShowStatusBar);
+    await prefs.setBool(
+      _kReaderAutoReadEnabled,
+      _settings.readerAutoReadEnabled,
+    );
     await prefs.setDouble(_kReaderAutoReadSpeed, _settings.readerAutoReadSpeed);
     await prefs.setDouble(_kReaderBrightnessDim, _settings.readerBrightnessDim);
   }

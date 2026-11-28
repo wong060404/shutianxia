@@ -360,5 +360,7 @@
   "readerFontImportButton": "匯入自訂字體",
   "readerFontImportHint": "支援本機 .ttf / .otf 字體檔（如霞鶩文楷、思源宋體）",
   "readerFontImportedToast": "已匯入並套用字體：{name}",
-  "readerFontDeletedToast": "已移除自訂字體：{name}"
+  "readerFontDeletedToast": "已移除自訂字體：{name}",
+  "readerAutoReadEnableTitle": "啟用自動閱讀功能",
+  "readerAutoReadEnableSubtitle": "預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。"
 }

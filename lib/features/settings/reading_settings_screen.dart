@@ -396,19 +396,6 @@ class ReadingSettingsScreen extends StatelessWidget {
                     onChanged: (v) =>
                         controller.updateReaderSettings(readerBrightnessDim: v),
                   ),
-                  _SliderHeader(
-                    label: l10n.readerAutoReadSpeedLabel,
-                    valueText:
-                        '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
-                  ),
-                  Slider(
-                    value: settings.readerAutoReadSpeed,
-                    min: 0.5,
-                    max: 3.0,
-                    divisions: 10,
-                    onChanged: (v) =>
-                        controller.updateReaderSettings(readerAutoReadSpeed: v),
-                  ),
                   const Divider(height: 16),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
@@ -431,6 +418,40 @@ class ReadingSettingsScreen extends StatelessWidget {
                     onChanged: (v) =>
                         controller.updateReaderSettings(readerShowStatusBar: v),
                   ),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      l10n.readerAutoReadEnableTitle,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    subtitle: Text(
+                      l10n.readerAutoReadEnableSubtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    value: settings.readerAutoReadEnabled,
+                    onChanged: (v) => controller.updateReaderSettings(
+                      readerAutoReadEnabled: v,
+                    ),
+                  ),
+                  if (settings.readerAutoReadEnabled) ...[
+                    const SizedBox(height: 8),
+                    _SliderHeader(
+                      label: l10n.readerAutoReadSpeedLabel,
+                      valueText:
+                          '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
+                    ),
+                    Slider(
+                      value: settings.readerAutoReadSpeed,
+                      min: 0.5,
+                      max: 3.0,
+                      divisions: 10,
+                      onChanged: (v) => controller.updateReaderSettings(
+                        readerAutoReadSpeed: v,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

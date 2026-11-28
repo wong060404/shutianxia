@@ -234,6 +234,7 @@ class AppSettings {
     this.readerMarginPreset = ReaderMarginPreset.standard,
     this.readerFirstLineIndent = false,
     this.readerShowStatusBar = true,
+    this.readerAutoReadEnabled = false,
     this.readerAutoReadSpeed = 1.0,
     this.readerBrightnessDim = 0.0,
     this.libraryViewMode = LibraryViewMode.list,
@@ -267,6 +268,10 @@ class AppSettings {
   final ReaderMarginPreset readerMarginPreset;
   final bool readerFirstLineIndent;
   final bool readerShowStatusBar;
+
+  /// Whether the optional Auto-Read shortcut & speed controls are enabled
+  /// (defaults to `false`; even when `true`, opening a book never auto-starts).
+  final bool readerAutoReadEnabled;
   final double readerAutoReadSpeed;
 
   /// Optional eye-care dimming veil (`0.0` = off, up to `0.6` = extra dim for
@@ -307,6 +312,7 @@ class AppSettings {
     ReaderMarginPreset? readerMarginPreset,
     bool? readerFirstLineIndent,
     bool? readerShowStatusBar,
+    bool? readerAutoReadEnabled,
     double? readerAutoReadSpeed,
     double? readerBrightnessDim,
     LibraryViewMode? libraryViewMode,
@@ -341,6 +347,8 @@ class AppSettings {
       readerFirstLineIndent:
           readerFirstLineIndent ?? this.readerFirstLineIndent,
       readerShowStatusBar: readerShowStatusBar ?? this.readerShowStatusBar,
+      readerAutoReadEnabled:
+          readerAutoReadEnabled ?? this.readerAutoReadEnabled,
       readerAutoReadSpeed: (readerAutoReadSpeed ?? this.readerAutoReadSpeed)
           .clamp(0.5, 3.0),
       readerBrightnessDim: (readerBrightnessDim ?? this.readerBrightnessDim)

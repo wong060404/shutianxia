@@ -2268,6 +2268,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已移除自訂字體：{name}'**
   String readerFontDeletedToast(String name);
+
+  /// No description provided for @readerAutoReadEnableTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'啟用自動閱讀功能'**
+  String get readerAutoReadEnableTitle;
+
+  /// No description provided for @readerAutoReadEnableSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。'**
+  String get readerAutoReadEnableSubtitle;
 }
 
 class _AppLocalizationsDelegate

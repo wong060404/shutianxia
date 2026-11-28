@@ -155,12 +155,19 @@ void main() {
           isTrue,
         );
 
+        // Auto-Read is OFF by default (hidden from toolbar so never triggered accidentally).
+        expect(
+          container.settingsController.settings.readerAutoReadEnabled,
+          isFalse,
+        );
+        expect(find.byTooltip('自動閱讀'), findsNothing);
+
         // Close settings sheet via pinned top-right close button (not pull-down!).
         await tester.tap(find.byIcon(Icons.close_rounded));
         await tester.pumpAndSettle();
         expect(find.byType(ReaderSettingsSheet), findsNothing);
 
-        // Re-open settings sheet and verify tapping the visible book area above dismisses it.
+        // Re-open settings sheet, verify tap-outside dismiss, then explicitly enable Auto-Read.
         await tester.tap(find.byTooltip('閱讀設定'));
         await tester.pumpAndSettle();
         expect(find.byType(ReaderSettingsSheet), findsOneWidget);
@@ -174,7 +181,23 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('· 2/'), findsOneWidget);
 
-        // Start Auto-Read (自動閱讀) -> hides chrome and shows ambient clock/page.
+        // Explicitly opt in to Auto-Read inside ReaderSettingsSheet.
+        await tester.tap(find.byTooltip('閱讀設定'));
+        await tester.pumpAndSettle();
+        final enableAutoRead = find.text('啟用自動閱讀功能');
+        await tester.ensureVisible(enableAutoRead);
+        await tester.pumpAndSettle();
+        await tester.tap(enableAutoRead);
+        await tester.pumpAndSettle();
+        expect(
+          container.settingsController.settings.readerAutoReadEnabled,
+          isTrue,
+        );
+        await tester.tap(find.byIcon(Icons.close_rounded));
+        await tester.pumpAndSettle();
+
+        // Now the Auto-Read toolbar button appears -> start Auto-Read.
+        expect(find.byTooltip('自動閱讀'), findsOneWidget);
         await tester.tap(find.byTooltip('自動閱讀'));
         await tester.pump(const Duration(milliseconds: 250));
 
@@ -201,6 +224,92 @@ void main() {
         );
       } finally {
         FlutterError.onError = oldOnError;
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        await tester.runAsync(() async {
+          container.dispose();
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+      }
+    },
+  );
+
+  testWidgets(
+    'Reader TOC sheet automatically scrolls to and highlights the current chapter on open',
+    (tester) async {
+      late Directory tempDir;
+      late AppContainer container;
+      late Book book;
+
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        tempDir = await Directory.systemTemp.createTemp('shutianxia_toc_pos_');
+        container = await AppContainer.create(
+          storagePaths: StoragePaths.forTesting(tempDir),
+          backupControl: const NoOpBackupExclusionControl(),
+          keyStore: InMemoryAiKeyStore(),
+        );
+        final buf = StringBuffer();
+        for (var i = 1; i <= 60; i++) {
+          buf.writeln('第$i章 測試章節標題$i');
+          buf.writeln('這是第$i章的正文內容，山高水長，風清月明。');
+          buf.writeln();
+        }
+        final outcome = await container.libraryController.importLocalBytes(
+          bytes: Uint8List.fromList(utf8.encode(buf.toString())),
+          fileName: '六十章目錄定位.txt',
+          attested: true,
+        );
+        expect(outcome.isSuccess, isTrue);
+        book = outcome.importedBook!;
+        await container.readerSessionController.openBookById(book.id);
+        container.readerSessionController.saveProgress(
+          chapterIndex: 41, // Chapter 42 (0-based 41)
+          charOffset: 0,
+          percent: 41 / 60,
+        );
+        await container.readerSessionController.flushProgress();
+      });
+
+      try {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: container.providers,
+            child: MaterialApp(
+              theme: buildAppTheme(Brightness.light),
+              locale: AppLocalePreference.localeZhHant,
+              supportedLocales: const [
+                AppLocalePreference.localeZhHant,
+                AppLocalePreference.localeZhHans,
+              ],
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+              ],
+              home: ReaderScreen(bookId: book.id, initialChapterIndex: 41),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap bottom-left TOC button (目錄).
+        await tester.tap(find.byTooltip('目錄'));
+        await tester.pumpAndSettle();
+
+        // Current chapter (第42章) is immediately visible & highlighted in the TOC,
+        // and Chapter 1 is scrolled out of view instead of stuck at top!
+        expect(find.text('第42章 測試章節標題42'), findsWidgets);
+        expect(find.text('42/60'), findsOneWidget);
+        expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+        expect(find.text('第1章 測試章節標題1'), findsNothing);
+      } finally {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
         await tester.runAsync(() async {
