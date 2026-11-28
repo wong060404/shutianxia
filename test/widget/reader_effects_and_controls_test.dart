@@ -19,6 +19,7 @@ import 'package:shutianxia/data/local/storage_paths.dart';
 import 'package:shutianxia/domain/models/app_settings.dart';
 import 'package:shutianxia/domain/models/book.dart';
 import 'package:shutianxia/features/reader/reader_screen.dart';
+import 'package:shutianxia/features/reader/reader_settings_sheet.dart';
 import 'package:shutianxia/l10n/app_localizations.dart';
 
 void main() {
@@ -106,9 +107,16 @@ void main() {
           ReaderPageTurnEffect.simulation,
         );
 
+        // Verify reader settings button uses the conventional gear icon.
+        expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+
         // Open ReaderSettingsSheet and cycle through all 5 page-turn effects.
         await tester.tap(find.byTooltip('閱讀設定'));
         await tester.pumpAndSettle();
+
+        // Sheet stays well below the top of the viewport (Dynamic-Island safe!).
+        final sheetRect = tester.getRect(find.byType(ReaderSettingsSheet));
+        expect(sheetRect.top, greaterThan(180));
 
         for (final entry in [
           ('覆蓋', ReaderPageTurnEffect.cover),
@@ -147,9 +155,18 @@ void main() {
           isTrue,
         );
 
-        // Close settings sheet cleanly.
-        Navigator.of(tester.element(find.text('中文段首縮排（空兩格）'))).pop();
+        // Close settings sheet via pinned top-right close button (not pull-down!).
+        await tester.tap(find.byIcon(Icons.close_rounded));
         await tester.pumpAndSettle();
+        expect(find.byType(ReaderSettingsSheet), findsNothing);
+
+        // Re-open settings sheet and verify tapping the visible book area above dismisses it.
+        await tester.tap(find.byTooltip('閱讀設定'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReaderSettingsSheet), findsOneWidget);
+        await tester.tapAt(const Offset(180, 60));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReaderSettingsSheet), findsNothing);
 
         // In one-hand mode, tapping the LEFT edge advances to page 2!
         final pageRect = tester.getRect(find.byType(PageView));

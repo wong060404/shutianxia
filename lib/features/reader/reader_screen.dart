@@ -610,6 +610,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => ReaderNavigationSheet(
         book: book,
         currentChapterIndex: _chapterIndex,
@@ -625,6 +626,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => InBookSearchSheet(
         book: book,
         onJumpToMatch: (chapterIdx, offset) {
@@ -638,6 +640,9 @@ class _ReaderScreenState extends State<ReaderScreen>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      isDismissible: true,
+      enableDrag: false,
       builder: (_) => const ReaderSettingsSheet(),
     );
   }
@@ -1518,7 +1523,8 @@ class _ReaderScreenState extends State<ReaderScreen>
                                           IconButton(
                                             tooltip: l10n.readerSettingsTooltip,
                                             icon: Icon(
-                                              Icons.text_fields,
+                                              Icons.settings_outlined,
+                                              size: 21,
                                               color: palette.text,
                                             ),
                                             onPressed: _showSettingsSheet,
