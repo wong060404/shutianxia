@@ -94,6 +94,23 @@ class ReaderSessionController extends ChangeNotifier {
   }
 
   Future<Book?> openBookById(String bookId) async {
+    if (_openBook != null && _openBook!.id == bookId) {
+      _openProgress =
+          _library.progressFor(bookId) ??
+          _openProgress ??
+          ReadingProgress(
+            bookId: bookId,
+            chapterIndex: 0,
+            charOffset: 0,
+            percent: 0.0,
+            updatedAt: DateTime.now().toUtc(),
+          );
+      _isLoadingBook = false;
+      _error = null;
+      _safeNotify();
+      return _openBook;
+    }
+
     await flushProgress();
     if (_disposed) return null;
     _isLoadingBook = true;

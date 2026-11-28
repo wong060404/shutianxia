@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
@@ -19,6 +17,7 @@ import '../../l10n/app_localizations.dart';
 import '../../state/book_source_controller.dart';
 import '../../state/library_controller.dart';
 import '../../state/locale_controller.dart';
+import '../../state/reader_session_controller.dart';
 import '../../state/search_controller.dart';
 import '../../state/settings_controller.dart';
 import '../book/book_detail_screen.dart';
@@ -342,22 +341,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
-  Future<Uint8List?> _readBoundedFileBytes(
-    PlatformFile picked,
-    int maxBytes,
-  ) async {
-    final builder = BytesBuilder(copy: false);
-    var total = 0;
-    await for (final chunk in picked.readAsByteStream()) {
-      total += chunk.length;
-      if (total > maxBytes) {
-        return null;
-      }
-      builder.add(chunk);
-    }
-    return builder.takeBytes();
-  }
-
   static bool _isSupportedLocalBookFile(String fileName) {
     final lower = fileName.toLowerCase().trim();
     return lower.endsWith('.epub') ||
@@ -422,38 +405,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return;
     }
 
-    Uint8List? bytes;
-    try {
-      bytes = await _readBoundedFileBytes(picked, maxPlainTextImportBytes);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.discoverLocalReadFailed)));
-      }
-      return;
-    }
-
-    if (!mounted) {
-      return;
-    }
-    if (bytes == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.discoverFileTooLarge)));
-      return;
-    }
-    if (bytes.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.discoverLocalReadFailed)));
-      return;
-    }
-
     final preferTraditional = _preferTraditional(context);
     final library = context.read<LibraryController>();
+    final reader = context.read<ReaderSessionController>();
 
-    var outcome = await library.importLocalBytes(
-      bytes: bytes,
+    var outcome = await library.importLocalByteStream(
+      byteStream: picked.readAsByteStream(),
       fileName: picked.name,
+      knownLength: knownLength,
       attested: true,
       preferTraditional: preferTraditional,
     );
@@ -471,9 +430,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         );
         return;
       }
-      outcome = await library.importLocalBytes(
-        bytes: bytes,
+      outcome = await library.importLocalByteStream(
+        byteStream: picked.readAsByteStream(),
         fileName: picked.name,
+        knownLength: knownLength,
         attested: true,
         preferTraditional: preferTraditional,
         allowDuplicate: true,
@@ -481,7 +441,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
 
     if (mounted && outcome.isSuccess) {
-      widget.onImported?.call();
+      // Ensure the imported book is hydrated in ReaderSessionController before
+      // switching to the bookshelf so tapping it opens instantaneously.
+      await reader.openBookById(outcome.importedBook!.id);
+      if (mounted) {
+        widget.onImported?.call();
+      }
     }
   }
 
@@ -1032,10 +997,23 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Widget _buildLocalImportTab(BuildContext context, AppLocalizations l10n) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final isImporting = context.select<LibraryController, bool>(
       (c) => c.isImporting,
     );
+    final importProgress = context.select<LibraryController, double?>(
+      (c) => c.importProgress,
+    );
+    final importProgressLabel = context.select<LibraryController, String?>(
+      (c) => c.importProgressLabel,
+    );
+    final status = context.select<LibraryController, String?>(
+      (c) => c.statusMessage,
+    );
     final error = context.select<LibraryController, String?>((c) => c.error);
+    final percentText = importProgress == null
+        ? null
+        : '${(importProgress * 100).round().clamp(0, 100)}%';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1045,6 +1023,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             message: error,
             isError: true,
             onDismiss: () => context.read<LibraryController>().clearError(),
+          ),
+        if (!isImporting && status != null)
+          StateBanner(
+            message: status,
+            onDismiss: () => context.read<LibraryController>().clearStatus(),
           ),
         Card(
           child: Padding(
@@ -1069,6 +1052,64 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   l10n.discoverLocalCardBody,
                   style: theme.textTheme.bodyMedium,
                 ),
+                if (isImporting) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(
+                        DesignTokens.radiusButton,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                importProgressLabel ?? l10n.discoverImporting,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (percentText != null) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                percentText,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            DesignTokens.radiusPill,
+                          ),
+                          child: LinearProgressIndicator(
+                            value: importProgress,
+                            minHeight: 7,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.discoverImportWaitNotice,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
@@ -1077,7 +1118,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     icon: const Icon(Icons.folder_open),
                     label: Text(
                       isImporting
-                          ? l10n.discoverImporting
+                          ? (percentText != null
+                                ? '${l10n.discoverImporting} $percentText'
+                                : l10n.discoverImporting)
                           : l10n.discoverPickLocalFile,
                     ),
                   ),

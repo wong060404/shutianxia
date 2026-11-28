@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -74,6 +76,7 @@ class LibraryController extends ChangeNotifier {
 
   List<BookSummary> _books = const [];
   Map<String, ReadingProgress> _progress = <String, ReadingProgress>{};
+  Book? _hotBook;
   bool _initialized = false;
   bool _isImporting = false;
   bool _isExporting = false;
@@ -954,9 +957,112 @@ class LibraryController extends ChangeNotifier {
     );
   }
 
+  /// Streams and imports a user-provided local `.epub`, `.txt`, or `.wbook.zip`
+  /// file with smooth staged progress (`0%` → `100%`), background Isolate
+  /// parsing/hashing/persistence, and post-write content verification.
+  Future<BookImportOutcome> importLocalByteStream({
+    required Stream<List<int>> byteStream,
+    required String fileName,
+    int? knownLength,
+    required bool attested,
+    bool preferTraditional = true,
+    bool allowDuplicate = false,
+  }) async {
+    if (_isImporting) {
+      return BookImportOutcome(
+        errorMessage: _t(preferTraditional, '正在匯入其他書籍，請稍候。', '正在导入其他书籍，请稍候。'),
+      );
+    }
+
+    _isImporting = true;
+    _error = null;
+    _statusMessage = null;
+    _setImportProgress(_t(preferTraditional, '正在讀取本地檔案…', '正在读取本地文件…'), 0.03);
+
+    try {
+      final builder = BytesBuilder(copy: false);
+      var totalRead = 0;
+      var lastReportedBytes = 0;
+      const reportStepBytes = 1024 * 1024; // update UI every ~1 MB
+
+      await for (final chunk in byteStream) {
+        totalRead += chunk.length;
+        if (totalRead > maxPlainTextImportBytes) {
+          final msg = _t(
+            preferTraditional,
+            '所選檔案超過 200 MB 安全上限，已中止載入以保護裝置記憶體。',
+            '所选文件超过 200 MB 安全上限，已中止加载以保护设备内存。',
+          );
+          _error = msg;
+          return BookImportOutcome(errorMessage: msg);
+        }
+        builder.add(chunk);
+
+        if (totalRead - lastReportedBytes >= reportStepBytes) {
+          lastReportedBytes = totalRead;
+          final readMb = (totalRead / (1024 * 1024)).toStringAsFixed(1);
+          if (knownLength != null && knownLength > 0) {
+            final totalMb = (knownLength / (1024 * 1024)).toStringAsFixed(1);
+            final readRatio = (totalRead / knownLength).clamp(0.0, 1.0);
+            _setImportProgress(
+              _t(
+                preferTraditional,
+                '正在讀取本地檔案（$readMb / $totalMb MB）…',
+                '正在读取本地文件（$readMb / $totalMb MB）…',
+              ),
+              0.03 + readRatio * 0.27,
+            );
+          } else {
+            _setImportProgress(
+              _t(
+                preferTraditional,
+                '正在讀取本地檔案（已讀取 $readMb MB）…',
+                '正在读取本地文件（已读取 $readMb MB）…',
+              ),
+              0.18,
+            );
+          }
+          // Yield a frame so the progress bar animates smoothly on huge files.
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+
+      final bytes = builder.takeBytes();
+      if (bytes.isEmpty) {
+        final msg = _t(
+          preferTraditional,
+          '無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。',
+          '无法读取所选文件（若文件位于 iCloud 云盘，请先在“文件”App 下载至本机后再导入）。',
+        );
+        _error = msg;
+        return BookImportOutcome(errorMessage: msg);
+      }
+
+      return await _importLocalBytesCore(
+        bytes: bytes,
+        fileName: fileName,
+        attested: attested,
+        preferTraditional: preferTraditional,
+        allowDuplicate: allowDuplicate,
+        initialProgress: 0.30,
+      );
+    } catch (e) {
+      _error = _t(preferTraditional, '匯入本地檔案失敗：$e', '导入本地文件失败：$e');
+      return BookImportOutcome(errorMessage: _error);
+    } finally {
+      _isImporting = false;
+      _importProgressLabel = null;
+      _importProgress = null;
+      _safeNotify();
+    }
+  }
+
   /// Imports a user-provided local `.epub`, `.txt`, or `.wbook.zip` file.
   ///
-  /// Enforces user attestation BEFORE parsing any bytes.
+  /// Enforces user attestation BEFORE parsing any bytes, runs heavy parsing,
+  /// hashing, word-count indexing, and disk serialization in background
+  /// Isolates with live progress, and warms the ready-to-read cache before
+  /// completing.
   Future<BookImportOutcome> importLocalBytes({
     required Uint8List bytes,
     required String fileName,
@@ -973,8 +1079,36 @@ class LibraryController extends ChangeNotifier {
     _isImporting = true;
     _error = null;
     _statusMessage = null;
-    _safeNotify();
+    _setImportProgress(
+      _t(preferTraditional, '正在準備解析本地檔案…', '正在准备解析本地文件…'),
+      0.10,
+    );
 
+    try {
+      return await _importLocalBytesCore(
+        bytes: bytes,
+        fileName: fileName,
+        attested: attested,
+        preferTraditional: preferTraditional,
+        allowDuplicate: allowDuplicate,
+        initialProgress: 0.15,
+      );
+    } finally {
+      _isImporting = false;
+      _importProgressLabel = null;
+      _importProgress = null;
+      _safeNotify();
+    }
+  }
+
+  Future<BookImportOutcome> _importLocalBytesCore({
+    required Uint8List bytes,
+    required String fileName,
+    required bool attested,
+    required bool preferTraditional,
+    required bool allowDuplicate,
+    required double initialProgress,
+  }) async {
     try {
       final lower = fileName.toLowerCase().trim();
       final isBookPack = lower.endsWith('.wbook.zip') || lower.endsWith('.zip');
@@ -1003,6 +1137,11 @@ class LibraryController extends ChangeNotifier {
       final attestedAt = DateTime.now().toUtc();
       final fallbackTitle = _stripKnownExtensions(fileName);
 
+      _setImportProgress(
+        _t(preferTraditional, '正在背景解析章節與文字編碼…', '正在后台解析章节与文字编码…'),
+        initialProgress + 0.12,
+      );
+
       ParsedBook parsed;
       BookSource source;
       var integrityWarning = false;
@@ -1024,6 +1163,24 @@ class LibraryController extends ChangeNotifier {
         source = BookSource.localTxt;
       }
 
+      // 2. Compute SHA-256 contentHash & total wordCount in a background
+      //    Isolate so 50–200 MB books never freeze the UI thread.
+      _setImportProgress(
+        _t(
+          preferTraditional,
+          '正在建立目錄索引與校驗內容（共 ${parsed.chapters.length} 章）…',
+          '正在建立目录索引与校验内容（共 ${parsed.chapters.length} 章）…',
+        ),
+        0.68,
+      );
+
+      final chapters = parsed.chapters;
+      final metrics = await Isolate.run<({String hash, int words})>(() {
+        final hash = BookFactory.computeContentHash(chapters);
+        final words = chapters.fold<int>(0, (sum, c) => sum + c.wordCount);
+        return (hash: hash, words: words);
+      });
+
       final book = _bookFactory.create(
         parsed: parsed,
         decision: decision,
@@ -1032,6 +1189,8 @@ class LibraryController extends ChangeNotifier {
             ? _t(preferTraditional, 'BookPack 匯入', 'BookPack 导入')
             : _t(preferTraditional, '本地檔案', '本地文件'),
         attestedAt: attestedAt,
+        precomputedContentHash: metrics.hash,
+        precomputedWordCount: metrics.words,
       );
 
       if (!allowDuplicate) {
@@ -1047,7 +1206,20 @@ class LibraryController extends ChangeNotifier {
         }
       }
 
+      // 3. Persist atomically in background Isolate & verify file on disk
+      //    before exposing the book on the bookshelf.
+      _setImportProgress(
+        _t(preferTraditional, '正在寫入本機書庫並載入內容…', '正在写入本机书库并加载内容…'),
+        0.86,
+      );
+
       await _persistNewBook(book);
+
+      _setImportProgress(
+        _t(preferTraditional, '匯入完成，書籍已就緒！', '导入完成，书籍已就绪！'),
+        1.0,
+      );
+
       _statusMessage = integrityWarning
           ? _t(
               preferTraditional,
@@ -1078,22 +1250,33 @@ class LibraryController extends ChangeNotifier {
     } catch (e) {
       _error = _t(preferTraditional, '匯入本地檔案失敗：$e', '导入本地文件失败：$e');
       return BookImportOutcome(errorMessage: _error);
-    } finally {
-      _isImporting = false;
-      _safeNotify();
     }
   }
 
-  /// Loads full book data from local storage.
+  /// Loads full book data from memory hot-cache (0ms right after import or
+  /// recent open) or from local storage inside a background Isolate.
   Future<Book?> loadFullBook(String bookId) async {
+    if (_hotBook != null && _hotBook!.id == bookId) {
+      return _hotBook;
+    }
     final summary = summaryById(bookId);
-    return _libraryStore.loadBook(bookId, licenseHint: summary?.license);
+    final loaded = await _libraryStore.loadBook(
+      bookId,
+      licenseHint: summary?.license,
+    );
+    if (loaded != null) {
+      _hotBook = loaded;
+    }
+    return loaded;
   }
 
-  /// Persists an updated [Book] (e.g. after AI chapter title rename/restore or
-  /// audiobook cast update) and syncs its library summary.
+  /// Persists an updated [Book] (e.g. after AI book organization, chapter title
+  /// rename/restore, or audiobook cast update) and syncs its library summary.
   Future<void> saveUpdatedBook(Book book) async {
     await _libraryStore.saveBook(book);
+    if (_hotBook?.id == book.id) {
+      _hotBook = book;
+    }
     final currentProgress = _progress[book.id]?.percent ?? 0.0;
     final nextSummary = book.toSummary(progress: currentProgress);
     final nextList = <BookSummary>[
@@ -1185,6 +1368,9 @@ class LibraryController extends ChangeNotifier {
   /// Deletes book JSON, pack cache, audio cache, summary entry, and progress.
   Future<void> deleteBook(String bookId) async {
     _error = null;
+    if (_hotBook?.id == bookId) {
+      _hotBook = null;
+    }
     await _libraryStore.deleteBookFiles(bookId);
     _books = _books.where((b) => b.id != bookId).toList();
     _progress = Map<String, ReadingProgress>.from(_progress)..remove(bookId);
@@ -1198,6 +1384,13 @@ class LibraryController extends ChangeNotifier {
 
   Future<void> _persistNewBook(Book book) async {
     await _libraryStore.saveBook(book);
+    final persisted = await _libraryStore.hasBookFile(book.id);
+    if (!persisted) {
+      throw const FileSystemException('書籍內容寫入驗證失敗，請重試。');
+    }
+    // Keep the validated book hot in memory so opening it right after import
+    // is instantaneous with all chapters already hydrated.
+    _hotBook = book;
     final next = <BookSummary>[book.toSummary(), ..._books];
     await _libraryStore.saveSummaries(next);
     _books = next;

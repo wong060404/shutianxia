@@ -486,5 +486,7 @@
       "count": { "type": "int" }
     }
   },
-  "readerOrganizeChapterTooltip": "整理本章正文"
+  "readerOrganizeChapterTooltip": "整理本章正文",
+  "discoverImportWaitNotice": "正在背景解析並載入完整書籍內容，進度條完成後即可點選閱讀。",
+  "libraryImportingWaitToast": "書籍正在匯入與載入中，請待進度條完成後再點選閱讀。"
 }

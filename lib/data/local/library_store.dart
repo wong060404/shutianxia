@@ -1,8 +1,17 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:uuid/uuid.dart';
+
 import '../../domain/models/book.dart';
 import '../../domain/models/schema_version.dart';
 import 'atomic_json_file.dart';
 import 'ios_backup_control.dart';
 import 'storage_paths.dart';
+import 'write_queue.dart';
+
+const Uuid _storeUuid = Uuid();
 
 /// Persists `library.json` (versioned [BookSummary] index) and individual
 /// full [Book] files partitioned cleanly by backup policy.
@@ -53,19 +62,70 @@ class LibraryStore {
 
   /// Persists full [Book] JSON to the compliant partition and marks A-class
   /// public-domain files excluded from iOS iCloud backup.
+  ///
+  /// Performs `toJson`, `jsonEncode`, temp file write, and atomic rename inside
+  /// a background Isolate so 50–200 MB books never stall the main UI isolate.
   Future<void> saveBook(Book book) async {
     final file = paths.bookFileForLicense(book.id, book.license);
-    await writeJsonAtomic(file, book.toJson());
+    final targetPath = file.path;
+    final tmpPath = '$targetPath.${_storeUuid.v4()}.tmp';
+    final isWindows = Platform.isWindows;
+
+    await WriteQueue.enqueue(targetPath, () async {
+      await Isolate.run<void>(() {
+        final target = File(targetPath);
+        target.parent.createSync(recursive: true);
+        final tmp = File(tmpPath);
+        try {
+          final encoded = jsonEncode(book.toJson());
+          tmp.writeAsStringSync(encoded, flush: true);
+          if (isWindows) {
+            final backup = File('$targetPath.bak');
+            var movedToBackup = false;
+            if (target.existsSync()) {
+              if (backup.existsSync()) {
+                backup.deleteSync();
+              }
+              target.renameSync(backup.path);
+              movedToBackup = true;
+            }
+            try {
+              tmp.renameSync(targetPath);
+            } catch (_) {
+              if (movedToBackup &&
+                  backup.existsSync() &&
+                  !target.existsSync()) {
+                try {
+                  backup.renameSync(targetPath);
+                } catch (_) {}
+              }
+              rethrow;
+            }
+            if (backup.existsSync()) {
+              backup.deleteSync();
+            }
+          } else {
+            tmp.renameSync(targetPath);
+          }
+        } catch (_) {
+          if (tmp.existsSync()) {
+            try {
+              tmp.deleteSync();
+            } catch (_) {}
+          }
+          rethrow;
+        }
+      });
+    });
+
     if (book.license == LicenseClass.publicDomain) {
       await _backupControl.setExcludedFromBackup(file.path, excluded: true);
     }
   }
 
-  /// Loads a full [Book] from either `user_books/` or `catalog_books/`.
-  ///
-  /// Returns `null` if the file is missing (for instance, an iOS iCloud
-  /// restore where a public-domain catalog book was intentionally excluded
-  /// from backup and should be re-downloaded).
+  /// Loads a full [Book] from either `user_books/` or `catalog_books/` inside
+  /// a background Isolate (file read + JSON decode + [Book.fromJson] + word
+  /// count pre-warm) so opening large books never freezes UI frames.
   Future<Book?> loadBook(String bookId, {LicenseClass? licenseHint}) async {
     final candidates = licenseHint == LicenseClass.publicDomain
         ? [paths.catalogBookFile(bookId), paths.userBookFile(bookId)]
@@ -73,19 +133,45 @@ class LibraryStore {
 
     for (final file in candidates) {
       if (await file.exists()) {
-        final decoded = await readJsonFile(file);
-        if (decoded is Map<String, dynamic>) {
-          return Book.fromJson(decoded);
+        final path = file.path;
+        final loaded = await Isolate.run<Book?>(() {
+          final f = File(path);
+          if (!f.existsSync()) {
+            return null;
+          }
+          final raw = f.readAsStringSync();
+          if (raw.trim().isEmpty) {
+            return null;
+          }
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, dynamic>) {
+            final book = Book.fromJson(decoded);
+            // Warm cached wordCount inside the background isolate.
+            book.wordCount;
+            return book;
+          }
+          return null;
+        });
+        if (loaded != null) {
+          return loaded;
         }
       }
     }
     return null;
   }
 
-  /// Checks whether the full local JSON file exists on disk for [bookId].
+  /// Checks whether the full local JSON file exists and is non-empty on disk
+  /// for [bookId].
   Future<bool> hasBookFile(String bookId) async {
-    return await paths.userBookFile(bookId).exists() ||
-        await paths.catalogBookFile(bookId).exists();
+    for (final file in [
+      paths.userBookFile(bookId),
+      paths.catalogBookFile(bookId),
+    ]) {
+      if (await file.exists() && await file.length() > 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Deletes the full book file along with any cached BookPack or TTS audio

@@ -49,23 +49,40 @@ enum LicenseClass {
   }
 }
 
-/// Counts CJK ideographs individually and Latin/numeric tokens by word boundary.
+/// Counts CJK ideographs individually and Latin/numeric tokens by word boundary
+/// in a single zero-allocation pass so multi-megabyte books never stall the UI.
 int countBookWords(String text) {
-  final trimmed = text.trim();
-  if (trimmed.isEmpty) {
+  final len = text.length;
+  if (len == 0) {
     return 0;
   }
-  final cjkMatches = RegExp(r'[\u3400-\u9FFF\uF900-\uFAFF]')
-      .allMatches(trimmed);
-  final nonCjk = trimmed.replaceAll(
-    RegExp(r'[\u3400-\u9FFF\uF900-\uFAFF]'),
-    ' ',
-  );
-  final latinTokens = nonCjk
-      .split(RegExp(r'\s+'))
-      .where((token) => token.isNotEmpty)
-      .length;
-  return cjkMatches.length + latinTokens;
+  var count = 0;
+  var inNonCjkToken = false;
+  for (var i = 0; i < len; i++) {
+    final c = text.codeUnitAt(i);
+    if ((c >= 0x3400 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF)) {
+      count++;
+      inNonCjkToken = false;
+    } else if (_isWhitespaceCodeUnit(c)) {
+      inNonCjkToken = false;
+    } else if (!inNonCjkToken) {
+      count++;
+      inNonCjkToken = true;
+    }
+  }
+  return count;
+}
+
+bool _isWhitespaceCodeUnit(int c) {
+  return c == 0x20 ||
+      c == 0x0A ||
+      c == 0x0D ||
+      c == 0x09 ||
+      c == 0x0B ||
+      c == 0x0C ||
+      c == 0xA0 ||
+      c == 0x3000 ||
+      c == 0xFEFF;
 }
 
 /// A single chapter whose [content] is plain reading text
@@ -205,6 +222,7 @@ class Book {
     this.lastOpenedAt,
     required List<Chapter> chapters,
     this.audiobookCast,
+    this._precomputedWordCount,
   }) : chapters = List<Chapter>.unmodifiable(chapters) {
     if (this.chapters.isEmpty) {
       throw const FormatException('Book must contain at least one chapter');
@@ -238,8 +256,12 @@ class Book {
 
   /// Reserved optional multi-role voice cast configuration for audiobook mode.
   final AudiobookCast? audiobookCast;
+  final int? _precomputedWordCount;
 
-  int get wordCount => chapters.fold(0, (sum, c) => sum + c.wordCount);
+  /// Cached total word count across all chapters so repeated UI rebuilds never
+  /// rescan multi-megabyte books on the main thread.
+  late final int wordCount =
+      _precomputedWordCount ?? chapters.fold(0, (sum, c) => sum + c.wordCount);
 
   Book copyWith({
     String? title,

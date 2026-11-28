@@ -1818,6 +1818,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'整理本章正文'**
   String get readerOrganizeChapterTooltip;
+
+  /// No description provided for @discoverImportWaitNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在背景解析並載入完整書籍內容，進度條完成後即可點選閱讀。'**
+  String get discoverImportWaitNotice;
+
+  /// No description provided for @libraryImportingWaitToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'書籍正在匯入與載入中，請待進度條完成後再點選閱讀。'**
+  String get libraryImportingWaitToast;
 }
 
 class _AppLocalizationsDelegate

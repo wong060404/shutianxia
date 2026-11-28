@@ -285,5 +285,7 @@
   "organizeConsentBody": "書本整理功能會將所選章節的正文片段傳送至您自行設定的遠端 AI 主機（{host}），僅用於去除廣告雜訊與修復斷行標點，不會改寫劇情，且原始正文會完整保留於本機供您隨時還原。是否同意？",
   "organizeConfirmStart": "開始整理",
   "organizeRestoredToast": "已還原 {count} 個章節的原始正文。",
-  "readerOrganizeChapterTooltip": "整理本章正文"
+  "readerOrganizeChapterTooltip": "整理本章正文",
+  "discoverImportWaitNotice": "正在背景解析並載入完整書籍內容，進度條完成後即可點選閱讀。",
+  "libraryImportingWaitToast": "書籍正在匯入與載入中，請待進度條完成後再點選閱讀。"
 }

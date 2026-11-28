@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +14,7 @@ class BookSourceRepository {
   }) : _assetLoader = assetLoader ?? _defaultAssetLoader;
 
   static const String builtInAssetPath = 'shuyuan';
+  static const int _isolateParseThresholdChars = 100 * 1024;
   static const String _disabledIdsKey = 'book_sources_disabled_ids_v1';
   static const String _enabledOverrideIdsKey =
       'book_sources_enabled_override_ids_v1';
@@ -26,10 +29,14 @@ class BookSourceRepository {
     return _preferences ??= await SharedPreferences.getInstance();
   }
 
-  /// Loads all bundled book sources from the `shuyuan` asset.
+  /// Loads all bundled book sources from the `shuyuan` asset, offloading large
+  /// JSON payloads to a background Isolate so the UI never freezes.
   Future<List<LegadoBookSource>> loadBuiltInSources() async {
     try {
       final raw = await _assetLoader();
+      if (raw.length > _isolateParseThresholdChars) {
+        return await Isolate.run(() => LegadoBookSource.parseListJson(raw));
+      }
       return LegadoBookSource.parseListJson(raw);
     } catch (_) {
       return const [];

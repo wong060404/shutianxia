@@ -19,17 +19,18 @@ class BookFactory {
 
   static DateTime _utcNow() => DateTime.now().toUtc();
 
-  /// Computes a deterministic SHA-256 digest over chapter text so repeated
-  /// imports of the same book can be detected cleanly without using title/hash
-  /// as the primary UUID.
+  /// Computes a deterministic SHA-256 digest over chapter text incrementally
+  /// so multi-megabyte books never allocate a second full-book copy in memory.
   static String computeContentHash(List<Chapter> chapters) {
-    final buffer = StringBuffer();
+    final digestSink = _SingleDigestSink();
+    final hashSink = sha256.startChunkedConversion(digestSink);
+    const separatorBytes = <int>[0x0A, 0x2D, 0x2D, 0x2D, 0x0A]; // "\n---\n"
     for (final chapter in chapters) {
-      buffer
-        ..writeln(chapter.content.trim())
-        ..writeln('---');
+      hashSink.add(utf8.encode(chapter.content.trim()));
+      hashSink.add(separatorBytes);
     }
-    return sha256.convert(utf8.encode(buffer.toString())).toString();
+    hashSink.close();
+    return digestSink.digest.toString();
   }
 
   Book create({
@@ -40,6 +41,8 @@ class BookFactory {
     String? sourceUrl,
     String? sourceKey,
     DateTime? attestedAt,
+    String? precomputedContentHash,
+    int? precomputedWordCount,
   }) {
     if (!decision.canImportFullText) {
       throw LicenseException(decision.reason, decision: decision);
@@ -79,9 +82,24 @@ class BookFactory {
       license: decision.licenseClass,
       licenseNotice: parsed.licenseNotice,
       attestedAt: attestedAt?.toUtc(),
-      contentHash: computeContentHash(validChapters),
+      contentHash: precomputedContentHash ?? computeContentHash(validChapters),
       importedAt: importedAt,
       chapters: validChapters,
+      precomputedWordCount: precomputedWordCount,
     );
   }
+}
+
+class _SingleDigestSink implements Sink<Digest> {
+  Digest? _digest;
+
+  Digest get digest => _digest!;
+
+  @override
+  void add(Digest data) {
+    _digest = data;
+  }
+
+  @override
+  void close() {}
 }

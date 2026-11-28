@@ -41,7 +41,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
     super.dispose();
   }
 
+  bool _blockIfImporting() {
+    if (!context.read<LibraryController>().isImporting) {
+      return false;
+    }
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.libraryImportingWaitToast)));
+    return true;
+  }
+
   Future<void> _openDirectReader(BookSummary summary) async {
+    if (_blockIfImporting()) {
+      return;
+    }
     final reader = context.read<ReaderSessionController>();
     final progress = context.read<LibraryController>().progressFor(summary.id);
     final loaded = await reader.openBookById(summary.id);
@@ -60,6 +73,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _openBookDetail(BookSummary summary) {
+    if (_blockIfImporting()) {
+      return;
+    }
     Navigator.of(context).push(
       FadeSlidePageRoute<void>(
         builder: (_) => BookDetailScreen(bookId: summary.id),
@@ -177,6 +193,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (allBooks.isEmpty) {
       return Column(
         children: [
+          if (library.isImporting)
+            _buildImportProgressBanner(context, l10n, library),
           if (error != null)
             StateBanner(
               message: error,
@@ -259,6 +277,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     return CustomScrollView(
       slivers: [
+        if (library.isImporting)
+          SliverToBoxAdapter(
+            child: _buildImportProgressBanner(context, l10n, library),
+          ),
         if (error != null)
           SliverToBoxAdapter(
             child: StateBanner(
@@ -709,6 +731,70 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImportProgressBanner(
+    BuildContext context,
+    AppLocalizations l10n,
+    LibraryController library,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final progress = library.importProgress;
+    final percentText = progress == null
+        ? null
+        : '${(progress * 100).round().clamp(0, 100)}%';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const VermilionSealDot(size: 7),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      library.importProgressLabel ?? l10n.discoverImporting,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (percentText != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      percentText,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(DesignTokens.radiusPill),
+                child: LinearProgressIndicator(value: progress, minHeight: 6),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                l10n.discoverImportWaitNotice,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],

@@ -965,6 +965,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerOrganizeChapterTooltip => '整理本章正文';
+
+  @override
+  String get discoverImportWaitNotice => '正在背景解析並載入完整書籍內容，進度條完成後即可點選閱讀。';
+
+  @override
+  String get libraryImportingWaitToast => '書籍正在匯入與載入中，請待進度條完成後再點選閱讀。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1927,6 +1933,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get readerOrganizeChapterTooltip => '整理本章正文';
+
+  @override
+  String get discoverImportWaitNotice => '正在后台解析并加载完整书籍内容，进度条完成后即可点击阅读。';
+
+  @override
+  String get libraryImportingWaitToast => '书籍正在导入与加载中，请待进度条完成后再点击阅读。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2889,4 +2901,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get readerOrganizeChapterTooltip => '整理本章正文';
+
+  @override
+  String get discoverImportWaitNotice => '正在背景解析並載入完整書籍內容，進度條完成後即可點選閱讀。';
+
+  @override
+  String get libraryImportingWaitToast => '書籍正在匯入與載入中，請待進度條完成後再點選閱讀。';
 }
