@@ -94,5 +94,38 @@ void main() {
       expect(blocked.canImportFullText, isFalse);
       expect(blocked.canDisplayMetadata, isFalse);
     });
+
+    test(
+      'admits wikisource and internet_archive ONLY when copyright == false',
+      () {
+        for (final catalogId in const ['wikisource', 'internet_archive']) {
+          final allowed = gate.evaluateCatalogBook(
+            sampleCatalogBook(catalogId: catalogId, copyright: false),
+          );
+          expect(allowed.code, LicenseGateCode.aPublicDomain);
+          expect(allowed.canImportFullText, isTrue);
+
+          final uncertain = gate.evaluateCatalogBook(
+            sampleCatalogBook(catalogId: catalogId, copyright: null),
+          );
+          expect(uncertain.code, LicenseGateCode.dMetadataOnly);
+          expect(uncertain.canImportFullText, isFalse);
+        }
+      },
+    );
+
+    test(
+      'gates public web URL extraction on explicit user rights attestation',
+      () {
+        final unattested = gate.evaluatePublicWebUrl(attested: false);
+        expect(unattested.code, LicenseGateCode.dMetadataOnly);
+        expect(unattested.canImportFullText, isFalse);
+
+        final attested = gate.evaluatePublicWebUrl(attested: true);
+        expect(attested.code, LicenseGateCode.bUserOwned);
+        expect(attested.licenseClass, LicenseClass.userOwned);
+        expect(attested.canImportFullText, isTrue);
+      },
+    );
   });
 }

@@ -40,9 +40,25 @@ enum ReaderFont {
   }
 }
 
+/// Optional third-party web search API used alongside standard non-browsing
+/// OpenAI-compatible models (such as DeepSeek) for public web book discovery.
+enum WebSearchProvider {
+  none,
+  tavily,
+  brave;
+
+  static WebSearchProvider fromName(String? value) {
+    return switch (value) {
+      'tavily' => WebSearchProvider.tavily,
+      'brave' => WebSearchProvider.brave,
+      _ => WebSearchProvider.none,
+    };
+  }
+}
+
 /// Non-sensitive user preferences persisted in SharedPreferences.
 ///
-/// Security invariant: BYOK AI API keys are NEVER stored in [AppSettings].
+/// Security invariant: BYOK AI and Search API keys are NEVER stored in [AppSettings].
 @immutable
 class AppSettings {
   const AppSettings({
@@ -55,6 +71,8 @@ class AppSettings {
     this.aiBaseUrl = defaultAiBaseUrl,
     this.aiModel = defaultAiModel,
     this.aiConsentedHost,
+    this.aiDeepCleaningEnabled = false,
+    this.webSearchProvider = WebSearchProvider.none,
     this.onboardingDone = false,
   });
 
@@ -75,6 +93,13 @@ class AppSettings {
   /// transmission consent (Apple Guideline 5.1.2(i)). Automatically cleared
   /// whenever [aiBaseUrl] switches to a different host.
   final String? aiConsentedHost;
+
+  /// Optional extractive AI ad-paragraph filtering for web imports.
+  /// AI only returns paragraph indices to drop and NEVER rewrites body prose.
+  final bool aiDeepCleaningEnabled;
+
+  /// Optional web search API provider for models without native browsing.
+  final WebSearchProvider webSearchProvider;
   final bool onboardingDone;
 
   AppSettings copyWith({
@@ -88,6 +113,8 @@ class AppSettings {
     String? aiModel,
     String? aiConsentedHost,
     bool clearAiConsentedHost = false,
+    bool? aiDeepCleaningEnabled,
+    WebSearchProvider? webSearchProvider,
     bool? onboardingDone,
   }) {
     return AppSettings(
@@ -105,6 +132,9 @@ class AppSettings {
       aiConsentedHost: clearAiConsentedHost
           ? null
           : (aiConsentedHost ?? this.aiConsentedHost),
+      aiDeepCleaningEnabled:
+          aiDeepCleaningEnabled ?? this.aiDeepCleaningEnabled,
+      webSearchProvider: webSearchProvider ?? this.webSearchProvider,
       onboardingDone: onboardingDone ?? this.onboardingDone,
     );
   }

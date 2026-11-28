@@ -59,7 +59,11 @@ class LicenseGate {
 
   /// Deterministic catalog allowlist. New legal Chinese public-domain catalogs
   /// must pass the compliance checklist before being added here.
-  static const Set<String> defaultPublicDomainCatalogs = {'gutenberg'};
+  static const Set<String> defaultPublicDomainCatalogs = {
+    'gutenberg',
+    'wikisource',
+    'internet_archive',
+  };
 
   final Set<String> allowedPublicDomainCatalogs;
 
@@ -153,6 +157,30 @@ class LicenseGate {
       canImportFullText: true,
       canDisplayMetadata: true,
       reason: '使用者已完成 BookPack 匯入權利聲明。',
+    );
+  }
+
+  /// Evaluates a user-selected or AI-discovered public web URL import.
+  ///
+  /// Deterministic invariant: AI recommendations NEVER grant copyright
+  /// clearance. Importing arbitrary public web pages always requires explicit
+  /// user attestation (Class B) before fetching full text.
+  LicenseDecision evaluatePublicWebUrl({required bool attested}) {
+    if (!attested) {
+      return const LicenseDecision(
+        code: LicenseGateCode.dMetadataOnly,
+        licenseClass: LicenseClass.metadataOnly,
+        canImportFullText: false,
+        canDisplayMetadata: true,
+        reason: '匯入公開網頁來源前，必須先由您確認該內容的合法個人閱讀權利。',
+      );
+    }
+    return const LicenseDecision(
+      code: LicenseGateCode.bUserOwned,
+      licenseClass: LicenseClass.userOwned,
+      canImportFullText: true,
+      canDisplayMetadata: true,
+      reason: '使用者已確認公開網頁內容之個人閱讀權利。',
     );
   }
 

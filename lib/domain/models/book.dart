@@ -6,6 +6,9 @@ import 'schema_version.dart';
 /// Origin type of an imported book.
 enum BookSource {
   gutenberg,
+  wikisource,
+  internetArchive,
+  webImport,
   localEpub,
   localTxt,
   bookPack;
@@ -13,6 +16,9 @@ enum BookSource {
   static BookSource fromName(String? value) {
     return switch (value) {
       'gutenberg' => BookSource.gutenberg,
+      'wikisource' => BookSource.wikisource,
+      'internetArchive' => BookSource.internetArchive,
+      'webImport' => BookSource.webImport,
       'localEpub' => BookSource.localEpub,
       'localTxt' => BookSource.localTxt,
       'bookPack' => BookSource.bookPack,
