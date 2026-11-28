@@ -11,7 +11,8 @@ import '../../state/audio_player_controller.dart';
 import '../../state/library_controller.dart';
 
 /// Polished Multi-Role AI Audiobook Stage hub featuring live multi-track
-/// [AudiobookWaveArt] and book cover dialogue preview list.
+/// [AudiobookWaveArt], book cover picker, and interactive dialogue/narration
+/// script breakdown preview.
 class AudioTabScreen extends StatelessWidget {
   const AudioTabScreen({super.key});
 
@@ -27,19 +28,21 @@ class AudioTabScreen extends StatelessWidget {
     final previewBundle = context
         .select<
           AudioPlayerController,
-          (String?, String?, String?, ChapterAudioScript?)
+          (String?, String?, String?, String?, ChapterAudioScript?)
         >(
           (c) => (
             c.state.bookId,
             c.previewBookTitle,
             c.previewChapterTitle,
+            c.previewChapterContent,
             c.previewScript,
           ),
         );
     final previewBookId = previewBundle.$1;
     final previewBookTitle = previewBundle.$2;
     final previewChapterTitle = previewBundle.$3;
-    final rawPreview = previewBundle.$4;
+    final previewContent = previewBundle.$4;
+    final rawPreview = previewBundle.$5;
     final preview =
         (rawPreview != null &&
             previewBookId != null &&
@@ -50,6 +53,13 @@ class AudioTabScreen extends StatelessWidget {
         (previewBookTitle != null && previewChapterTitle != null)
         ? '$previewBookTitle · $previewChapterTitle'
         : (preview?.chapterId ?? '');
+
+    final visibleSpans = (preview != null && previewContent != null)
+        ? preview.spans
+              .where((s) => s.extractText(previewContent).trim().isNotEmpty)
+              .take(12)
+              .toList()
+        : const <DialogueSpan>[];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -203,6 +213,60 @@ class AudioTabScreen extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (visibleSpans.isNotEmpty && previewContent != null) ...[
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.audioScriptPreviewHeading(visibleSpans.length),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final span in visibleSpans)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: span.isDialogue
+                                    ? scheme.primaryContainer
+                                    : scheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(
+                                  DesignTokens.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                span.isDialogue
+                                    ? l10n.audioRoleDialogue
+                                    : l10n.audioRoleNarrator,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: span.isDialogue
+                                      ? scheme.onPrimaryContainer
+                                      : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                span.extractText(previewContent).trim(),
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),

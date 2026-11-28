@@ -8,6 +8,7 @@ import '../../app/widgets/motion.dart';
 import '../../app/widgets/state_banner.dart';
 import '../../core/locale_preference.dart';
 import '../../data/bookpack/bookpack_service.dart';
+import '../../domain/models/annotation.dart';
 import '../../domain/models/audio_models.dart';
 import '../../domain/models/book.dart';
 import '../../l10n/app_localizations.dart';
@@ -17,10 +18,13 @@ import '../../state/locale_controller.dart';
 import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
 import '../reader/reader_screen.dart';
+import '../reader/reader_sheets.dart';
 
 /// Polished editorial Book Details screen featuring Hero cloth-bound BookCover,
+/// metadata editing, bookmarks & reading notes summary + Markdown export,
 /// Consent-gated BYOK AI chapter labeling + one-tap restore, multi-role
-/// audiobook wave preview, compliant BookPack export, and deletion.
+/// audiobook wave preview, compliant BookPack export, full searchable TOC,
+/// and deletion.
 class BookDetailScreen extends StatefulWidget {
   const BookDetailScreen({super.key, required this.bookId});
 
@@ -51,6 +55,80 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         }
       });
     }
+  }
+
+  Future<void> _handleEditMetadata(Book book) async {
+    final l10n = AppLocalizations.of(context);
+    final updated = await showDialog<({String title, String author})>(
+      context: context,
+      builder: (_) => _EditBookMetadataDialog(
+        initialTitle: book.title,
+        initialAuthor: book.author,
+      ),
+    );
+
+    if (!mounted || updated == null) return;
+    final ok = await context.read<ReaderSessionController>().updateBookMetadata(
+      title: updated.title,
+      author: updated.author,
+    );
+    if (mounted && ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.bookDetailMetadataSavedToast)),
+      );
+    }
+  }
+
+  void _openNavigationSheet(
+    Book book, {
+    required int currentChapterIndex,
+    int initialTabIndex = 0,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => ReaderNavigationSheet(
+        book: book,
+        currentChapterIndex: currentChapterIndex,
+        initialTabIndex: initialTabIndex,
+        onJumpToLocation: (chapterIndex, charOffset) {
+          Navigator.of(context).push(
+            FadeSlidePageRoute<void>(
+              builder: (_) => ReaderScreen(
+                bookId: book.id,
+                initialChapterIndex: chapterIndex,
+                initialCharOffset: charOffset,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _exportNotesMarkdown(
+    Book book,
+    BookAnnotations annotations,
+  ) async {
+    final preferTraditional =
+        context.read<LocaleController>().preference !=
+        AppLocalePreference.zhHans;
+    final markdown = annotations.exportAsMarkdown(
+      book,
+      preferTraditional: preferTraditional,
+    );
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final origin = renderBox == null
+        ? const Rect.fromLTWH(0, 0, 1, 1)
+        : renderBox.localToGlobal(Offset.zero) & renderBox.size;
+
+    await SharePlus.instance.share(
+      ShareParams(
+        text: markdown,
+        subject: '《${book.title}》讀書筆記',
+        sharePositionOrigin: origin,
+      ),
+    );
   }
 
   Future<bool> _showAiConsentDialog(String targetHost) async {
@@ -191,6 +269,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final library = context.read<LibraryController>();
     final audio = context.read<AudioPlayerController>();
     await reader.closeBook();
+    await reader.deleteAnnotationsForBook(book.id);
     audio.clearPreviewForBook(book.id);
     await library.deleteBook(book.id);
     if (mounted) {
@@ -213,6 +292,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final progress = context.select<ReaderSessionController, ReadingProgress?>(
       (c) => c.openProgress,
     );
+    final annotations = context
+        .select<ReaderSessionController, BookAnnotations>(
+          (c) => c.annotationsFor(widget.bookId),
+        );
     final isAiBusy = context.select<ReaderSessionController, bool>(
       (c) => c.isAiBusy,
     );
@@ -232,11 +315,23 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final audioBookId = audioPreview.$1;
     final audioScript = audioPreview.$2;
 
+    final activeBook = (book != null && book.id == widget.bookId) ? book : null;
+
     return Scaffold(
-      appBar: AppBar(title: Text(book?.title ?? l10n.bookDetailTitle)),
+      appBar: AppBar(
+        title: Text(activeBook?.title ?? l10n.bookDetailTitle),
+        actions: [
+          if (activeBook != null)
+            IconButton(
+              tooltip: l10n.bookDetailEditMetadataTooltip,
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              onPressed: () => _handleEditMetadata(activeBook),
+            ),
+        ],
+      ),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
-          : (book == null || book.id != widget.bookId)
+          : activeBook == null
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -257,12 +352,12 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             BookCover(
-                              bookKey: book.id,
-                              title: book.title,
-                              author: book.author,
+                              bookKey: activeBook.id,
+                              title: activeBook.title,
+                              author: activeBook.author,
                               width: 96,
                               height: 138,
-                              heroTag: 'book-cover-${book.id}',
+                              heroTag: 'book-cover-${activeBook.id}',
                             ),
                             const SizedBox(width: 16),
                             Expanded(
@@ -270,15 +365,15 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    book.title,
+                                    activeBook.title,
                                     style: theme.textTheme.headlineSmall,
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
                                     l10n.libraryBookMeta(
-                                      book.author,
-                                      book.chapters.length,
-                                      book.wordCount,
+                                      activeBook.author,
+                                      activeBook.chapters.length,
+                                      activeBook.wordCount,
                                     ),
                                     style: theme.textTheme.bodySmall,
                                   ),
@@ -287,7 +382,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                     spacing: 6,
                                     runSpacing: 6,
                                     children: [
-                                      LicensePill(license: book.license),
+                                      LicensePill(license: activeBook.license),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 9,
@@ -300,7 +395,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                           ),
                                         ),
                                         child: Text(
-                                          book.sourceName,
+                                          activeBook.sourceName,
                                           style: theme.textTheme.bodySmall,
                                         ),
                                       ),
@@ -311,10 +406,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                             ),
                           ],
                         ),
-                        if (book.description.isNotEmpty) ...[
+                        if (activeBook.description.isNotEmpty) ...[
                           const SizedBox(height: 14),
                           Text(
-                            book.description,
+                            activeBook.description,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -328,7 +423,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                               Navigator.of(context).push(
                                 FadeSlidePageRoute<void>(
                                   builder: (_) => ReaderScreen(
-                                    bookId: book.id,
+                                    bookId: activeBook.id,
                                     initialChapterIndex:
                                         progress?.chapterIndex ?? 0,
                                     initialCharOffset:
@@ -347,6 +442,72 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                             ),
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Bookmarks & Reading Notes Card
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.bookmarks_outlined,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.bookDetailAnnotationsCardTitle,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          annotations.isEmpty
+                              ? l10n.bookDetailAnnotationsEmpty
+                              : l10n.bookDetailAnnotationsSummary(
+                                  annotations.bookmarks.length,
+                                  annotations.notes.length,
+                                ),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        if (!annotations.isEmpty) ...[
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.tonal(
+                                onPressed: () => _openNavigationSheet(
+                                  activeBook,
+                                  currentChapterIndex:
+                                      progress?.chapterIndex ?? 0,
+                                  initialTabIndex: annotations.notes.isNotEmpty
+                                      ? 2
+                                      : 1,
+                                ),
+                                child: Text(l10n.readerNavTabNotes),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => _exportNotesMarkdown(
+                                  activeBook,
+                                  annotations,
+                                ),
+                                icon: const Icon(Icons.ios_share, size: 17),
+                                label: Text(l10n.readerNotesExportAction),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -395,7 +556,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                     : l10n.bookDetailAiSuggest,
                               ),
                             ),
-                            if (book.chapters.any((c) => c.hasAiTitleOverride))
+                            if (activeBook.chapters.any(
+                              (c) => c.hasAiTitleOverride,
+                            ))
                               OutlinedButton(
                                 onPressed: isAiBusy
                                     ? null
@@ -447,7 +610,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                             context
                                 .read<AudioPlayerController>()
                                 .previewChapterScript(
-                                  book: book,
+                                  book: activeBook,
                                   chapterIndex: 0,
                                 );
                           },
@@ -455,9 +618,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                           label: Text(l10n.bookDetailAudioPreviewButton),
                         ),
                         if (audioScript != null &&
-                            audioBookId == book.id &&
+                            audioBookId == activeBook.id &&
                             audioScript.chapterId ==
-                                book.chapters.first.id) ...[
+                                activeBook.chapters.first.id) ...[
                           const SizedBox(height: 10),
                           Text(
                             l10n.bookDetailAudioPreviewResult(
@@ -493,7 +656,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         ),
                         subtitle: Text(l10n.bookDetailExportPackSubtitle),
                         enabled: !isExporting,
-                        onTap: () => _handleExportBookPack(book),
+                        onTap: () => _handleExportBookPack(activeBook),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -505,13 +668,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                           l10n.bookDetailDeleteBook,
                           style: TextStyle(color: scheme.error),
                         ),
-                        onTap: () => _handleDelete(book),
+                        onTap: () => _handleDelete(activeBook),
                       ),
                     ],
                   ),
                 ),
-                if (book.licenseNotice != null &&
-                    book.licenseNotice!.trim().isNotEmpty) ...[
+                if (activeBook.licenseNotice != null &&
+                    activeBook.licenseNotice!.trim().isNotEmpty) ...[
                   const SizedBox(height: 14),
                   Card(
                     child: ExpansionTile(
@@ -521,7 +684,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                           child: Text(
-                            book.licenseNotice!,
+                            activeBook.licenseNotice!,
                             style: theme.textTheme.bodySmall,
                           ),
                         ),
@@ -537,28 +700,48 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     Expanded(
                       child: Text(
                         l10n.bookDetailChaptersPreview(
-                          book.chapters.length > 20 ? 20 : book.chapters.length,
+                          activeBook.chapters.length > 20
+                              ? 20
+                              : activeBook.chapters.length,
                         ),
                         style: theme.textTheme.titleSmall,
                       ),
                     ),
+                    if (activeBook.chapters.length > 20)
+                      TextButton(
+                        onPressed: () => _openNavigationSheet(
+                          activeBook,
+                          currentChapterIndex: progress?.chapterIndex ?? 0,
+                          initialTabIndex: 0,
+                        ),
+                        child: Text(
+                          l10n.bookDetailViewAllChapters(
+                            activeBook.chapters.length,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Card(
                   child: Column(
                     children: [
-                      for (var i = 0; i < book.chapters.length && i < 20; i++)
+                      for (
+                        var i = 0;
+                        i < activeBook.chapters.length && i < 20;
+                        i++
+                      )
                         Column(
                           children: [
                             if (i > 0) const Divider(height: 1),
                             ListTile(
                               dense: true,
-                              title: Text(book.chapters[i].title),
-                              subtitle: book.chapters[i].hasAiTitleOverride
+                              title: Text(activeBook.chapters[i].title),
+                              subtitle:
+                                  activeBook.chapters[i].hasAiTitleOverride
                                   ? Text(
                                       l10n.bookDetailOriginalTitlePrefix(
-                                        book.chapters[i].originalTitle!,
+                                        activeBook.chapters[i].originalTitle!,
                                       ),
                                     )
                                   : null,
@@ -570,7 +753,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                 Navigator.of(context).push(
                                   FadeSlidePageRoute<void>(
                                     builder: (_) => ReaderScreen(
-                                      bookId: book.id,
+                                      bookId: activeBook.id,
                                       initialChapterIndex: i,
                                       initialCharOffset: 0,
                                     ),
@@ -585,6 +768,82 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 ),
               ],
             ),
+    );
+  }
+}
+
+class _EditBookMetadataDialog extends StatefulWidget {
+  const _EditBookMetadataDialog({
+    required this.initialTitle,
+    required this.initialAuthor,
+  });
+
+  final String initialTitle;
+  final String initialAuthor;
+
+  @override
+  State<_EditBookMetadataDialog> createState() =>
+      _EditBookMetadataDialogState();
+}
+
+class _EditBookMetadataDialogState extends State<_EditBookMetadataDialog> {
+  late final TextEditingController _titleController;
+  late final TextEditingController _authorController;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.initialTitle);
+    _authorController = TextEditingController(text: widget.initialAuthor);
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _authorController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.bookDetailEditMetadataTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleController,
+              decoration: InputDecoration(
+                labelText: l10n.bookDetailEditTitleLabel,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _authorController,
+              decoration: InputDecoration(
+                labelText: l10n.bookDetailEditAuthorLabel,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(l10n.actionCancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            final t = _titleController.text.trim();
+            if (t.isEmpty) return;
+            Navigator.of(context)
+                .pop((title: t, author: _authorController.text.trim()));
+          },
+          child: Text(l10n.actionSave),
+        ),
+      ],
     );
   }
 }

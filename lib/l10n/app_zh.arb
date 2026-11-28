@@ -278,5 +278,115 @@
     "placeholders": {
       "count": { "type": "int" }
     }
+  },
+  "actionSave": "儲存",
+  "libraryContinueReadingTitle": "繼續閱讀",
+  "libraryContinueReadingButton": "立即續讀",
+  "libraryRemainingMinutes": "約剩 {minutes} 分鐘",
+  "@libraryRemainingMinutes": {
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "libraryStatsSummary": "今日閱讀 {minutes} 分鐘 · 連續 {days} 天",
+  "@libraryStatsSummary": {
+    "placeholders": {
+      "minutes": { "type": "int" },
+      "days": { "type": "int" }
+    }
+  },
+  "librarySearchHint": "搜尋書架書名或作者",
+  "librarySearchNoMatches": "書架中找不到符合條件的書籍",
+  "librarySortRecent": "最近閱讀",
+  "librarySortTitle": "書名排序",
+  "librarySortProgress": "閱讀進度",
+  "librarySortAdded": "匯入時間",
+  "libraryViewListTooltip": "清單檢視",
+  "libraryViewGridTooltip": "書櫃封面牆",
+  "libraryQuickDetails": "查看詳情",
+  "readerThemeSage": "竹青",
+  "readerFlowModeLabel": "翻頁方式",
+  "readerFlowPaginated": "左右翻頁",
+  "readerFlowScrolled": "上下滾動",
+  "readerMarginLabel": "頁面邊距",
+  "readerMarginCompact": "窄",
+  "readerMarginStandard": "標準",
+  "readerMarginGenerous": "寬",
+  "readerDimLabel": "夜間護眼降亮度",
+  "readerSearchTooltip": "書內搜尋",
+  "readerBookmarkAddTooltip": "加入書籤",
+  "readerBookmarkRemoveTooltip": "移除書籤",
+  "readerBookmarkAddedToast": "已加入書籤",
+  "readerBookmarkRemovedToast": "已移除書籤",
+  "readerNoteTooltip": "畫線與筆記",
+  "readerNightToggleTooltip": "切換日夜閱讀",
+  "readerNavTabToc": "目錄",
+  "readerNavTabBookmarks": "書籤",
+  "readerNavTabNotes": "筆記",
+  "readerTocSearchHint": "篩選章節標題",
+  "readerBookmarksEmpty": "這本書還沒有書籤。\n閱讀時點擊右上角書籤圖示即可收藏當前頁。",
+  "readerNotesEmpty": "這本書還沒有畫線摘錄與筆記。\n點擊工具列「筆記」即可摘錄金句並寫下心得。",
+  "readerAddNoteTitle": "新增畫線摘錄與筆記",
+  "readerNoteQuoteLabel": "摘錄原文",
+  "readerNoteInputLabel": "個人心得筆記（可留空）",
+  "readerNoteColorLabel": "畫線墨色",
+  "readerNoteColorVermilion": "朱砂",
+  "readerNoteColorCeladon": "青瓷",
+  "readerNoteColorAmber": "古銅",
+  "readerNoteSave": "儲存摘錄",
+  "readerNoteSavedToast": "已儲存畫線與筆記",
+  "readerNotesExportAction": "匯出筆記（Markdown）",
+  "readerInBookSearchTitle": "書內全文搜尋",
+  "readerInBookSearchHint": "輸入人物、地名或句子關鍵字",
+  "readerInBookSearchPrompt": "輸入關鍵字以檢索全書所有章節",
+  "readerInBookSearchNoMatches": "全書找不到相符內容",
+  "readerInBookSearchCount": "找到 {count} 處結果",
+  "@readerInBookSearchCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "readerScrolledNextChapter": "繼續閱讀下一章：{title}",
+  "@readerScrolledNextChapter": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "readerScrolledEndOfBook": "已讀至本書末尾",
+  "readerScrubberChapterPreview": "第 {current}/{total} 章 · {title}",
+  "@readerScrubberChapterPreview": {
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" },
+      "title": { "type": "String" }
+    }
+  },
+  "bookDetailEditMetadataTooltip": "編輯書名與作者",
+  "bookDetailEditMetadataTitle": "編輯書籍資訊",
+  "bookDetailEditTitleLabel": "書名",
+  "bookDetailEditAuthorLabel": "作者",
+  "bookDetailMetadataSavedToast": "已更新書籍資訊",
+  "bookDetailAnnotationsCardTitle": "書籤與讀書筆記",
+  "bookDetailAnnotationsSummary": "{bookmarks} 個書籤 · {notes} 則畫線筆記",
+  "@bookDetailAnnotationsSummary": {
+    "placeholders": {
+      "bookmarks": { "type": "int" },
+      "notes": { "type": "int" }
+    }
+  },
+  "bookDetailAnnotationsEmpty": "尚未建立書籤或筆記，開始閱讀即可隨時摘錄金句。",
+  "bookDetailViewAllChapters": "查看全部 {count} 章",
+  "@bookDetailViewAllChapters": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "audioRoleNarrator": "旁白",
+  "audioRoleDialogue": "角色對白",
+  "audioScriptPreviewHeading": "對白劇本拆解預覽（前 {count} 段）",
+  "@audioScriptPreviewHeading": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
   }
 }

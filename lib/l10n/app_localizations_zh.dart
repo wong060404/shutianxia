@@ -573,6 +573,220 @@ class AppLocalizationsZh extends AppLocalizations {
   String bookCount(int count) {
     return '共 $count 本書';
   }
+
+  @override
+  String get actionSave => '儲存';
+
+  @override
+  String get libraryContinueReadingTitle => '繼續閱讀';
+
+  @override
+  String get libraryContinueReadingButton => '立即續讀';
+
+  @override
+  String libraryRemainingMinutes(int minutes) {
+    return '約剩 $minutes 分鐘';
+  }
+
+  @override
+  String libraryStatsSummary(int minutes, int days) {
+    return '今日閱讀 $minutes 分鐘 · 連續 $days 天';
+  }
+
+  @override
+  String get librarySearchHint => '搜尋書架書名或作者';
+
+  @override
+  String get librarySearchNoMatches => '書架中找不到符合條件的書籍';
+
+  @override
+  String get librarySortRecent => '最近閱讀';
+
+  @override
+  String get librarySortTitle => '書名排序';
+
+  @override
+  String get librarySortProgress => '閱讀進度';
+
+  @override
+  String get librarySortAdded => '匯入時間';
+
+  @override
+  String get libraryViewListTooltip => '清單檢視';
+
+  @override
+  String get libraryViewGridTooltip => '書櫃封面牆';
+
+  @override
+  String get libraryQuickDetails => '查看詳情';
+
+  @override
+  String get readerThemeSage => '竹青';
+
+  @override
+  String get readerFlowModeLabel => '翻頁方式';
+
+  @override
+  String get readerFlowPaginated => '左右翻頁';
+
+  @override
+  String get readerFlowScrolled => '上下滾動';
+
+  @override
+  String get readerMarginLabel => '頁面邊距';
+
+  @override
+  String get readerMarginCompact => '窄';
+
+  @override
+  String get readerMarginStandard => '標準';
+
+  @override
+  String get readerMarginGenerous => '寬';
+
+  @override
+  String get readerDimLabel => '夜間護眼降亮度';
+
+  @override
+  String get readerSearchTooltip => '書內搜尋';
+
+  @override
+  String get readerBookmarkAddTooltip => '加入書籤';
+
+  @override
+  String get readerBookmarkRemoveTooltip => '移除書籤';
+
+  @override
+  String get readerBookmarkAddedToast => '已加入書籤';
+
+  @override
+  String get readerBookmarkRemovedToast => '已移除書籤';
+
+  @override
+  String get readerNoteTooltip => '畫線與筆記';
+
+  @override
+  String get readerNightToggleTooltip => '切換日夜閱讀';
+
+  @override
+  String get readerNavTabToc => '目錄';
+
+  @override
+  String get readerNavTabBookmarks => '書籤';
+
+  @override
+  String get readerNavTabNotes => '筆記';
+
+  @override
+  String get readerTocSearchHint => '篩選章節標題';
+
+  @override
+  String get readerBookmarksEmpty => '這本書還沒有書籤。\n閱讀時點擊右上角書籤圖示即可收藏當前頁。';
+
+  @override
+  String get readerNotesEmpty => '這本書還沒有畫線摘錄與筆記。\n點擊工具列「筆記」即可摘錄金句並寫下心得。';
+
+  @override
+  String get readerAddNoteTitle => '新增畫線摘錄與筆記';
+
+  @override
+  String get readerNoteQuoteLabel => '摘錄原文';
+
+  @override
+  String get readerNoteInputLabel => '個人心得筆記（可留空）';
+
+  @override
+  String get readerNoteColorLabel => '畫線墨色';
+
+  @override
+  String get readerNoteColorVermilion => '朱砂';
+
+  @override
+  String get readerNoteColorCeladon => '青瓷';
+
+  @override
+  String get readerNoteColorAmber => '古銅';
+
+  @override
+  String get readerNoteSave => '儲存摘錄';
+
+  @override
+  String get readerNoteSavedToast => '已儲存畫線與筆記';
+
+  @override
+  String get readerNotesExportAction => '匯出筆記（Markdown）';
+
+  @override
+  String get readerInBookSearchTitle => '書內全文搜尋';
+
+  @override
+  String get readerInBookSearchHint => '輸入人物、地名或句子關鍵字';
+
+  @override
+  String get readerInBookSearchPrompt => '輸入關鍵字以檢索全書所有章節';
+
+  @override
+  String get readerInBookSearchNoMatches => '全書找不到相符內容';
+
+  @override
+  String readerInBookSearchCount(int count) {
+    return '找到 $count 處結果';
+  }
+
+  @override
+  String readerScrolledNextChapter(String title) {
+    return '繼續閱讀下一章：$title';
+  }
+
+  @override
+  String get readerScrolledEndOfBook => '已讀至本書末尾';
+
+  @override
+  String readerScrubberChapterPreview(int current, int total, String title) {
+    return '第 $current/$total 章 · $title';
+  }
+
+  @override
+  String get bookDetailEditMetadataTooltip => '編輯書名與作者';
+
+  @override
+  String get bookDetailEditMetadataTitle => '編輯書籍資訊';
+
+  @override
+  String get bookDetailEditTitleLabel => '書名';
+
+  @override
+  String get bookDetailEditAuthorLabel => '作者';
+
+  @override
+  String get bookDetailMetadataSavedToast => '已更新書籍資訊';
+
+  @override
+  String get bookDetailAnnotationsCardTitle => '書籤與讀書筆記';
+
+  @override
+  String bookDetailAnnotationsSummary(int bookmarks, int notes) {
+    return '$bookmarks 個書籤 · $notes 則畫線筆記';
+  }
+
+  @override
+  String get bookDetailAnnotationsEmpty => '尚未建立書籤或筆記，開始閱讀即可隨時摘錄金句。';
+
+  @override
+  String bookDetailViewAllChapters(int count) {
+    return '查看全部 $count 章';
+  }
+
+  @override
+  String get audioRoleNarrator => '旁白';
+
+  @override
+  String get audioRoleDialogue => '角色對白';
+
+  @override
+  String audioScriptPreviewHeading(int count) {
+    return '對白劇本拆解預覽（前 $count 段）';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1143,6 +1357,220 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String bookCount(int count) {
     return '共 $count 本书';
   }
+
+  @override
+  String get actionSave => '保存';
+
+  @override
+  String get libraryContinueReadingTitle => '继续阅读';
+
+  @override
+  String get libraryContinueReadingButton => '立即续读';
+
+  @override
+  String libraryRemainingMinutes(int minutes) {
+    return '约剩 $minutes 分钟';
+  }
+
+  @override
+  String libraryStatsSummary(int minutes, int days) {
+    return '今日阅读 $minutes 分钟 · 连续 $days 天';
+  }
+
+  @override
+  String get librarySearchHint => '搜索书架书名或作者';
+
+  @override
+  String get librarySearchNoMatches => '书架中找不到符合条件的书籍';
+
+  @override
+  String get librarySortRecent => '最近阅读';
+
+  @override
+  String get librarySortTitle => '书名排序';
+
+  @override
+  String get librarySortProgress => '阅读进度';
+
+  @override
+  String get librarySortAdded => '导入时间';
+
+  @override
+  String get libraryViewListTooltip => '列表视图';
+
+  @override
+  String get libraryViewGridTooltip => '书柜封面墙';
+
+  @override
+  String get libraryQuickDetails => '查看详情';
+
+  @override
+  String get readerThemeSage => '竹青';
+
+  @override
+  String get readerFlowModeLabel => '翻页方式';
+
+  @override
+  String get readerFlowPaginated => '左右翻页';
+
+  @override
+  String get readerFlowScrolled => '上下滚动';
+
+  @override
+  String get readerMarginLabel => '页面边距';
+
+  @override
+  String get readerMarginCompact => '窄';
+
+  @override
+  String get readerMarginStandard => '标准';
+
+  @override
+  String get readerMarginGenerous => '宽';
+
+  @override
+  String get readerDimLabel => '夜间护眼降亮度';
+
+  @override
+  String get readerSearchTooltip => '书内搜索';
+
+  @override
+  String get readerBookmarkAddTooltip => '加入书签';
+
+  @override
+  String get readerBookmarkRemoveTooltip => '移除书签';
+
+  @override
+  String get readerBookmarkAddedToast => '已加入书签';
+
+  @override
+  String get readerBookmarkRemovedToast => '已移除书签';
+
+  @override
+  String get readerNoteTooltip => '划线与笔记';
+
+  @override
+  String get readerNightToggleTooltip => '切换日夜阅读';
+
+  @override
+  String get readerNavTabToc => '目录';
+
+  @override
+  String get readerNavTabBookmarks => '书签';
+
+  @override
+  String get readerNavTabNotes => '笔记';
+
+  @override
+  String get readerTocSearchHint => '筛选章节标题';
+
+  @override
+  String get readerBookmarksEmpty => '这本书还没有书签。\n阅读时点击右上角书签图标即可收藏当前页。';
+
+  @override
+  String get readerNotesEmpty => '这本书还没有划线摘录与笔记。\n点击工具栏“笔记”即可摘录金句并写下心得。';
+
+  @override
+  String get readerAddNoteTitle => '新增划线摘录与笔记';
+
+  @override
+  String get readerNoteQuoteLabel => '摘录原文';
+
+  @override
+  String get readerNoteInputLabel => '个人心得笔记（可留空）';
+
+  @override
+  String get readerNoteColorLabel => '划线墨色';
+
+  @override
+  String get readerNoteColorVermilion => '朱砂';
+
+  @override
+  String get readerNoteColorCeladon => '青瓷';
+
+  @override
+  String get readerNoteColorAmber => '古铜';
+
+  @override
+  String get readerNoteSave => '保存摘录';
+
+  @override
+  String get readerNoteSavedToast => '已保存划线与笔记';
+
+  @override
+  String get readerNotesExportAction => '导出笔记（Markdown）';
+
+  @override
+  String get readerInBookSearchTitle => '书内全文搜索';
+
+  @override
+  String get readerInBookSearchHint => '输入人物、地名或句子关键字';
+
+  @override
+  String get readerInBookSearchPrompt => '输入关键字以检索全书所有章节';
+
+  @override
+  String get readerInBookSearchNoMatches => '全书找不到相符内容';
+
+  @override
+  String readerInBookSearchCount(int count) {
+    return '找到 $count 处结果';
+  }
+
+  @override
+  String readerScrolledNextChapter(String title) {
+    return '继续阅读下一章：$title';
+  }
+
+  @override
+  String get readerScrolledEndOfBook => '已读至本书末尾';
+
+  @override
+  String readerScrubberChapterPreview(int current, int total, String title) {
+    return '第 $current/$total 章 · $title';
+  }
+
+  @override
+  String get bookDetailEditMetadataTooltip => '编辑书名与作者';
+
+  @override
+  String get bookDetailEditMetadataTitle => '编辑书籍信息';
+
+  @override
+  String get bookDetailEditTitleLabel => '书名';
+
+  @override
+  String get bookDetailEditAuthorLabel => '作者';
+
+  @override
+  String get bookDetailMetadataSavedToast => '已更新书籍信息';
+
+  @override
+  String get bookDetailAnnotationsCardTitle => '书签与读书笔记';
+
+  @override
+  String bookDetailAnnotationsSummary(int bookmarks, int notes) {
+    return '$bookmarks 个书签 · $notes 条划线笔记';
+  }
+
+  @override
+  String get bookDetailAnnotationsEmpty => '尚未建立书签或笔记，开始阅读即可随时摘录金句。';
+
+  @override
+  String bookDetailViewAllChapters(int count) {
+    return '查看全部 $count 章';
+  }
+
+  @override
+  String get audioRoleNarrator => '旁白';
+
+  @override
+  String get audioRoleDialogue => '角色对白';
+
+  @override
+  String audioScriptPreviewHeading(int count) {
+    return '对白剧本拆解预览（前 $count 段）';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -1712,5 +2140,219 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String bookCount(int count) {
     return '共 $count 本書';
+  }
+
+  @override
+  String get actionSave => '儲存';
+
+  @override
+  String get libraryContinueReadingTitle => '繼續閱讀';
+
+  @override
+  String get libraryContinueReadingButton => '立即續讀';
+
+  @override
+  String libraryRemainingMinutes(int minutes) {
+    return '約剩 $minutes 分鐘';
+  }
+
+  @override
+  String libraryStatsSummary(int minutes, int days) {
+    return '今日閱讀 $minutes 分鐘 · 連續 $days 天';
+  }
+
+  @override
+  String get librarySearchHint => '搜尋書架書名或作者';
+
+  @override
+  String get librarySearchNoMatches => '書架中找不到符合條件的書籍';
+
+  @override
+  String get librarySortRecent => '最近閱讀';
+
+  @override
+  String get librarySortTitle => '書名排序';
+
+  @override
+  String get librarySortProgress => '閱讀進度';
+
+  @override
+  String get librarySortAdded => '匯入時間';
+
+  @override
+  String get libraryViewListTooltip => '清單檢視';
+
+  @override
+  String get libraryViewGridTooltip => '書櫃封面牆';
+
+  @override
+  String get libraryQuickDetails => '查看詳情';
+
+  @override
+  String get readerThemeSage => '竹青';
+
+  @override
+  String get readerFlowModeLabel => '翻頁方式';
+
+  @override
+  String get readerFlowPaginated => '左右翻頁';
+
+  @override
+  String get readerFlowScrolled => '上下滾動';
+
+  @override
+  String get readerMarginLabel => '頁面邊距';
+
+  @override
+  String get readerMarginCompact => '窄';
+
+  @override
+  String get readerMarginStandard => '標準';
+
+  @override
+  String get readerMarginGenerous => '寬';
+
+  @override
+  String get readerDimLabel => '夜間護眼降亮度';
+
+  @override
+  String get readerSearchTooltip => '書內搜尋';
+
+  @override
+  String get readerBookmarkAddTooltip => '加入書籤';
+
+  @override
+  String get readerBookmarkRemoveTooltip => '移除書籤';
+
+  @override
+  String get readerBookmarkAddedToast => '已加入書籤';
+
+  @override
+  String get readerBookmarkRemovedToast => '已移除書籤';
+
+  @override
+  String get readerNoteTooltip => '畫線與筆記';
+
+  @override
+  String get readerNightToggleTooltip => '切換日夜閱讀';
+
+  @override
+  String get readerNavTabToc => '目錄';
+
+  @override
+  String get readerNavTabBookmarks => '書籤';
+
+  @override
+  String get readerNavTabNotes => '筆記';
+
+  @override
+  String get readerTocSearchHint => '篩選章節標題';
+
+  @override
+  String get readerBookmarksEmpty => '這本書還沒有書籤。\n閱讀時點擊右上角書籤圖示即可收藏當前頁。';
+
+  @override
+  String get readerNotesEmpty => '這本書還沒有畫線摘錄與筆記。\n點擊工具列「筆記」即可摘錄金句並寫下心得。';
+
+  @override
+  String get readerAddNoteTitle => '新增畫線摘錄與筆記';
+
+  @override
+  String get readerNoteQuoteLabel => '摘錄原文';
+
+  @override
+  String get readerNoteInputLabel => '個人心得筆記（可留空）';
+
+  @override
+  String get readerNoteColorLabel => '畫線墨色';
+
+  @override
+  String get readerNoteColorVermilion => '朱砂';
+
+  @override
+  String get readerNoteColorCeladon => '青瓷';
+
+  @override
+  String get readerNoteColorAmber => '古銅';
+
+  @override
+  String get readerNoteSave => '儲存摘錄';
+
+  @override
+  String get readerNoteSavedToast => '已儲存畫線與筆記';
+
+  @override
+  String get readerNotesExportAction => '匯出筆記（Markdown）';
+
+  @override
+  String get readerInBookSearchTitle => '書內全文搜尋';
+
+  @override
+  String get readerInBookSearchHint => '輸入人物、地名或句子關鍵字';
+
+  @override
+  String get readerInBookSearchPrompt => '輸入關鍵字以檢索全書所有章節';
+
+  @override
+  String get readerInBookSearchNoMatches => '全書找不到相符內容';
+
+  @override
+  String readerInBookSearchCount(int count) {
+    return '找到 $count 處結果';
+  }
+
+  @override
+  String readerScrolledNextChapter(String title) {
+    return '繼續閱讀下一章：$title';
+  }
+
+  @override
+  String get readerScrolledEndOfBook => '已讀至本書末尾';
+
+  @override
+  String readerScrubberChapterPreview(int current, int total, String title) {
+    return '第 $current/$total 章 · $title';
+  }
+
+  @override
+  String get bookDetailEditMetadataTooltip => '編輯書名與作者';
+
+  @override
+  String get bookDetailEditMetadataTitle => '編輯書籍資訊';
+
+  @override
+  String get bookDetailEditTitleLabel => '書名';
+
+  @override
+  String get bookDetailEditAuthorLabel => '作者';
+
+  @override
+  String get bookDetailMetadataSavedToast => '已更新書籍資訊';
+
+  @override
+  String get bookDetailAnnotationsCardTitle => '書籤與讀書筆記';
+
+  @override
+  String bookDetailAnnotationsSummary(int bookmarks, int notes) {
+    return '$bookmarks 個書籤 · $notes 則畫線筆記';
+  }
+
+  @override
+  String get bookDetailAnnotationsEmpty => '尚未建立書籤或筆記，開始閱讀即可隨時摘錄金句。';
+
+  @override
+  String bookDetailViewAllChapters(int count) {
+    return '查看全部 $count 章';
+  }
+
+  @override
+  String get audioRoleNarrator => '旁白';
+
+  @override
+  String get audioRoleDialogue => '角色對白';
+
+  @override
+  String audioScriptPreviewHeading(int count) {
+    return '對白劇本拆解預覽（前 $count 段）';
   }
 }

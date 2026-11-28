@@ -1110,6 +1110,402 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'共 {count} 本書'**
   String bookCount(int count);
+
+  /// No description provided for @actionSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存'**
+  String get actionSave;
+
+  /// No description provided for @libraryContinueReadingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'繼續閱讀'**
+  String get libraryContinueReadingTitle;
+
+  /// No description provided for @libraryContinueReadingButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即續讀'**
+  String get libraryContinueReadingButton;
+
+  /// No description provided for @libraryRemainingMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'約剩 {minutes} 分鐘'**
+  String libraryRemainingMinutes(int minutes);
+
+  /// No description provided for @libraryStatsSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日閱讀 {minutes} 分鐘 · 連續 {days} 天'**
+  String libraryStatsSummary(int minutes, int days);
+
+  /// No description provided for @librarySearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋書架書名或作者'**
+  String get librarySearchHint;
+
+  /// No description provided for @librarySearchNoMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'書架中找不到符合條件的書籍'**
+  String get librarySearchNoMatches;
+
+  /// No description provided for @librarySortRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近閱讀'**
+  String get librarySortRecent;
+
+  /// No description provided for @librarySortTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'書名排序'**
+  String get librarySortTitle;
+
+  /// No description provided for @librarySortProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'閱讀進度'**
+  String get librarySortProgress;
+
+  /// No description provided for @librarySortAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入時間'**
+  String get librarySortAdded;
+
+  /// No description provided for @libraryViewListTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'清單檢視'**
+  String get libraryViewListTooltip;
+
+  /// No description provided for @libraryViewGridTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'書櫃封面牆'**
+  String get libraryViewGridTooltip;
+
+  /// No description provided for @libraryQuickDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看詳情'**
+  String get libraryQuickDetails;
+
+  /// No description provided for @readerThemeSage.
+  ///
+  /// In zh, this message translates to:
+  /// **'竹青'**
+  String get readerThemeSage;
+
+  /// No description provided for @readerFlowModeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻頁方式'**
+  String get readerFlowModeLabel;
+
+  /// No description provided for @readerFlowPaginated.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右翻頁'**
+  String get readerFlowPaginated;
+
+  /// No description provided for @readerFlowScrolled.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下滾動'**
+  String get readerFlowScrolled;
+
+  /// No description provided for @readerMarginLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'頁面邊距'**
+  String get readerMarginLabel;
+
+  /// No description provided for @readerMarginCompact.
+  ///
+  /// In zh, this message translates to:
+  /// **'窄'**
+  String get readerMarginCompact;
+
+  /// No description provided for @readerMarginStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準'**
+  String get readerMarginStandard;
+
+  /// No description provided for @readerMarginGenerous.
+  ///
+  /// In zh, this message translates to:
+  /// **'寬'**
+  String get readerMarginGenerous;
+
+  /// No description provided for @readerDimLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'夜間護眼降亮度'**
+  String get readerDimLabel;
+
+  /// No description provided for @readerSearchTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'書內搜尋'**
+  String get readerSearchTooltip;
+
+  /// No description provided for @readerBookmarkAddTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入書籤'**
+  String get readerBookmarkAddTooltip;
+
+  /// No description provided for @readerBookmarkRemoveTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除書籤'**
+  String get readerBookmarkRemoveTooltip;
+
+  /// No description provided for @readerBookmarkAddedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已加入書籤'**
+  String get readerBookmarkAddedToast;
+
+  /// No description provided for @readerBookmarkRemovedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除書籤'**
+  String get readerBookmarkRemovedToast;
+
+  /// No description provided for @readerNoteTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'畫線與筆記'**
+  String get readerNoteTooltip;
+
+  /// No description provided for @readerNightToggleTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換日夜閱讀'**
+  String get readerNightToggleTooltip;
+
+  /// No description provided for @readerNavTabToc.
+  ///
+  /// In zh, this message translates to:
+  /// **'目錄'**
+  String get readerNavTabToc;
+
+  /// No description provided for @readerNavTabBookmarks.
+  ///
+  /// In zh, this message translates to:
+  /// **'書籤'**
+  String get readerNavTabBookmarks;
+
+  /// No description provided for @readerNavTabNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'筆記'**
+  String get readerNavTabNotes;
+
+  /// No description provided for @readerTocSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'篩選章節標題'**
+  String get readerTocSearchHint;
+
+  /// No description provided for @readerBookmarksEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這本書還沒有書籤。\n閱讀時點擊右上角書籤圖示即可收藏當前頁。'**
+  String get readerBookmarksEmpty;
+
+  /// No description provided for @readerNotesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這本書還沒有畫線摘錄與筆記。\n點擊工具列「筆記」即可摘錄金句並寫下心得。'**
+  String get readerNotesEmpty;
+
+  /// No description provided for @readerAddNoteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增畫線摘錄與筆記'**
+  String get readerAddNoteTitle;
+
+  /// No description provided for @readerNoteQuoteLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'摘錄原文'**
+  String get readerNoteQuoteLabel;
+
+  /// No description provided for @readerNoteInputLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人心得筆記（可留空）'**
+  String get readerNoteInputLabel;
+
+  /// No description provided for @readerNoteColorLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'畫線墨色'**
+  String get readerNoteColorLabel;
+
+  /// No description provided for @readerNoteColorVermilion.
+  ///
+  /// In zh, this message translates to:
+  /// **'朱砂'**
+  String get readerNoteColorVermilion;
+
+  /// No description provided for @readerNoteColorCeladon.
+  ///
+  /// In zh, this message translates to:
+  /// **'青瓷'**
+  String get readerNoteColorCeladon;
+
+  /// No description provided for @readerNoteColorAmber.
+  ///
+  /// In zh, this message translates to:
+  /// **'古銅'**
+  String get readerNoteColorAmber;
+
+  /// No description provided for @readerNoteSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存摘錄'**
+  String get readerNoteSave;
+
+  /// No description provided for @readerNoteSavedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存畫線與筆記'**
+  String get readerNoteSavedToast;
+
+  /// No description provided for @readerNotesExportAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出筆記（Markdown）'**
+  String get readerNotesExportAction;
+
+  /// No description provided for @readerInBookSearchTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'書內全文搜尋'**
+  String get readerInBookSearchTitle;
+
+  /// No description provided for @readerInBookSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入人物、地名或句子關鍵字'**
+  String get readerInBookSearchHint;
+
+  /// No description provided for @readerInBookSearchPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入關鍵字以檢索全書所有章節'**
+  String get readerInBookSearchPrompt;
+
+  /// No description provided for @readerInBookSearchNoMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'全書找不到相符內容'**
+  String get readerInBookSearchNoMatches;
+
+  /// No description provided for @readerInBookSearchCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'找到 {count} 處結果'**
+  String readerInBookSearchCount(int count);
+
+  /// No description provided for @readerScrolledNextChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'繼續閱讀下一章：{title}'**
+  String readerScrolledNextChapter(String title);
+
+  /// No description provided for @readerScrolledEndOfBook.
+  ///
+  /// In zh, this message translates to:
+  /// **'已讀至本書末尾'**
+  String get readerScrolledEndOfBook;
+
+  /// No description provided for @readerScrubberChapterPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {current}/{total} 章 · {title}'**
+  String readerScrubberChapterPreview(int current, int total, String title);
+
+  /// No description provided for @bookDetailEditMetadataTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯書名與作者'**
+  String get bookDetailEditMetadataTooltip;
+
+  /// No description provided for @bookDetailEditMetadataTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯書籍資訊'**
+  String get bookDetailEditMetadataTitle;
+
+  /// No description provided for @bookDetailEditTitleLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'書名'**
+  String get bookDetailEditTitleLabel;
+
+  /// No description provided for @bookDetailEditAuthorLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'作者'**
+  String get bookDetailEditAuthorLabel;
+
+  /// No description provided for @bookDetailMetadataSavedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新書籍資訊'**
+  String get bookDetailMetadataSavedToast;
+
+  /// No description provided for @bookDetailAnnotationsCardTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'書籤與讀書筆記'**
+  String get bookDetailAnnotationsCardTitle;
+
+  /// No description provided for @bookDetailAnnotationsSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{bookmarks} 個書籤 · {notes} 則畫線筆記'**
+  String bookDetailAnnotationsSummary(int bookmarks, int notes);
+
+  /// No description provided for @bookDetailAnnotationsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未建立書籤或筆記，開始閱讀即可隨時摘錄金句。'**
+  String get bookDetailAnnotationsEmpty;
+
+  /// No description provided for @bookDetailViewAllChapters.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部 {count} 章'**
+  String bookDetailViewAllChapters(int count);
+
+  /// No description provided for @audioRoleNarrator.
+  ///
+  /// In zh, this message translates to:
+  /// **'旁白'**
+  String get audioRoleNarrator;
+
+  /// No description provided for @audioRoleDialogue.
+  ///
+  /// In zh, this message translates to:
+  /// **'角色對白'**
+  String get audioRoleDialogue;
+
+  /// No description provided for @audioScriptPreviewHeading.
+  ///
+  /// In zh, this message translates to:
+  /// **'對白劇本拆解預覽（前 {count} 段）'**
+  String audioScriptPreviewHeading(int count);
 }
 
 class _AppLocalizationsDelegate

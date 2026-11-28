@@ -7,8 +7,9 @@ import '../../domain/models/app_settings.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/settings_controller.dart';
 
-/// Modal bottom sheet adjusting reader theme, font family, font size, and line
-/// height in real time, styled in ShuTianXia's Eastern stationery aesthetic.
+/// Modal bottom sheet adjusting reader paper theme (4 Eastern palettes),
+/// reading flow (paginated vs vertical scroll), font family, page margins,
+/// font size, line height, and eye-care night dimming in real time.
 class ReaderSettingsSheet extends StatelessWidget {
   const ReaderSettingsSheet({super.key});
 
@@ -65,7 +66,8 @@ class ReaderSettingsSheet extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
+            // 1. Four Eastern paper palettes (宣紙 / 古籍 / 竹青 / 松煙)
             Text(l10n.readerThemeLabel, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             SizedBox(
@@ -91,6 +93,14 @@ class ReaderSettingsSheet extends StatelessWidget {
                     ),
                   ),
                   ButtonSegment(
+                    value: ReaderTheme.sage,
+                    icon: _themeSwatch(ReaderTheme.sage, scheme.outline),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerThemeSage, maxLines: 1),
+                    ),
+                  ),
+                  ButtonSegment(
                     value: ReaderTheme.night,
                     icon: _themeSwatch(ReaderTheme.night, scheme.outline),
                     label: FittedBox(
@@ -107,7 +117,45 @@ class ReaderSettingsSheet extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            // 2. Reading flow mode (Paginated vs Vertical Scroll)
+            Text(l10n.readerFlowModeLabel, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ReaderFlowMode>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: [
+                  ButtonSegment(
+                    value: ReaderFlowMode.paginated,
+                    icon: const Icon(Icons.auto_stories_outlined, size: 16),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerFlowPaginated, maxLines: 1),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: ReaderFlowMode.scrolled,
+                    icon: const Icon(Icons.swap_vert, size: 16),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerFlowScrolled, maxLines: 1),
+                    ),
+                  ),
+                ],
+                selected: {settings.readerFlowMode},
+                onSelectionChanged: (values) {
+                  if (values.isNotEmpty) {
+                    controller.updateReaderSettings(
+                      readerFlowMode: values.first,
+                    );
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 14),
+            // 3. Font style (明體 / 黑體)
             Text(l10n.readerFontLabel, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             SizedBox(
@@ -139,13 +187,58 @@ class ReaderSettingsSheet extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            // 4. Page margin presets (窄 / 標準 / 寬)
+            Text(l10n.readerMarginLabel, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ReaderMarginPreset>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: [
+                  ButtonSegment(
+                    value: ReaderMarginPreset.compact,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerMarginCompact, maxLines: 1),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: ReaderMarginPreset.standard,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerMarginStandard, maxLines: 1),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: ReaderMarginPreset.generous,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(l10n.readerMarginGenerous, maxLines: 1),
+                    ),
+                  ),
+                ],
+                selected: {settings.readerMarginPreset},
+                onSelectionChanged: (values) {
+                  if (values.isNotEmpty) {
+                    controller.updateReaderSettings(
+                      readerMarginPreset: values.first,
+                    );
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 14),
+            // 5. Font size
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  l10n.readerFontSizeLabel,
-                  style: theme.textTheme.titleSmall,
+                Expanded(
+                  child: Text(
+                    l10n.readerFontSizeLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
                 Text(
                   '${settings.readerFontSize.round()} pt',
@@ -166,12 +259,15 @@ class ReaderSettingsSheet extends StatelessWidget {
                 controller.updateReaderSettings(readerFontSize: value);
               },
             ),
+            // 6. Line height
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  l10n.readerLineHeightLabel,
-                  style: theme.textTheme.titleSmall,
+                Expanded(
+                  child: Text(
+                    l10n.readerLineHeightLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
                 Text(
                   settings.readerLineHeight.toStringAsFixed(2),
@@ -190,6 +286,35 @@ class ReaderSettingsSheet extends StatelessWidget {
               label: settings.readerLineHeight.toStringAsFixed(2),
               onChanged: (value) {
                 controller.updateReaderSettings(readerLineHeight: value);
+              },
+            ),
+            // 7. Eye-care night dimming overlay
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.readerDimLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Text(
+                  '${(settings.readerBrightnessDim * 100).round()}%',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            Slider(
+              value: settings.readerBrightnessDim,
+              min: 0.0,
+              max: 0.6,
+              divisions: 12,
+              label: '${(settings.readerBrightnessDim * 100).round()}%',
+              onChanged: (value) {
+                controller.updateReaderSettings(readerBrightnessDim: value);
               },
             ),
           ],
