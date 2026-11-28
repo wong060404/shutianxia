@@ -537,5 +537,36 @@
   "readerAutoReadPause": "暫停",
   "readerAutoReadResume": "繼續",
   "readerAutoReadExit": "退出",
-  "readerAutoReadFinishedToast": "已自動閱讀至本書末尾"
+  "readerAutoReadFinishedToast": "已自動閱讀至本書末尾",
+  "settingsGroupGeneral": "一般與閱讀",
+  "settingsGroupDiscovery": "書源、搜尋與 AI",
+  "settingsGroupAbout": "隱私與關於",
+  "settingsCatAppearanceTitle": "外觀與語言",
+  "settingsCatReadingTitle": "閱讀與翻頁設定",
+  "settingsCatBookSourcesTitle": "內建書源管理",
+  "settingsCatAiTitle": "AI 模型與書本整理",
+  "settingsCatWebSearchTitle": "聯網搜尋 API",
+  "settingsCatPrivacyTitle": "隱私、法務與關於",
+  "settingsCatPrivacySubtitle": "本地優先儲存 · 零追蹤分析 · v0.1.0",
+  "settingsWebSearchSaveButton": "儲存聯網搜尋設定",
+  "settingsWebSearchSavedToast": "已儲存聯網搜尋設定",
+  "settingsWebSearchConfiguredBadge": "{provider}（已設定 Key）",
+  "@settingsWebSearchConfiguredBadge": {
+    "placeholders": {
+      "provider": { "type": "String" }
+    }
+  },
+  "settingsWebSearchNeedsKeyBadge": "{provider}（尚未填入 Key）",
+  "@settingsWebSearchNeedsKeyBadge": {
+    "placeholders": {
+      "provider": { "type": "String" }
+    }
+  },
+  "settingsBookSourcesSummary": "已啟用 {enabled} / {total} 條書源",
+  "@settingsBookSourcesSummary": {
+    "placeholders": {
+      "enabled": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  }
 }

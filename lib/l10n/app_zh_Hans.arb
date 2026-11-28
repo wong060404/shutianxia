@@ -331,5 +331,20 @@
   "readerAutoReadPause": "暂停",
   "readerAutoReadResume": "继续",
   "readerAutoReadExit": "退出",
-  "readerAutoReadFinishedToast": "已自动阅读至本书末尾"
+  "readerAutoReadFinishedToast": "已自动阅读至本书末尾",
+  "settingsGroupGeneral": "常规与阅读",
+  "settingsGroupDiscovery": "书源、搜索与 AI",
+  "settingsGroupAbout": "隐私与关于",
+  "settingsCatAppearanceTitle": "外观与语言",
+  "settingsCatReadingTitle": "阅读与翻页设置",
+  "settingsCatBookSourcesTitle": "内置书源管理",
+  "settingsCatAiTitle": "AI 模型与书本整理",
+  "settingsCatWebSearchTitle": "联网搜索 API",
+  "settingsCatPrivacyTitle": "隐私、法务与关于",
+  "settingsCatPrivacySubtitle": "本地优先存储 · 零追踪分析 · v0.1.0",
+  "settingsWebSearchSaveButton": "保存联网搜索设置",
+  "settingsWebSearchSavedToast": "已保存联网搜索设置",
+  "settingsWebSearchConfiguredBadge": "{provider}（已配置 Key）",
+  "settingsWebSearchNeedsKeyBadge": "{provider}（尚未填入 Key）",
+  "settingsBookSourcesSummary": "已启用 {enabled} / {total} 条书源"
 }

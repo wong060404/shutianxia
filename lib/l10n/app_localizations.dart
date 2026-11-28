@@ -2094,6 +2094,96 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已自動閱讀至本書末尾'**
   String get readerAutoReadFinishedToast;
+
+  /// No description provided for @settingsGroupGeneral.
+  ///
+  /// In zh, this message translates to:
+  /// **'一般與閱讀'**
+  String get settingsGroupGeneral;
+
+  /// No description provided for @settingsGroupDiscovery.
+  ///
+  /// In zh, this message translates to:
+  /// **'書源、搜尋與 AI'**
+  String get settingsGroupDiscovery;
+
+  /// No description provided for @settingsGroupAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱私與關於'**
+  String get settingsGroupAbout;
+
+  /// No description provided for @settingsCatAppearanceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'外觀與語言'**
+  String get settingsCatAppearanceTitle;
+
+  /// No description provided for @settingsCatReadingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'閱讀與翻頁設定'**
+  String get settingsCatReadingTitle;
+
+  /// No description provided for @settingsCatBookSourcesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'內建書源管理'**
+  String get settingsCatBookSourcesTitle;
+
+  /// No description provided for @settingsCatAiTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 模型與書本整理'**
+  String get settingsCatAiTitle;
+
+  /// No description provided for @settingsCatWebSearchTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'聯網搜尋 API'**
+  String get settingsCatWebSearchTitle;
+
+  /// No description provided for @settingsCatPrivacyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱私、法務與關於'**
+  String get settingsCatPrivacyTitle;
+
+  /// No description provided for @settingsCatPrivacySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地優先儲存 · 零追蹤分析 · v0.1.0'**
+  String get settingsCatPrivacySubtitle;
+
+  /// No description provided for @settingsWebSearchSaveButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存聯網搜尋設定'**
+  String get settingsWebSearchSaveButton;
+
+  /// No description provided for @settingsWebSearchSavedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存聯網搜尋設定'**
+  String get settingsWebSearchSavedToast;
+
+  /// No description provided for @settingsWebSearchConfiguredBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'{provider}（已設定 Key）'**
+  String settingsWebSearchConfiguredBadge(String provider);
+
+  /// No description provided for @settingsWebSearchNeedsKeyBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'{provider}（尚未填入 Key）'**
+  String settingsWebSearchNeedsKeyBadge(String provider);
+
+  /// No description provided for @settingsBookSourcesSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'已啟用 {enabled} / {total} 條書源'**
+  String settingsBookSourcesSummary(int enabled, int total);
 }
 
 class _AppLocalizationsDelegate

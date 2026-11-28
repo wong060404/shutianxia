@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shutianxia/app/app.dart';
@@ -46,20 +47,28 @@ void main() {
       expect(find.text('聽書'), findsOneWidget);
       expect(find.text('設定'), findsOneWidget);
 
-      // Navigate to Settings tab.
+      // Navigate to Settings tab -> open Appearance & Language sub-page.
       await tester.tap(find.text('設定'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('外觀與語言'));
+      await tester.pumpAndSettle();
 
-      // Switch to Simplified Chinese inside the app.
+      // Switch to Simplified Chinese inside AppearanceSettingsScreen.
       await tester.tap(find.text('简体中文'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('外观与语言'), findsOneWidget);
+      expect(find.text('语言与字体显示'), findsOneWidget);
+      expect(find.text('浅色'), findsOneWidget);
+
+      // Return to Settings hub and verify root chrome switched to Simplified Chinese.
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
 
       expect(find.text('书天下'), findsOneWidget);
       expect(find.text('书架'), findsOneWidget);
       expect(find.text('听书'), findsOneWidget);
       expect(find.text('设置'), findsOneWidget);
-      expect(find.text('语言与字体显示'), findsOneWidget);
-      expect(find.text('浅色'), findsOneWidget);
 
       // Verify Discover tab also renders 100% Simplified Chinese.
       await tester.tap(find.text('找书'));
@@ -67,16 +76,23 @@ void main() {
       expect(find.text('AI 找书'), findsOneWidget);
       expect(find.text('导入本地文件'), findsOneWidget);
 
-      // Switch back to Settings and toggle back to Traditional Chinese.
+      // Switch back to Settings -> Appearance & Language -> Traditional Chinese.
       await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('外观与语言'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('繁體中文'));
       await tester.pumpAndSettle();
 
-      expect(find.text('書天下'), findsOneWidget);
-      expect(find.text('書架'), findsOneWidget);
+      expect(find.text('外觀與語言'), findsOneWidget);
       expect(find.text('語言與字體顯示'), findsOneWidget);
       expect(find.text('淺色'), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('書天下'), findsOneWidget);
+      expect(find.text('書架'), findsOneWidget);
     } finally {
       await tester.runAsync(() async {
         container.dispose();

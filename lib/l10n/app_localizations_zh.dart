@@ -1105,6 +1105,57 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerAutoReadFinishedToast => '已自動閱讀至本書末尾';
+
+  @override
+  String get settingsGroupGeneral => '一般與閱讀';
+
+  @override
+  String get settingsGroupDiscovery => '書源、搜尋與 AI';
+
+  @override
+  String get settingsGroupAbout => '隱私與關於';
+
+  @override
+  String get settingsCatAppearanceTitle => '外觀與語言';
+
+  @override
+  String get settingsCatReadingTitle => '閱讀與翻頁設定';
+
+  @override
+  String get settingsCatBookSourcesTitle => '內建書源管理';
+
+  @override
+  String get settingsCatAiTitle => 'AI 模型與書本整理';
+
+  @override
+  String get settingsCatWebSearchTitle => '聯網搜尋 API';
+
+  @override
+  String get settingsCatPrivacyTitle => '隱私、法務與關於';
+
+  @override
+  String get settingsCatPrivacySubtitle => '本地優先儲存 · 零追蹤分析 · v0.1.0';
+
+  @override
+  String get settingsWebSearchSaveButton => '儲存聯網搜尋設定';
+
+  @override
+  String get settingsWebSearchSavedToast => '已儲存聯網搜尋設定';
+
+  @override
+  String settingsWebSearchConfiguredBadge(String provider) {
+    return '$provider（已設定 Key）';
+  }
+
+  @override
+  String settingsWebSearchNeedsKeyBadge(String provider) {
+    return '$provider（尚未填入 Key）';
+  }
+
+  @override
+  String settingsBookSourcesSummary(int enabled, int total) {
+    return '已啟用 $enabled / $total 條書源';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2207,6 +2258,57 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get readerAutoReadFinishedToast => '已自动阅读至本书末尾';
+
+  @override
+  String get settingsGroupGeneral => '常规与阅读';
+
+  @override
+  String get settingsGroupDiscovery => '书源、搜索与 AI';
+
+  @override
+  String get settingsGroupAbout => '隐私与关于';
+
+  @override
+  String get settingsCatAppearanceTitle => '外观与语言';
+
+  @override
+  String get settingsCatReadingTitle => '阅读与翻页设置';
+
+  @override
+  String get settingsCatBookSourcesTitle => '内置书源管理';
+
+  @override
+  String get settingsCatAiTitle => 'AI 模型与书本整理';
+
+  @override
+  String get settingsCatWebSearchTitle => '联网搜索 API';
+
+  @override
+  String get settingsCatPrivacyTitle => '隐私、法务与关于';
+
+  @override
+  String get settingsCatPrivacySubtitle => '本地优先存储 · 零追踪分析 · v0.1.0';
+
+  @override
+  String get settingsWebSearchSaveButton => '保存联网搜索设置';
+
+  @override
+  String get settingsWebSearchSavedToast => '已保存联网搜索设置';
+
+  @override
+  String settingsWebSearchConfiguredBadge(String provider) {
+    return '$provider（已配置 Key）';
+  }
+
+  @override
+  String settingsWebSearchNeedsKeyBadge(String provider) {
+    return '$provider（尚未填入 Key）';
+  }
+
+  @override
+  String settingsBookSourcesSummary(int enabled, int total) {
+    return '已启用 $enabled / $total 条书源';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3309,4 +3411,55 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get readerAutoReadFinishedToast => '已自動閱讀至本書末尾';
+
+  @override
+  String get settingsGroupGeneral => '一般與閱讀';
+
+  @override
+  String get settingsGroupDiscovery => '書源、搜尋與 AI';
+
+  @override
+  String get settingsGroupAbout => '隱私與關於';
+
+  @override
+  String get settingsCatAppearanceTitle => '外觀與語言';
+
+  @override
+  String get settingsCatReadingTitle => '閱讀與翻頁設定';
+
+  @override
+  String get settingsCatBookSourcesTitle => '內建書源管理';
+
+  @override
+  String get settingsCatAiTitle => 'AI 模型與書本整理';
+
+  @override
+  String get settingsCatWebSearchTitle => '聯網搜尋 API';
+
+  @override
+  String get settingsCatPrivacyTitle => '隱私、法務與關於';
+
+  @override
+  String get settingsCatPrivacySubtitle => '本地優先儲存 · 零追蹤分析 · v0.1.0';
+
+  @override
+  String get settingsWebSearchSaveButton => '儲存聯網搜尋設定';
+
+  @override
+  String get settingsWebSearchSavedToast => '已儲存聯網搜尋設定';
+
+  @override
+  String settingsWebSearchConfiguredBadge(String provider) {
+    return '$provider（已設定 Key）';
+  }
+
+  @override
+  String settingsWebSearchNeedsKeyBadge(String provider) {
+    return '$provider（尚未填入 Key）';
+  }
+
+  @override
+  String settingsBookSourcesSummary(int enabled, int total) {
+    return '已啟用 $enabled / $total 條書源';
+  }
 }

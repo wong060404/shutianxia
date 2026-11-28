@@ -63,13 +63,14 @@ Widget _wrapScreen(
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      home: MediaQuery(
-        data: MediaQueryData(
+      builder: (context, built) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
           size: const Size(375, 667),
           textScaler: TextScaler.linear(textScale),
         ),
-        child: Scaffold(body: child),
+        child: built!,
       ),
+      home: Scaffold(body: child),
     ),
   );
 }
@@ -190,29 +191,71 @@ void main() {
         tester.view.physicalSize = const Size(375, 667);
         tester.view.devicePixelRatio = 1.0;
 
-        // 1. SettingsScreen @ 375x667 @ 2.0x: enable deep cleaning + Tavily key.
+        // 1. SettingsScreen @ 375x667 @ 2.0x: enable deep cleaning in AI sub-page,
+        //    then configure Tavily key in Web Search sub-page.
         await tester.pumpWidget(
           _wrapScreen(container, const SettingsScreen(), textScale: 2.0),
         );
         await tester.pumpAndSettle();
 
-        final settingsScroll = find.byType(Scrollable).first;
+        final hubScroll = find.byType(Scrollable).first;
+        final aiCategory = find.text('AI 模型與書本整理');
+        await tester.scrollUntilVisible(aiCategory, 200, scrollable: hubScroll);
+        await tester.ensureVisible(aiCategory);
+        await tester.pumpAndSettle();
+        await tester.tap(aiCategory);
+        await tester.pumpAndSettle();
+
+        final aiScroll = find.byType(Scrollable).last;
         final deepCleanFinder = find.text('深度 AI 網頁去廣告清洗');
         await tester.scrollUntilVisible(
           deepCleanFinder,
           200,
-          scrollable: settingsScroll,
+          scrollable: aiScroll,
         );
         await tester.ensureVisible(deepCleanFinder);
         await tester.pumpAndSettle();
         await tester.tap(deepCleanFinder);
         await tester.pumpAndSettle();
 
+        final saveAiButton = find.text('儲存 AI 設定');
+        await tester.scrollUntilVisible(
+          saveAiButton,
+          200,
+          scrollable: aiScroll,
+        );
+        await tester.ensureVisible(saveAiButton);
+        await tester.pumpAndSettle();
+        await tester.tap(saveAiButton);
+        await _waitForRealAsync(
+          tester,
+          () => container.settingsController.settings.aiDeepCleaningEnabled,
+        );
+        await tester.pumpAndSettle();
+
+        // Pop back to Settings Hub (allow AI saved SnackBar to clear so it
+        // doesn't cover the bottom Save button on the 667px viewport).
+        await tester.tap(find.byType(BackButton));
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+
+        final webSearchCategory = find.text('聯網搜尋 API');
+        await tester.scrollUntilVisible(
+          webSearchCategory,
+          200,
+          scrollable: hubScroll,
+        );
+        await tester.ensureVisible(webSearchCategory);
+        await tester.pumpAndSettle();
+        await tester.tap(webSearchCategory);
+        await tester.pumpAndSettle();
+
+        final webSearchScroll = find.byType(Scrollable).last;
         final tavilyFinder = find.text('Tavily');
         await tester.scrollUntilVisible(
           tavilyFinder,
           200,
-          scrollable: settingsScroll,
+          scrollable: webSearchScroll,
         );
         await tester.ensureVisible(tavilyFinder);
         await tester.pumpAndSettle();
@@ -229,19 +272,18 @@ void main() {
         await tester.enterText(searchKeyField, 'tvly-test-key');
         await tester.pumpAndSettle();
 
-        final saveAiButton = find.text('儲存 AI 設定');
+        final saveWebSearchBtn = find.text('儲存聯網搜尋設定');
         await tester.scrollUntilVisible(
-          saveAiButton,
+          saveWebSearchBtn,
           200,
-          scrollable: settingsScroll,
+          scrollable: webSearchScroll,
         );
-        await tester.ensureVisible(saveAiButton);
+        await tester.ensureVisible(saveWebSearchBtn);
         await tester.pumpAndSettle();
-        await tester.tap(saveAiButton);
+        await tester.tap(saveWebSearchBtn);
         await _waitForRealAsync(
           tester,
           () =>
-              container.settingsController.settings.aiDeepCleaningEnabled &&
               container.settingsController.settings.webSearchProvider ==
                   WebSearchProvider.tavily &&
               container.settingsController.hasSearchApiKey,
@@ -258,8 +300,9 @@ void main() {
         );
         expect(container.settingsController.hasSearchApiKey, isTrue);
 
-        // Allow the Settings saved SnackBar to auto-dismiss before testing
-        // DiscoverScreen interactions near the bottom of the 667px viewport.
+        // Pop WebSearchSettingsScreen and allow the Settings saved SnackBar to
+        // auto-dismiss before testing DiscoverScreen interactions.
+        await tester.tap(find.byType(BackButton));
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
 
@@ -443,7 +486,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final scroll = find.byType(Scrollable).first;
+        final hubScroll = find.byType(Scrollable).first;
+        final aiCategory = find.text('AI 模型與書本整理');
+        await tester.scrollUntilVisible(aiCategory, 200, scrollable: hubScroll);
+        await tester.ensureVisible(aiCategory);
+        await tester.pumpAndSettle();
+        await tester.tap(aiCategory);
+        await tester.pumpAndSettle();
+
+        final scroll = find.byType(Scrollable).last;
 
         // 1. Tap Qwen preset chip -> fills Base URL & Model cleanly.
         final qwenChip = find.text('通義千問');
@@ -461,16 +512,7 @@ void main() {
         await tester.enterText(keyField, 'sk-qwen-live-test');
         await tester.pumpAndSettle();
 
-        // 3. Select Bocha search provider chip (Mainland option).
-        final bochaChip = find.text('博查');
-        await tester.scrollUntilVisible(bochaChip, 200, scrollable: scroll);
-        await tester.ensureVisible(bochaChip);
-        await tester.pumpAndSettle();
-        await tester.tap(bochaChip);
-        await tester.pumpAndSettle();
-        expect(find.widgetWithText(TextField, '輸入 博查 API Key'), findsOneWidget);
-
-        // 4. Tap Test Connection -> auto-saves, auto-enables AI, shows consent dialog, runs ping.
+        // 3. Tap Test Connection -> auto-saves, auto-enables AI, shows consent dialog, runs ping.
         final testBtn = find.text('測試連線');
         await tester.scrollUntilVisible(testBtn, 200, scrollable: scroll);
         await tester.ensureVisible(testBtn);
@@ -495,6 +537,38 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('連線成功'), findsOneWidget);
+
+        // 4. Pop back to Settings Hub and test Bocha search provider chip (Mainland option).
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+
+        final webSearchCategory = find.text('聯網搜尋 API');
+        await tester.scrollUntilVisible(
+          webSearchCategory,
+          200,
+          scrollable: hubScroll,
+        );
+        await tester.ensureVisible(webSearchCategory);
+        await tester.pumpAndSettle();
+        await tester.tap(webSearchCategory);
+        await tester.pumpAndSettle();
+
+        final webSearchScroll = find.byType(Scrollable).last;
+        final bochaChip = find.text('博查');
+        await tester.scrollUntilVisible(
+          bochaChip,
+          200,
+          scrollable: webSearchScroll,
+        );
+        await tester.ensureVisible(bochaChip);
+        await tester.pumpAndSettle();
+        await tester.tap(bochaChip);
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(TextField, '輸入 博查 API Key'), findsOneWidget);
+
+        // Pop WebSearchSettingsScreen so Navigator returns to root before pumping DiscoverScreen.
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
 
         // 5. Flip AI switch OFF -> persists immediately -> DiscoverScreen shows AI-disabled banner + shortcut.
         await tester.runAsync(
