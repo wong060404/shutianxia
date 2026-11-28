@@ -9,6 +9,7 @@ import '../../core/encoding.dart';
 import '../../domain/booksource/book_source_model.dart';
 import '../../domain/booksource/legado_url_template.dart';
 import '../../domain/models/book.dart';
+import '../../domain/models/catalog_book_preview.dart';
 import '../../domain/models/parsed_book.dart';
 import '../../domain/services/book_text_organizer.dart';
 import 'legado_rule_evaluator.dart';
@@ -364,6 +365,141 @@ class BookSourceClient {
     return [for (final e in indexed) e.hit];
   }
 
+  /// Quickly fetches book metadata (title, author, synopsis, category, word
+  /// count, latest chapter) and the full chapter title directory from [source]
+  /// WITHOUT downloading chapter bodies, so readers can inspect and verify the
+  /// exact edition before importing.
+  Future<CatalogBookPreview> fetchBookPreview({
+    required LegadoBookSource source,
+    required String bookUrl,
+    required String fallbackTitle,
+    String? fallbackAuthor,
+    String fallbackDescription = '',
+    bool preferTraditional = true,
+  }) async {
+    final headers = source.parseHeaders();
+    final infoSpec = LegadoUrlTemplate.resolve(
+      template: bookUrl,
+      baseUrl: source.cleanBaseUrl,
+      defaultHeaders: headers,
+      encodeQuery: encodeQueryByCharset,
+    );
+    if (infoSpec == null) {
+      throw BookSourceException(preferTraditional ? '書源書籍網址無效。' : '书源书籍网址无效。');
+    }
+
+    final infoResponse = await _executeRequest(
+      infoSpec,
+      timeout: _fetchTimeout,
+    );
+    if (infoResponse == null || _looksLikeAntiBotChallenge(infoResponse.body)) {
+      throw BookSourceException(
+        preferTraditional
+            ? '書源網站（${source.name}）暫時無法連線或觸發驗證，請改選其他結果。'
+            : '书源网站（${source.name}）暂时无法连接或触发验证，请改选其他结果。',
+      );
+    }
+
+    final infoEvaluator = LegadoRuleEvaluator();
+    final infoRoot = LegadoRuleEvaluator.parseRoot(infoResponse.body);
+    if (source.ruleBookInfo.init.trim().isNotEmpty) {
+      infoEvaluator.evaluateString(infoRoot, source.ruleBookInfo.init);
+    }
+
+    final resolvedTitle = _firstNonEmpty([
+      _cleanInline(
+        infoEvaluator.evaluateString(infoRoot, source.ruleBookInfo.name),
+      ),
+      fallbackTitle.trim(),
+    ]);
+    final resolvedAuthor = _firstNonEmpty([
+      _cleanInline(
+        infoEvaluator.evaluateString(infoRoot, source.ruleBookInfo.author),
+      ),
+      (fallbackAuthor ?? '').trim(),
+      '佚名',
+    ]);
+    final resolvedIntro = _firstNonEmpty([
+      _cleanInline(
+        infoEvaluator.evaluateString(
+          infoRoot,
+          source.ruleBookInfo.intro,
+          asHtmlText: true,
+        ),
+      ),
+      fallbackDescription.trim(),
+    ]);
+    final resolvedKind = _cleanInline(
+      infoEvaluator.evaluateString(infoRoot, source.ruleBookInfo.kind),
+    );
+    final resolvedLastChapter = _cleanInline(
+      infoEvaluator.evaluateString(infoRoot, source.ruleBookInfo.lastChapter),
+    );
+    final resolvedWordCount = _cleanInline(
+      infoEvaluator.evaluateString(infoRoot, source.ruleBookInfo.wordCount),
+    );
+
+    var tocBody = infoResponse.body;
+    var tocUrl = infoResponse.finalUrl;
+
+    if (source.ruleBookInfo.tocUrl.trim().isNotEmpty) {
+      final rawTocUrl = infoEvaluator.evaluateString(
+        infoRoot,
+        source.ruleBookInfo.tocUrl,
+      );
+      final resolvedTocUri = LegadoUrlTemplate.resolveAbsoluteUri(
+        rawTocUrl,
+        baseUrl: infoResponse.finalUrl,
+      );
+      if (resolvedTocUri != null &&
+          resolvedTocUri.toString() != infoResponse.finalUrl) {
+        final tocSpec = LegadoUrlTemplate.resolve(
+          template: resolvedTocUri.toString(),
+          baseUrl: source.cleanBaseUrl,
+          defaultHeaders: headers,
+          encodeQuery: encodeQueryByCharset,
+        );
+        if (tocSpec != null) {
+          final fetchedToc = await _executeRequest(
+            tocSpec,
+            timeout: _fetchTimeout,
+          );
+          if (fetchedToc != null &&
+              !_looksLikeAntiBotChallenge(fetchedToc.body)) {
+            tocBody = fetchedToc.body;
+            tocUrl = fetchedToc.finalUrl;
+          }
+        }
+      }
+    }
+
+    final tocEntries = await _collectTocEntries(
+      source: source,
+      initialBody: tocBody,
+      initialUrl: tocUrl,
+      headers: headers,
+      maxEntries: 5000,
+    );
+
+    return CatalogBookPreview(
+      title: resolvedTitle.isEmpty ? '未命名書籍' : resolvedTitle,
+      author: resolvedAuthor,
+      sourceName: source.name,
+      sourceUrl: bookUrl,
+      description: resolvedIntro,
+      kind: resolvedKind,
+      lastChapter: resolvedLastChapter.isNotEmpty
+          ? resolvedLastChapter
+          : (tocEntries.isNotEmpty ? tocEntries.last.title : ''),
+      wordCount: resolvedWordCount,
+      languages: [preferTraditional ? 'zh-Hant' : 'zh-Hans'],
+      chapters: [
+        for (final entry in tocEntries)
+          PreviewChapterItem(title: entry.title, url: entry.url),
+      ],
+    );
+  }
+
   /// Fetches book info, chapter TOC, and chapter bodies from [source] for
   /// [bookUrl] and returns a local [ParsedBook] ready for native reading.
   Future<ParsedBook> fetchBook({
@@ -612,7 +748,9 @@ class BookSourceClient {
     required String initialBody,
     required String initialUrl,
     required Map<String, String> headers,
+    int? maxEntries,
   }) async {
+    final limit = maxEntries ?? _maxImportChapters;
     final collected = <BookSourceChapterEntry>[];
     final seenChapterUrls = <String>{};
     final visitedTocPages = <String>{initialUrl};
@@ -632,7 +770,7 @@ class BookSourceClient {
         }
       }
 
-      if (collected.length >= _maxImportChapters ||
+      if (collected.length >= limit ||
           source.ruleToc.nextTocUrl.trim().isEmpty) {
         break;
       }

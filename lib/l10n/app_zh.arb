@@ -488,5 +488,35 @@
   },
   "readerOrganizeChapterTooltip": "整理本章正文",
   "discoverImportWaitNotice": "正在背景解析並載入完整書籍內容，進度條完成後即可點選閱讀。",
-  "libraryImportingWaitToast": "書籍正在匯入與載入中，請待進度條完成後再點選閱讀。"
+  "libraryImportingWaitToast": "書籍正在匯入與載入中，請待進度條完成後再點選閱讀。",
+  "discoverPreviewScreenTitle": "書籍詳情與目錄",
+  "discoverPreviewViewDetailAction": "詳情與目錄",
+  "discoverPreviewLoading": "正在載入完整書籍資訊與章節目錄…",
+  "discoverPreviewRetry": "重新載入目錄",
+  "discoverPreviewSynopsisTitle": "作品簡介",
+  "discoverPreviewNoSynopsis": "此來源暫未提供簡介，您可以透過下方章節目錄確認是否為所需版本。",
+  "discoverPreviewMetaSectionTitle": "書籍資訊",
+  "discoverPreviewMetaSource": "來源",
+  "discoverPreviewMetaCategory": "分類",
+  "discoverPreviewMetaWordCount": "字數",
+  "discoverPreviewMetaLatest": "最新章節",
+  "discoverPreviewMetaFormat": "格式",
+  "discoverPreviewMetaLanguage": "語言",
+  "discoverPreviewMetaUrl": "來源網址",
+  "discoverPreviewChaptersTitle": "章節目錄（共 {count} 章）",
+  "@discoverPreviewChaptersTitle": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "discoverPreviewChapterSearchHint": "搜尋章節名稱或章號",
+  "discoverPreviewChapterSearchNoMatches": "找不到符合條件的章節",
+  "discoverPreviewOrderAsc": "正序",
+  "discoverPreviewOrderDesc": "倒序",
+  "discoverPreviewNoChaptersHint": "此來源尚未提供線上章節清單。",
+  "discoverPreviewImportButton": "匯入並加入書架",
+  "discoverPreviewOpenReaderButton": "立即開始閱讀",
+  "discoverPreviewAlreadyInLibrary": "此書已在您的書架中",
+  "discoverPreviewImportCopyButton": "重新匯入副本",
+  "discoverPreviewOpenDetailButton": "前往書庫詳情"
 }

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../../core/html_text.dart';
 import '../../domain/models/book.dart';
 import '../../domain/models/catalog_book.dart';
+import '../../domain/models/catalog_book_preview.dart';
 import '../../domain/models/parsed_book.dart';
 import '../../domain/services/catalog_client.dart';
 import '../../domain/services/chapterizer.dart';
@@ -278,6 +279,142 @@ class WikisourceCatalogClient implements CatalogClient {
     }
 
     return CatalogSearchResult(items: items, hasMore: false);
+  }
+
+  /// Fetches lightweight book metadata and the complete chapter title directory
+  /// from Wikisource without downloading every chapter's body text.
+  Future<CatalogBookPreview> fetchBookPreview(
+    CatalogBook book, {
+    bool preferTraditional = true,
+    int maxChapters = 500,
+  }) async {
+    final rootTitle = book.externalId.trim().isEmpty
+        ? book.title.trim()
+        : book.externalId.trim();
+    final variant = preferTraditional ? 'zh-hant' : 'zh-hans';
+    final pageUrl = book.sourceUrl.isNotEmpty
+        ? book.sourceUrl
+        : '$wikiBaseUrl/${Uri.encodeComponent(rootTitle)}';
+
+    final subpages = await _listSubpages(
+      rootTitle: rootTitle,
+      maxChapters: maxChapters,
+    );
+
+    var resolvedTitle = book.title.trim().isEmpty ? rootTitle : book.title;
+    var resolvedAuthor = book.authors.isEmpty ? '佚名' : book.authors.join('、');
+    var resolvedDescription = book.description.trim();
+    final chapters = <PreviewChapterItem>[];
+
+    if (subpages.length >= 2) {
+      for (final subpageTitle in subpages) {
+        final label = _chapterLabelFromSubpage(
+          rootTitle: rootTitle,
+          subpageTitle: subpageTitle,
+          displayTitle: '',
+        );
+        chapters.add(
+          PreviewChapterItem(
+            title: label,
+            url: '$wikiBaseUrl/${Uri.encodeComponent(subpageTitle)}',
+          ),
+        );
+      }
+
+      // Enrich author or synopsis from the root page when missing (non-fatal).
+      if (resolvedAuthor == '佚名' || resolvedDescription.isEmpty) {
+        try {
+          final parsedRoot = await _parseWikiPage(
+            pageTitle: rootTitle,
+            variant: variant,
+          );
+          if (parsedRoot.title.isNotEmpty) {
+            resolvedTitle = parsedRoot.title;
+          }
+          if (resolvedAuthor == '佚名' &&
+              parsedRoot.author != null &&
+              parsedRoot.author!.trim().isNotEmpty) {
+            resolvedAuthor = parsedRoot.author!.trim();
+          }
+          if (resolvedDescription.isEmpty) {
+            final cleanRoot = WebBookCleaning.stripCommonWebNoiseLines(
+              parsedRoot.content,
+            );
+            resolvedDescription = _buildPreviewExcerpt(cleanRoot);
+          }
+        } on CatalogException {
+          // Keep subpage chapter list even if root summary page fails to parse.
+        }
+      }
+    } else {
+      final parsedMain = await _parseWikiPage(
+        pageTitle: rootTitle,
+        variant: variant,
+      );
+      if (parsedMain.title.isNotEmpty) {
+        resolvedTitle = parsedMain.title;
+      }
+      if (resolvedAuthor == '佚名' &&
+          parsedMain.author != null &&
+          parsedMain.author!.trim().isNotEmpty) {
+        resolvedAuthor = parsedMain.author!.trim();
+      }
+      final cleanMain = WebBookCleaning.stripCommonWebNoiseLines(
+        parsedMain.content,
+      );
+      if (resolvedDescription.isEmpty && cleanMain.isNotEmpty) {
+        resolvedDescription = _buildPreviewExcerpt(cleanMain);
+      }
+
+      final mainUri = Uri.parse(pageUrl);
+      final tocLinks = extractSameOriginChapterLinks(
+        parsedMain.rawHtml,
+        mainUri,
+        maxChapters: maxChapters,
+      );
+      if (tocLinks.isNotEmpty) {
+        for (final link in tocLinks) {
+          chapters.add(
+            PreviewChapterItem(title: link.title, url: link.uri.toString()),
+          );
+        }
+      } else if (cleanMain.isNotEmpty) {
+        final split = Chapterizer.split(
+          cleanMain,
+          fallbackTitle: resolvedTitle,
+        );
+        for (final ch in split) {
+          chapters.add(PreviewChapterItem(title: ch.title));
+        }
+      }
+    }
+
+    return CatalogBookPreview(
+      title: resolvedTitle,
+      author: resolvedAuthor,
+      sourceName: displayName,
+      sourceUrl: pageUrl,
+      description: resolvedDescription,
+      lastChapter: chapters.isNotEmpty ? chapters.last.title : '',
+      languages: book.languages.isEmpty
+          ? [preferTraditional ? 'zh-Hant' : 'zh-Hans']
+          : book.languages,
+      formatsSummary: preferTraditional ? '維基文庫（公有領域純文字）' : '维基文库（公有领域纯文本）',
+      chapters: chapters,
+    );
+  }
+
+  static String _buildPreviewExcerpt(String cleanText, {int maxChars = 240}) {
+    final compact = cleanText
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .join(' ')
+        .trim();
+    if (compact.length <= maxChars) {
+      return compact;
+    }
+    return '${compact.substring(0, maxChars).trimRight()}…';
   }
 
   /// Fetches and assembles a complete Wikisource public-domain work (either

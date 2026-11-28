@@ -21,6 +21,7 @@ import '../domain/booksource/book_source_model.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/book.dart';
 import '../domain/models/catalog_book.dart';
+import '../domain/models/catalog_book_preview.dart';
 import '../domain/models/parsed_book.dart';
 import '../domain/services/book_factory.dart';
 import '../domain/services/catalog_client.dart';
@@ -209,6 +210,106 @@ class LibraryController extends ChangeNotifier {
       return '基于安全规范，目录请求仅允许 HTTPS 连接。';
     }
     return '下载书籍失败，请检查网络或改选其他来源后重试。';
+  }
+
+  /// Fetches rich pre-import metadata and the full chapter title directory for
+  /// a search result [candidate] so readers can verify edition & chapter list
+  /// before importing.
+  Future<CatalogBookPreview> fetchCandidatePreview({
+    required CatalogBook candidate,
+    LegadoBookSource? bookSource,
+    bool preferTraditional = true,
+  }) async {
+    if (candidate.isBookSource) {
+      final client = _bookSourceClient;
+      if (client == null || bookSource == null) {
+        throw BookSourceException(
+          _t(
+            preferTraditional,
+            '找不到對應的書源設定，無法讀取書籍詳情與目錄。',
+            '找不到对应的书源配置，无法读取书籍详情与目录。',
+          ),
+        );
+      }
+      final bookUrl = (candidate.webUrl ?? candidate.externalId).trim();
+      return client.fetchBookPreview(
+        source: bookSource,
+        bookUrl: bookUrl,
+        fallbackTitle: candidate.title,
+        fallbackAuthor: candidate.authors.isEmpty
+            ? null
+            : candidate.displayAuthor,
+        fallbackDescription: candidate.description,
+        preferTraditional: preferTraditional,
+      );
+    }
+
+    if (candidate.catalogId == 'wikisource') {
+      final client = _catalogRegistry.byId(candidate.catalogId);
+      if (client is WikisourceCatalogClient) {
+        return client.fetchBookPreview(
+          candidate,
+          preferTraditional: preferTraditional,
+        );
+      }
+    }
+
+    if (candidate.isWebDiscovery) {
+      final url = (candidate.webUrl ?? candidate.sourceUrl).trim();
+      return _webBookExtractor.fetchPreview(
+        url,
+        fallbackTitle: candidate.title,
+        fallbackAuthor: candidate.authors.isEmpty
+            ? null
+            : candidate.displayAuthor,
+        fallbackDescription: candidate.description,
+        sourceName: candidate.sourceName,
+        preferTraditional: preferTraditional,
+      );
+    }
+
+    // Public-domain archive catalogs (Project Gutenberg, Internet Archive, etc.).
+    var epubUrl = candidate.epubUrl;
+    var textUrl = candidate.textUrl;
+    final client = _catalogRegistry.byId(candidate.catalogId);
+    if (client is InternetArchiveCatalogClient &&
+        epubUrl == null &&
+        textUrl == null) {
+      try {
+        final resolved = await client.resolveDownloadUrls(candidate.externalId);
+        epubUrl = resolved.epubUrl;
+        textUrl = resolved.textUrl;
+      } catch (_) {
+        // Non-fatal: keep known search metadata.
+      }
+    }
+
+    final formats = <String>[
+      if (epubUrl != null) 'EPUB',
+      if (textUrl != null) _t(preferTraditional, '純文字 TXT', '纯文本 TXT'),
+      if (epubUrl == null && textUrl == null && candidate.webUrl != null)
+        _t(preferTraditional, '公開頁面', '公开页面'),
+    ];
+    final formatsSummary = formats.isEmpty
+        ? _t(preferTraditional, '公版典藏檔', '公版典藏文件')
+        : formats.join(' / ');
+
+    return CatalogBookPreview(
+      title: candidate.title,
+      author: candidate.displayAuthor,
+      sourceName: candidate.sourceName,
+      sourceUrl: candidate.sourceUrl.isNotEmpty
+          ? candidate.sourceUrl
+          : (candidate.webUrl ?? ''),
+      description: candidate.description.trim(),
+      languages: candidate.languages,
+      formatsSummary: formatsSummary,
+      note: _t(
+        preferTraditional,
+        '此書來源為公版電子書壓縮檔（$formatsSummary），匯入後本機解析器會自動拆解並顯示完整章節目錄。',
+        '此书来源为公版电子书归档（$formatsSummary），导入后本地解析器会自动拆解并显示完整章节目录。',
+      ),
+    );
   }
 
   /// Imports a public-domain [CatalogBook] through deterministic [LicenseGate]

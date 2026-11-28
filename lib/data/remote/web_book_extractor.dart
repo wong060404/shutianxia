@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../../core/encoding.dart';
 import '../../core/html_text.dart';
 import '../../domain/models/book.dart';
+import '../../domain/models/catalog_book_preview.dart';
 import '../../domain/models/parsed_book.dart';
 import '../../domain/services/chapterizer.dart';
 import '../../domain/services/web_book_cleaning.dart';
@@ -78,6 +79,159 @@ class WebBookExtractor {
   final Duration requestTimeout;
   final int maxBytes;
   final int maxRedirects;
+
+  /// Fetches lightweight metadata and chapter titles from a public HTTPS
+  /// [rawUrl] in a single request without downloading every chapter page or
+  /// binary archive.
+  Future<CatalogBookPreview> fetchPreview(
+    String rawUrl, {
+    String? fallbackTitle,
+    String? fallbackAuthor,
+    String fallbackDescription = '',
+    String sourceName = '公開網頁',
+    bool preferTraditional = true,
+    int maxChapters = 500,
+  }) async {
+    final Uri initialUri;
+    try {
+      initialUri = validateRemotePublicHttpsUri(rawUrl, label: '公開網頁');
+    } on AiException catch (error) {
+      throw WebBookExtractionException(error.message);
+    }
+
+    final initialLowerPath = initialUri.path.toLowerCase();
+    final defaultTitle = (fallbackTitle?.trim().isNotEmpty ?? false)
+        ? fallbackTitle!.trim()
+        : (initialUri.pathSegments.isNotEmpty
+              ? Uri.decodeComponent(initialUri.pathSegments.last)
+              : initialUri.host);
+    final defaultAuthor = (fallbackAuthor?.trim().isNotEmpty ?? false)
+        ? fallbackAuthor!.trim()
+        : '佚名';
+
+    // Avoid downloading potentially large binary EPUB/TXT files just for a
+    // pre-import preview.
+    if (initialLowerPath.endsWith('.epub') ||
+        initialLowerPath.endsWith('.txt')) {
+      final isEpub = initialLowerPath.endsWith('.epub');
+      return CatalogBookPreview(
+        title: defaultTitle.replaceAll(
+          RegExp(r'\.(epub|txt)$', caseSensitive: false),
+          '',
+        ),
+        author: defaultAuthor,
+        sourceName: sourceName,
+        sourceUrl: initialUri.toString(),
+        description: fallbackDescription.trim(),
+        languages: [preferTraditional ? 'zh-Hant' : 'zh-Hans'],
+        formatsSummary: isEpub
+            ? (preferTraditional ? 'EPUB 電子書檔案' : 'EPUB 电子书文件')
+            : (preferTraditional ? '純文字 TXT 檔案' : '纯文本 TXT 文件'),
+        note: preferTraditional
+            ? '此來源為直接下載的 ${isEpub ? 'EPUB' : 'TXT'} 檔案，匯入後將自動解析完整章節目錄。'
+            : '此来源为直接下载的 ${isEpub ? 'EPUB' : 'TXT'} 文件，导入后将自动解析完整章节目录。',
+      );
+    }
+
+    final fetched = await _fetchValidatedResource(rawUrl);
+    final finalUri = fetched.finalUri;
+    final contentType = fetched.contentType.toLowerCase();
+    final lowerPath = finalUri.path.toLowerCase();
+
+    if (contentType.contains('application/epub+zip') ||
+        lowerPath.endsWith('.epub') ||
+        contentType.contains('text/plain') ||
+        lowerPath.endsWith('.txt')) {
+      final isEpub =
+          contentType.contains('application/epub+zip') ||
+          lowerPath.endsWith('.epub');
+      return CatalogBookPreview(
+        title: defaultTitle.replaceAll(
+          RegExp(r'\.(epub|txt)$', caseSensitive: false),
+          '',
+        ),
+        author: defaultAuthor,
+        sourceName: sourceName,
+        sourceUrl: finalUri.toString(),
+        description: fallbackDescription.trim(),
+        languages: [preferTraditional ? 'zh-Hant' : 'zh-Hans'],
+        formatsSummary: isEpub
+            ? (preferTraditional ? 'EPUB 電子書檔案' : 'EPUB 电子书文件')
+            : (preferTraditional ? '純文字 TXT 檔案' : '纯文本 TXT 文件'),
+        note: preferTraditional
+            ? '此來源為直接下載的 ${isEpub ? 'EPUB' : 'TXT'} 檔案，匯入後將自動解析完整章節目錄。'
+            : '此来源为直接下载的 ${isEpub ? 'EPUB' : 'TXT'} 文件，导入后将自动解析完整章节目录。',
+      );
+    }
+
+    final html = decodeHtmlBytes(
+      fetched.bytes,
+      contentTypeHeader: contentType,
+      preferTraditional: preferTraditional,
+    );
+    final restrictionReason = detectAccessRestriction(html);
+    if (restrictionReason != null) {
+      throw WebAccessRestrictedException(restrictionReason);
+    }
+
+    final readable = extractReadableWebBook(html);
+    final cleanMain = WebBookCleaning.stripCommonWebNoiseLines(
+      readable.content,
+    );
+    final resolvedTitle = _pickBestTitle(
+      extracted: readable.title,
+      fallback: fallbackTitle,
+      uri: finalUri,
+    );
+    final resolvedAuthor = _pickBestAuthor(
+      extracted: readable.author,
+      fallback: fallbackAuthor,
+    );
+
+    final chapterLinks = extractSameOriginChapterLinks(
+      html,
+      finalUri,
+      maxChapters: maxChapters,
+    );
+
+    final chapters = <PreviewChapterItem>[];
+    if (chapterLinks.isNotEmpty) {
+      for (final link in chapterLinks) {
+        chapters.add(
+          PreviewChapterItem(title: link.title, url: link.uri.toString()),
+        );
+      }
+    } else if (cleanMain.length >= 20) {
+      final split = Chapterizer.split(cleanMain, fallbackTitle: resolvedTitle);
+      for (final ch in split) {
+        chapters.add(PreviewChapterItem(title: ch.title));
+      }
+    }
+
+    var resolvedDescription = fallbackDescription.trim();
+    if (resolvedDescription.isEmpty && cleanMain.isNotEmpty) {
+      final compact = cleanMain
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .join(' ');
+      resolvedDescription = compact.length <= 240
+          ? compact
+          : '${compact.substring(0, 240).trimRight()}…';
+    }
+
+    return CatalogBookPreview(
+      title: resolvedTitle,
+      author: resolvedAuthor,
+      sourceName: sourceName,
+      sourceUrl: finalUri.toString(),
+      description: resolvedDescription,
+      lastChapter: chapters.isNotEmpty ? chapters.last.title : '',
+      languages: [preferTraditional ? 'zh-Hant' : 'zh-Hans'],
+      formatsSummary: preferTraditional ? '公開網頁純文字擷取' : '公开网页纯文本提取',
+      chapters: chapters,
+    );
+  }
 
   /// Extracts a clean [ParsedBook] from a public HTTPS [rawUrl].
   Future<ParsedBook> extractFromUrl(

@@ -22,6 +22,7 @@ import '../../state/search_controller.dart';
 import '../../state/settings_controller.dart';
 import '../book/book_detail_screen.dart';
 import '../book_source/book_source_screen.dart';
+import 'discover_book_preview_screen.dart';
 
 /// Polished Book-Source-First, AI Discovery, Multi-Catalog & Local Import
 /// screen in ShuTianXia's cohesive 「宣紙墨韻 · 現代東方書房」 visual style
@@ -863,6 +864,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
+  Future<void> _openCandidatePreview(CatalogBook book) async {
+    await Navigator.of(context).push(
+      FadeSlidePageRoute<void>(
+        builder: (_) => DiscoverBookPreviewScreen(
+          candidate: book,
+          onImported: widget.onImported,
+        ),
+      ),
+    );
+  }
+
   Widget _buildResultCard({
     required BuildContext context,
     required AppLocalizations l10n,
@@ -892,103 +904,125 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return StaggeredEntrance(
       index: index,
       child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              BookCover(
-                bookKey: book.sourceKey,
-                title: book.title,
-                width: 48,
-                height: 68,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      book.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${book.displayAuthor} · ${book.sourceName}'
-                      '${(!isWeb && !isBookSource && !decision!.canImportFullText) ? l10n.discoverUnverifiedSuffix : ''}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (book.description.trim().isNotEmpty) ...[
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openCandidatePreview(book),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BookCover(
+                  bookKey: book.sourceKey,
+                  title: book.title,
+                  width: 48,
+                  height: 68,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              book.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 20,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 4),
                       Text(
-                        book.description.trim(),
+                        '${book.displayAuthor} · ${book.sourceName}'
+                        '${(!isWeb && !isBookSource && !decision!.canImportFullText) ? l10n.discoverUnverifiedSuffix : ''}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        style: theme.textTheme.bodySmall,
                       ),
-                    ],
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (isBookSource)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(
-                                DesignTokens.radiusPill,
-                              ),
-                            ),
-                            child: Text(
-                              l10n.discoverBookSourceBadge,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.onPrimaryContainer,
-                              ),
-                            ),
+                      if (book.description.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          book.description.trim(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
-                        if (book.discoveredByAi)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(
-                                DesignTokens.radiusPill,
-                              ),
-                            ),
-                            child: Text(
-                              l10n.discoverAiBadge,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
-                        FilledButton.tonal(
-                          onPressed: (!canDownload || isImporting)
-                              ? null
-                              : () => _handleCatalogImport(book),
-                          child: Text(actionLabel),
                         ),
                       ],
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (isBookSource)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(
+                                  DesignTokens.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                l10n.discoverBookSourceBadge,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                          if (book.discoveredByAi)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(
+                                  DesignTokens.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                l10n.discoverAiBadge,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                          OutlinedButton.icon(
+                            onPressed: () => _openCandidatePreview(book),
+                            icon: const Icon(Icons.list_alt_outlined, size: 16),
+                            label: Text(l10n.discoverPreviewViewDetailAction),
+                          ),
+                          FilledButton.tonal(
+                            onPressed: (!canDownload || isImporting)
+                                ? null
+                                : () => _handleCatalogImport(book),
+                            child: Text(actionLabel),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

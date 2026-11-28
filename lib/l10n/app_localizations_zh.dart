@@ -971,6 +971,83 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryImportingWaitToast => '書籍正在匯入與載入中，請待進度條完成後再點選閱讀。';
+
+  @override
+  String get discoverPreviewScreenTitle => '書籍詳情與目錄';
+
+  @override
+  String get discoverPreviewViewDetailAction => '詳情與目錄';
+
+  @override
+  String get discoverPreviewLoading => '正在載入完整書籍資訊與章節目錄…';
+
+  @override
+  String get discoverPreviewRetry => '重新載入目錄';
+
+  @override
+  String get discoverPreviewSynopsisTitle => '作品簡介';
+
+  @override
+  String get discoverPreviewNoSynopsis => '此來源暫未提供簡介，您可以透過下方章節目錄確認是否為所需版本。';
+
+  @override
+  String get discoverPreviewMetaSectionTitle => '書籍資訊';
+
+  @override
+  String get discoverPreviewMetaSource => '來源';
+
+  @override
+  String get discoverPreviewMetaCategory => '分類';
+
+  @override
+  String get discoverPreviewMetaWordCount => '字數';
+
+  @override
+  String get discoverPreviewMetaLatest => '最新章節';
+
+  @override
+  String get discoverPreviewMetaFormat => '格式';
+
+  @override
+  String get discoverPreviewMetaLanguage => '語言';
+
+  @override
+  String get discoverPreviewMetaUrl => '來源網址';
+
+  @override
+  String discoverPreviewChaptersTitle(int count) {
+    return '章節目錄（共 $count 章）';
+  }
+
+  @override
+  String get discoverPreviewChapterSearchHint => '搜尋章節名稱或章號';
+
+  @override
+  String get discoverPreviewChapterSearchNoMatches => '找不到符合條件的章節';
+
+  @override
+  String get discoverPreviewOrderAsc => '正序';
+
+  @override
+  String get discoverPreviewOrderDesc => '倒序';
+
+  @override
+  String get discoverPreviewNoChaptersHint => '此來源尚未提供線上章節清單。';
+
+  @override
+  String get discoverPreviewImportButton => '匯入並加入書架';
+
+  @override
+  String get discoverPreviewOpenReaderButton => '立即開始閱讀';
+
+  @override
+  String get discoverPreviewAlreadyInLibrary => '此書已在您的書架中';
+
+  @override
+  String get discoverPreviewImportCopyButton => '重新匯入副本';
+
+  @override
+  String get discoverPreviewOpenDetailButton => '前往書庫詳情';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1939,6 +2016,83 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get libraryImportingWaitToast => '书籍正在导入与加载中，请待进度条完成后再点击阅读。';
+
+  @override
+  String get discoverPreviewScreenTitle => '书籍详情与目录';
+
+  @override
+  String get discoverPreviewViewDetailAction => '详情与目录';
+
+  @override
+  String get discoverPreviewLoading => '正在加载完整书籍信息与章节目录…';
+
+  @override
+  String get discoverPreviewRetry => '重新加载目录';
+
+  @override
+  String get discoverPreviewSynopsisTitle => '作品简介';
+
+  @override
+  String get discoverPreviewNoSynopsis => '此来源暂未提供简介，您可以通过下方章节目录确认是否为所需版本。';
+
+  @override
+  String get discoverPreviewMetaSectionTitle => '书籍信息';
+
+  @override
+  String get discoverPreviewMetaSource => '来源';
+
+  @override
+  String get discoverPreviewMetaCategory => '分类';
+
+  @override
+  String get discoverPreviewMetaWordCount => '字数';
+
+  @override
+  String get discoverPreviewMetaLatest => '最新章节';
+
+  @override
+  String get discoverPreviewMetaFormat => '格式';
+
+  @override
+  String get discoverPreviewMetaLanguage => '语言';
+
+  @override
+  String get discoverPreviewMetaUrl => '来源网址';
+
+  @override
+  String discoverPreviewChaptersTitle(int count) {
+    return '章节目录（共 $count 章）';
+  }
+
+  @override
+  String get discoverPreviewChapterSearchHint => '搜索章节名称或章号';
+
+  @override
+  String get discoverPreviewChapterSearchNoMatches => '找不到符合条件的章节';
+
+  @override
+  String get discoverPreviewOrderAsc => '正序';
+
+  @override
+  String get discoverPreviewOrderDesc => '倒序';
+
+  @override
+  String get discoverPreviewNoChaptersHint => '此来源尚未提供在线章节列表。';
+
+  @override
+  String get discoverPreviewImportButton => '导入并加入书架';
+
+  @override
+  String get discoverPreviewOpenReaderButton => '立即开始阅读';
+
+  @override
+  String get discoverPreviewAlreadyInLibrary => '此书已在您的书架中';
+
+  @override
+  String get discoverPreviewImportCopyButton => '重新导入副本';
+
+  @override
+  String get discoverPreviewOpenDetailButton => '前往书库详情';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2907,4 +3061,81 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get libraryImportingWaitToast => '書籍正在匯入與載入中，請待進度條完成後再點選閱讀。';
+
+  @override
+  String get discoverPreviewScreenTitle => '書籍詳情與目錄';
+
+  @override
+  String get discoverPreviewViewDetailAction => '詳情與目錄';
+
+  @override
+  String get discoverPreviewLoading => '正在載入完整書籍資訊與章節目錄…';
+
+  @override
+  String get discoverPreviewRetry => '重新載入目錄';
+
+  @override
+  String get discoverPreviewSynopsisTitle => '作品簡介';
+
+  @override
+  String get discoverPreviewNoSynopsis => '此來源暫未提供簡介，您可以透過下方章節目錄確認是否為所需版本。';
+
+  @override
+  String get discoverPreviewMetaSectionTitle => '書籍資訊';
+
+  @override
+  String get discoverPreviewMetaSource => '來源';
+
+  @override
+  String get discoverPreviewMetaCategory => '分類';
+
+  @override
+  String get discoverPreviewMetaWordCount => '字數';
+
+  @override
+  String get discoverPreviewMetaLatest => '最新章節';
+
+  @override
+  String get discoverPreviewMetaFormat => '格式';
+
+  @override
+  String get discoverPreviewMetaLanguage => '語言';
+
+  @override
+  String get discoverPreviewMetaUrl => '來源網址';
+
+  @override
+  String discoverPreviewChaptersTitle(int count) {
+    return '章節目錄（共 $count 章）';
+  }
+
+  @override
+  String get discoverPreviewChapterSearchHint => '搜尋章節名稱或章號';
+
+  @override
+  String get discoverPreviewChapterSearchNoMatches => '找不到符合條件的章節';
+
+  @override
+  String get discoverPreviewOrderAsc => '正序';
+
+  @override
+  String get discoverPreviewOrderDesc => '倒序';
+
+  @override
+  String get discoverPreviewNoChaptersHint => '此來源尚未提供線上章節清單。';
+
+  @override
+  String get discoverPreviewImportButton => '匯入並加入書架';
+
+  @override
+  String get discoverPreviewOpenReaderButton => '立即開始閱讀';
+
+  @override
+  String get discoverPreviewAlreadyInLibrary => '此書已在您的書架中';
+
+  @override
+  String get discoverPreviewImportCopyButton => '重新匯入副本';
+
+  @override
+  String get discoverPreviewOpenDetailButton => '前往書庫詳情';
 }

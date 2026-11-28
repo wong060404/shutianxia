@@ -1830,6 +1830,156 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'書籍正在匯入與載入中，請待進度條完成後再點選閱讀。'**
   String get libraryImportingWaitToast;
+
+  /// No description provided for @discoverPreviewScreenTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'書籍詳情與目錄'**
+  String get discoverPreviewScreenTitle;
+
+  /// No description provided for @discoverPreviewViewDetailAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'詳情與目錄'**
+  String get discoverPreviewViewDetailAction;
+
+  /// No description provided for @discoverPreviewLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在載入完整書籍資訊與章節目錄…'**
+  String get discoverPreviewLoading;
+
+  /// No description provided for @discoverPreviewRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新載入目錄'**
+  String get discoverPreviewRetry;
+
+  /// No description provided for @discoverPreviewSynopsisTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作品簡介'**
+  String get discoverPreviewSynopsisTitle;
+
+  /// No description provided for @discoverPreviewNoSynopsis.
+  ///
+  /// In zh, this message translates to:
+  /// **'此來源暫未提供簡介，您可以透過下方章節目錄確認是否為所需版本。'**
+  String get discoverPreviewNoSynopsis;
+
+  /// No description provided for @discoverPreviewMetaSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'書籍資訊'**
+  String get discoverPreviewMetaSectionTitle;
+
+  /// No description provided for @discoverPreviewMetaSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'來源'**
+  String get discoverPreviewMetaSource;
+
+  /// No description provided for @discoverPreviewMetaCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'分類'**
+  String get discoverPreviewMetaCategory;
+
+  /// No description provided for @discoverPreviewMetaWordCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'字數'**
+  String get discoverPreviewMetaWordCount;
+
+  /// No description provided for @discoverPreviewMetaLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新章節'**
+  String get discoverPreviewMetaLatest;
+
+  /// No description provided for @discoverPreviewMetaFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'格式'**
+  String get discoverPreviewMetaFormat;
+
+  /// No description provided for @discoverPreviewMetaLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'語言'**
+  String get discoverPreviewMetaLanguage;
+
+  /// No description provided for @discoverPreviewMetaUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'來源網址'**
+  String get discoverPreviewMetaUrl;
+
+  /// No description provided for @discoverPreviewChaptersTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節目錄（共 {count} 章）'**
+  String discoverPreviewChaptersTitle(int count);
+
+  /// No description provided for @discoverPreviewChapterSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋章節名稱或章號'**
+  String get discoverPreviewChapterSearchHint;
+
+  /// No description provided for @discoverPreviewChapterSearchNoMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到符合條件的章節'**
+  String get discoverPreviewChapterSearchNoMatches;
+
+  /// No description provided for @discoverPreviewOrderAsc.
+  ///
+  /// In zh, this message translates to:
+  /// **'正序'**
+  String get discoverPreviewOrderAsc;
+
+  /// No description provided for @discoverPreviewOrderDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'倒序'**
+  String get discoverPreviewOrderDesc;
+
+  /// No description provided for @discoverPreviewNoChaptersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'此來源尚未提供線上章節清單。'**
+  String get discoverPreviewNoChaptersHint;
+
+  /// No description provided for @discoverPreviewImportButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入並加入書架'**
+  String get discoverPreviewImportButton;
+
+  /// No description provided for @discoverPreviewOpenReaderButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即開始閱讀'**
+  String get discoverPreviewOpenReaderButton;
+
+  /// No description provided for @discoverPreviewAlreadyInLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'此書已在您的書架中'**
+  String get discoverPreviewAlreadyInLibrary;
+
+  /// No description provided for @discoverPreviewImportCopyButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新匯入副本'**
+  String get discoverPreviewImportCopyButton;
+
+  /// No description provided for @discoverPreviewOpenDetailButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往書庫詳情'**
+  String get discoverPreviewOpenDetailButton;
 }
 
 class _AppLocalizationsDelegate
