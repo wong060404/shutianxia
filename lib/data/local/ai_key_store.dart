@@ -21,9 +21,18 @@ abstract interface class AiKeyStore {
 ///
 /// iOS compliance note: intentionally omits `groupId` / `accessGroup` so no
 /// Keychain Sharing entitlement is required for free or paid signing profiles.
+/// Uses `first_unlock_this_device` and delete-before-write so overwriting keys
+/// across reinstalls or accessibility updates never fails with iOS Keychain
+/// `-25299` (`errSecDuplicateItem`).
 class SecureAiKeyStore implements AiKeyStore {
   SecureAiKeyStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+          );
 
   static const String keyName = 'ai.apiKey';
   static const String searchKeyName = 'ai.searchApiKey';
@@ -31,11 +40,7 @@ class SecureAiKeyStore implements AiKeyStore {
   final FlutterSecureStorage _storage;
 
   @override
-  Future<String?> readApiKey() async {
-    final value = await _storage.read(key: keyName);
-    final trimmed = value?.trim();
-    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-  }
+  Future<String?> readApiKey() => _safeRead(keyName);
 
   @override
   Future<bool> hasApiKey() async => (await readApiKey()) != null;
@@ -47,18 +52,14 @@ class SecureAiKeyStore implements AiKeyStore {
       await clearApiKey();
       return;
     }
-    await _storage.write(key: keyName, value: trimmed);
+    await _safeWrite(keyName, trimmed);
   }
 
   @override
-  Future<void> clearApiKey() => _storage.delete(key: keyName);
+  Future<void> clearApiKey() => _safeDelete(keyName);
 
   @override
-  Future<String?> readSearchApiKey() async {
-    final value = await _storage.read(key: searchKeyName);
-    final trimmed = value?.trim();
-    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-  }
+  Future<String?> readSearchApiKey() => _safeRead(searchKeyName);
 
   @override
   Future<bool> hasSearchApiKey() async => (await readSearchApiKey()) != null;
@@ -70,11 +71,48 @@ class SecureAiKeyStore implements AiKeyStore {
       await clearSearchApiKey();
       return;
     }
-    await _storage.write(key: searchKeyName, value: trimmed);
+    await _safeWrite(searchKeyName, trimmed);
   }
 
   @override
-  Future<void> clearSearchApiKey() => _storage.delete(key: searchKeyName);
+  Future<void> clearSearchApiKey() => _safeDelete(searchKeyName);
+
+  Future<String?> _safeRead(String key) async {
+    try {
+      final value = await _storage.read(key: key);
+      final trimmed = value?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _safeWrite(String key, String value) async {
+    // Delete any pre-existing entry first to avoid iOS Keychain `-25299`
+    // (errSecDuplicateItem) across reinstalls or accessibility changes.
+    try {
+      await _storage.delete(key: key);
+    } catch (_) {
+      // Best-effort cleanup before write.
+    }
+    try {
+      await _storage.write(key: key, value: value);
+    } catch (_) {
+      // Retry once after an additional delete in case a stale item conflicted.
+      try {
+        await _storage.delete(key: key);
+      } catch (_) {}
+      await _storage.write(key: key, value: value);
+    }
+  }
+
+  Future<void> _safeDelete(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } catch (_) {
+      // Deleting a non-existent or already-cleared item is a safe no-op.
+    }
+  }
 }
 
 /// Fast in-memory key store for unit and widget testing.

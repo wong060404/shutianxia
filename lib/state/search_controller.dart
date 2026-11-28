@@ -120,7 +120,11 @@ class CatalogSearchController extends ChangeNotifier {
   /// Searches all registered public-domain catalogs in parallel (with per-source
   /// error isolation), or creates a direct public web candidate if [query] is a
   /// pasted URL.
-  Future<void> search(String query) async {
+  Future<void> search(
+    String query, {
+    bool preferTraditional = true,
+    SettingsController? settingsController,
+  }) async {
     final token = ++_requestToken;
     _query = query.trim();
     _isSearching = true;
@@ -153,15 +157,24 @@ class CatalogSearchController extends ChangeNotifier {
         ..addAll(outcome.nextCursors);
 
       if (_results.isEmpty && outcome.errors.isNotEmpty) {
-        _error = outcome.errors.first;
+        _error = _formatCatalogFailureMessage(
+          outcome: outcome,
+          preferTraditional: preferTraditional,
+          settingsController: settingsController,
+          aiPlan: null,
+          canUseWebSearchApi: false,
+        );
       } else if (outcome.errors.isNotEmpty) {
-        _partialWarning = outcome.errors.first;
+        _partialWarning = _localizeCatalogWarning(
+          outcome.errors.first,
+          preferTraditional: preferTraditional,
+        );
       }
     } catch (e) {
       if (token != _requestToken || _disposed) {
         return;
       }
-      _error = '搜尋失敗：$e';
+      _error = preferTraditional ? '搜尋失敗：$e' : '搜索失败：$e';
     } finally {
       if (token == _requestToken && !_disposed) {
         _isSearching = false;
@@ -171,12 +184,13 @@ class CatalogSearchController extends ChangeNotifier {
   }
 
   /// Dual-mode AI-assisted discovery:
-  /// - Always queries fast public-domain catalogs (Wikisource / IA / Gutenberg)
-  ///   so results arrive immediately even if one catalog or AI errors out.
-  /// - When BYOK AI is enabled & configured, expands natural-language / 繁簡
-  ///   queries via [AiStructurer.planBookSearch] (respecting Apple 5.1.2(i)
-  ///   explicit host consent), collects verified web candidates from native
-  ///   web-search models, and optionally calls Tavily / Brave Search API.
+  /// - Performs a synchronous Apple 5.1.2(i) host consent pre-check BEFORE
+  ///   starting network I/O so the consent dialog pops up immediately instead of
+  ///   waiting for overseas catalog timeouts.
+  /// - Queries public-domain catalogs in parallel with BYOK AI query planning
+  ///   (including native web search for Qwen / Zhipu GLM / Kimi / Perplexity /
+  ///   OpenRouter `:online`) and optional Search APIs (Bocha / Zhipu / Tavily /
+  ///   Brave).
   Future<void> searchWithAi({
     required String query,
     required SettingsController settingsController,
@@ -190,9 +204,44 @@ class CatalogSearchController extends ChangeNotifier {
         settings.aiEnabled &&
         settingsController.hasApiKey &&
         _aiStructurer != null;
+    final canUseWebSearchApi =
+        trimmed.isNotEmpty &&
+        !looksLikeUrl(trimmed) &&
+        settings.webSearchProvider != WebSearchProvider.none &&
+        settingsController.hasSearchApiKey &&
+        _webSearchClient != null;
 
-    if (!canUseAi) {
-      return search(trimmed);
+    if (!canUseAi && !canUseWebSearchApi) {
+      return search(
+        trimmed,
+        preferTraditional: preferTraditional,
+        settingsController: settingsController,
+      );
+    }
+
+    // Synchronous Apple 5.1.2(i) host consent pre-check BEFORE firing any
+    // catalog network request so the user sees the consent prompt immediately.
+    if (canUseAi) {
+      try {
+        final uri = validateRemoteAiBaseUrl(settings.aiBaseUrl);
+        final targetHost = uri.host.toLowerCase();
+        if (settings.aiConsentedHost == null ||
+            settings.aiConsentedHost!.trim().toLowerCase() != targetHost) {
+          _query = trimmed;
+          _error = null;
+          _partialWarning = null;
+          _aiConsentRequiredHost = targetHost;
+          _isSearching = false;
+          _safeNotify();
+          return;
+        }
+      } on AiException catch (e) {
+        _query = trimmed;
+        _error = e.message;
+        _isSearching = false;
+        _safeNotify();
+        return;
+      }
     }
 
     final token = ++_requestToken;
@@ -208,28 +257,12 @@ class CatalogSearchController extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final apiKey = await settingsController.readApiKey();
+      final apiKey = canUseAi ? await settingsController.readApiKey() : null;
       if (token != _requestToken || _disposed) {
         return;
       }
-      if (apiKey == null || apiKey.trim().isEmpty) {
-        // Fallback smoothly to normal multi-catalog search.
-        final fallback = await _searchCatalogsParallel(
-          query: trimmed,
-          languageCode: _languageFilter,
-        );
-        if (token != _requestToken || _disposed) {
-          return;
-        }
-        _results = _dedupeAndRank(fallback.items);
-        _nextCursors
-          ..clear()
-          ..addAll(fallback.nextCursors);
-        if (_results.isEmpty && fallback.errors.isNotEmpty) {
-          _error = fallback.errors.first;
-        }
-        return;
-      }
+      final hasLiveAiKey =
+          canUseAi && apiKey != null && apiKey.trim().isNotEmpty;
 
       // Kick off immediate catalog search in parallel with AI query planning.
       final baseCatalogFuture = _searchCatalogsParallel(
@@ -239,50 +272,98 @@ class CatalogSearchController extends ChangeNotifier {
 
       AiBookSearchPlan? plan;
       String? aiWarning;
-      try {
-        plan = await _aiStructurer.planBookSearch(
-          baseUrl: settings.aiBaseUrl,
-          apiKey: apiKey,
-          model: settings.aiModel,
-          consentedHost: settings.aiConsentedHost,
-          userQuery: trimmed,
-          preferTraditionalChinese: preferTraditional,
-        );
-      } on AiConsentRequiredException catch (e) {
-        _aiConsentRequiredHost = e.targetHost;
-      } on AiException catch (e) {
-        aiWarning = e.message;
-      } catch (_) {
-        aiWarning = 'AI 找書規劃暫時無法連線，已為您顯示公版書庫結果。';
+      if (hasLiveAiKey) {
+        try {
+          plan = await _aiStructurer.planBookSearch(
+            baseUrl: settings.aiBaseUrl,
+            apiKey: apiKey,
+            model: settings.aiModel,
+            consentedHost: settings.aiConsentedHost,
+            userQuery: trimmed,
+            preferTraditionalChinese: preferTraditional,
+          );
+        } on AiConsentRequiredException catch (e) {
+          _aiConsentRequiredHost = e.targetHost;
+          return;
+        } on AiException catch (e) {
+          aiWarning = e.message;
+        } catch (_) {
+          aiWarning = preferTraditional
+              ? 'AI 找書規劃暫時無法連線，已為您檢索其他來源。'
+              : 'AI 找书规划暂时无法连接，已为您检索其他来源。';
+        }
+      }
+
+      // Run optional external Search API (Bocha / Zhipu / Tavily / Brave) in
+      // parallel with remaining catalog requests, even if LLM planning failed
+      // or LLM was left disabled.
+      Future<({List<CatalogBook> items, String? error})>? webSearchFuture;
+      if (canUseWebSearchApi) {
+        final searchKey = await settingsController.readSearchApiKey();
+        if (token != _requestToken || _disposed) {
+          return;
+        }
+        if (searchKey != null && searchKey.trim().isNotEmpty) {
+          final webQuery = (plan != null && plan.searchQueries.isNotEmpty)
+              ? plan.searchQueries.first
+              : trimmed;
+          final suffix = preferTraditional ? '全文 閱讀' : '全文 阅读';
+          webSearchFuture = _webSearchClient
+              .search(
+                provider: settings.webSearchProvider,
+                apiKey: searchKey,
+                query: '$webQuery $suffix',
+                languageCode: preferTraditional ? 'zh-Hant' : 'zh-Hans',
+              )
+              .then((hits) => (items: hits, error: null as String?))
+              .catchError(
+                (Object e) => (
+                  items: const <CatalogBook>[],
+                  error: e is WebSearchException
+                      ? e.message
+                      : (preferTraditional ? '聯網搜尋服務暫時無法使用。' : '联网搜索服务暂时无法使用。'),
+                ),
+              );
+        }
       }
 
       final baseOutcome = await baseCatalogFuture;
+      final webSearchOutcome = webSearchFuture == null
+          ? null
+          : await webSearchFuture;
       if (token != _requestToken || _disposed) {
         return;
       }
 
       final combined = <CatalogBook>[...baseOutcome.items];
-      final warnings = <String>[...baseOutcome.errors, ?aiWarning];
       final cursors = Map<String, String?>.from(baseOutcome.nextCursors);
 
       if (plan != null) {
         _usedAiDiscovery = true;
         if (plan.summaryHint.isNotEmpty) {
           _aiSummaryHint = plan.summaryHint;
+        } else if (plan.searchQueries.isNotEmpty) {
+          final joined = plan.searchQueries.take(3).join(' / ');
+          _aiSummaryHint = preferTraditional
+              ? 'AI 已展開檢索詞：$joined'
+              : 'AI 已展开检索词：$joined';
         }
 
-        // 1. Add validated native web-search candidates (e.g. Perplexity / :online).
+        // 1. Add validated native web-search candidates (Qwen / Zhipu / Kimi /
+        //    Perplexity / OpenRouter :online).
         for (final candidate in plan.webCandidates) {
           combined.add(_toWebDiscoveryBook(candidate, preferTraditional));
         }
 
-        // 2. Run up to 2 expanded canonical queries across catalogs in parallel.
+        // 2. Run up to 2 expanded canonical queries across catalogs ONLY if at
+        //    least one catalog was reachable in the initial round (avoids
+        //    doubling timeout latency when overseas catalogs are blocked).
         final extraQueries = plan.searchQueries
             .where((q) => q.toLowerCase() != trimmed.toLowerCase())
             .take(2)
             .toList();
 
-        if (extraQueries.isNotEmpty) {
+        if (extraQueries.isNotEmpty && baseOutcome.succeededCount > 0) {
           final extraOutcomes = await Future.wait(
             extraQueries.map(
               (q) => _searchCatalogsParallel(
@@ -300,35 +381,11 @@ class CatalogSearchController extends ChangeNotifier {
             );
           }
         }
+      }
 
-        // 3. Optional external Search API (Tavily / Brave) for non-browsing models.
-        if (settings.webSearchProvider != WebSearchProvider.none &&
-            settingsController.hasSearchApiKey &&
-            _webSearchClient != null) {
-          final searchKey = await settingsController.readSearchApiKey();
-          if (token != _requestToken || _disposed) {
-            return;
-          }
-          if (searchKey != null && searchKey.trim().isNotEmpty) {
-            final webQuery = plan.searchQueries.isNotEmpty
-                ? plan.searchQueries.first
-                : trimmed;
-            try {
-              final webHits = await _webSearchClient.search(
-                provider: settings.webSearchProvider,
-                apiKey: searchKey,
-                query: '$webQuery 全文 閱讀',
-                languageCode: preferTraditional ? 'zh-Hant' : 'zh-Hans',
-              );
-              if (token != _requestToken || _disposed) {
-                return;
-              }
-              combined.addAll(webHits);
-            } on WebSearchException catch (e) {
-              warnings.add(e.message);
-            }
-          }
-        }
+      if (webSearchOutcome != null && webSearchOutcome.items.isNotEmpty) {
+        _usedAiDiscovery = true;
+        combined.addAll(webSearchOutcome.items);
       }
 
       _results = _dedupeAndRank(combined);
@@ -336,16 +393,37 @@ class CatalogSearchController extends ChangeNotifier {
         ..clear()
         ..addAll(cursors);
 
-      if (_results.isEmpty && warnings.isNotEmpty) {
-        _error = warnings.first;
-      } else if (warnings.isNotEmpty) {
-        _partialWarning = warnings.first;
+      final nonCatalogWarnings = <String>[
+        ?aiWarning,
+        if (webSearchOutcome?.error != null) webSearchOutcome!.error!,
+      ];
+
+      if (_results.isEmpty) {
+        if (nonCatalogWarnings.isNotEmpty) {
+          _error = nonCatalogWarnings.first;
+        } else if (baseOutcome.errors.isNotEmpty) {
+          _error = _formatCatalogFailureMessage(
+            outcome: baseOutcome,
+            preferTraditional: preferTraditional,
+            settingsController: settingsController,
+            aiPlan: plan,
+            canUseWebSearchApi: canUseWebSearchApi,
+          );
+        }
+      } else if (nonCatalogWarnings.isNotEmpty) {
+        _partialWarning = nonCatalogWarnings.first;
+      } else if (baseOutcome.errors.isNotEmpty &&
+          baseOutcome.succeededCount > 0) {
+        _partialWarning = _localizeCatalogWarning(
+          baseOutcome.errors.first,
+          preferTraditional: preferTraditional,
+        );
       }
     } catch (e) {
       if (token != _requestToken || _disposed) {
         return;
       }
-      _error = 'AI 找書失敗：$e';
+      _error = preferTraditional ? 'AI 找書失敗：$e' : 'AI 找书失败：$e';
     } finally {
       if (token == _requestToken && !_disposed) {
         _isSearching = false;
@@ -515,6 +593,7 @@ class CatalogSearchController extends ChangeNotifier {
       List<CatalogBook> items,
       Map<String, String?> nextCursors,
       List<String> errors,
+      int succeededCount,
     })
   >
   _searchCatalogsParallel({
@@ -552,9 +631,11 @@ class CatalogSearchController extends ChangeNotifier {
     final items = <CatalogBook>[];
     final nextCursors = <String, String?>{};
     final errors = <String>[];
+    var succeededCount = 0;
 
     for (final outcome in outcomes) {
       if (outcome.result != null) {
+        succeededCount++;
         items.addAll(outcome.result!.items);
         if (outcome.result!.hasMore &&
             outcome.result!.nextCursor != null &&
@@ -566,7 +647,77 @@ class CatalogSearchController extends ChangeNotifier {
       }
     }
 
-    return (items: items, nextCursors: nextCursors, errors: errors);
+    return (
+      items: items,
+      nextCursors: nextCursors,
+      errors: errors,
+      succeededCount: succeededCount,
+    );
+  }
+
+  static String _formatCatalogFailureMessage({
+    required ({
+      List<CatalogBook> items,
+      Map<String, String?> nextCursors,
+      List<String> errors,
+      int succeededCount,
+    })
+    outcome,
+    required bool preferTraditional,
+    required SettingsController? settingsController,
+    required AiBookSearchPlan? aiPlan,
+    required bool canUseWebSearchApi,
+  }) {
+    final firstError = outcome.errors.isNotEmpty ? outcome.errors.first : '';
+    final isTimeoutOrNetwork =
+        firstError.contains('逾時') ||
+        firstError.contains('連線') ||
+        firstError.contains('超时') ||
+        firstError.contains('连接');
+
+    if (settingsController != null && settingsController.hasApiKeyButDisabled) {
+      return preferTraditional
+          ? '公版書庫連線逾時，且偵測到您已儲存 API Key 但尚未開啟「啟用 BYOK AI」開關；請前往「設定」開啟開關後重試。'
+          : '海外公版书库连接超时，且检测到您已保存 API Key 但尚未开启“启用 BYOK AI”开关；请前往“设置”开启开关后重试。';
+    }
+
+    if (outcome.succeededCount == 0 && isTimeoutOrNetwork) {
+      if (aiPlan != null &&
+          !aiPlan.usedNativeWebSearch &&
+          !canUseWebSearchApi) {
+        final modelName = settingsController?.settings.aiModel ?? '';
+        return preferTraditional
+            ? 'AI 已展開檢索詞，但海外公版書庫在目前網路逾時，且模型（$modelName）不含內建聯網搜尋。建議在「設定」加配「博查／智譜／Tavily」搜尋 API，或改用支援原生聯網的模型（通義千問／智譜 GLM／Kimi／Perplexity），也可直接貼上公開 https:// 連結匯入。'
+            : 'AI 已展开检索词，但海外公版书库在当前网络超时，且模型（$modelName）不含内置联网搜索。建议在“设置”加配“博查 / 智谱 / Tavily”搜索 API，或改用支持原生联网的模型（通义千问 / 智谱 GLM / Kimi / Perplexity），也可直接粘贴公开 https:// 链接导入。';
+      }
+      return preferTraditional
+          ? '海外公版書庫（維基文庫／Internet Archive／Gutenberg）連線逾時。若目前網路無法直連海外站點，請前往「設定」啟用支援原生聯網的 AI（通義千問／智譜 GLM／Kimi）或博查／智譜搜尋 API，亦可直接貼上公開 https:// 網頁連結匯入。'
+          : '海外公版书库（维基文库 / Internet Archive / Gutenberg）连接超时。若当前网络无法直连海外站点，请前往“设置”启用支持原生联网的 AI（通义千问 / 智谱 GLM / Kimi）或博查 / 智谱搜索 API，也可直接粘贴公开 https:// 网页链接导入。';
+    }
+
+    return _localizeCatalogWarning(
+      firstError,
+      preferTraditional: preferTraditional,
+    );
+  }
+
+  static String _localizeCatalogWarning(
+    String message, {
+    required bool preferTraditional,
+  }) {
+    if (preferTraditional) {
+      return message;
+    }
+    return message
+        .replaceAll('維基文庫', '维基文库')
+        .replaceAll('查詢逾時', '查询超时')
+        .replaceAll('請稍後再試', '请稍后再试')
+        .replaceAll('無法連線至', '无法连接至')
+        .replaceAll('回應錯誤', '响应错误')
+        .replaceAll('回傳格式異常', '返回格式异常')
+        .replaceAll('回傳結構無效', '返回结构无效')
+        .replaceAll('公版書目錄', '公版书目录')
+        .replaceAll('查詢失敗', '查询失败');
   }
 
   static CatalogBook _toWebDiscoveryBook(

@@ -181,6 +181,19 @@ class AiDiscoveredWebCandidate {
   final String url;
 }
 
+/// Result of a live [AiStructurer.testConnection] diagnostic check.
+class AiConnectionCheckResult {
+  const AiConnectionCheckResult({
+    required this.host,
+    required this.elapsedMs,
+    required this.supportsNativeWebSearch,
+  });
+
+  final String host;
+  final int elapsedMs;
+  final bool supportsNativeWebSearch;
+}
+
 /// Structured output from [AiStructurer.planBookSearch].
 class AiBookSearchPlan {
   const AiBookSearchPlan({
@@ -221,19 +234,49 @@ class AiStructurer {
   static const int maxAdCleanPreviewChars = 160;
   static const int maxAdCandidateParagraphChars = 220;
 
+  static const Set<String> _ignoredBinaryExtensions = {
+    '.pdf',
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.gif',
+    '.webp',
+    '.svg',
+    '.mp4',
+    '.mp3',
+    '.m4a',
+    '.wav',
+    '.zip',
+    '.rar',
+    '.7z',
+    '.tar',
+    '.gz',
+    '.exe',
+    '.dmg',
+    '.apk',
+    '.ipa',
+  };
+
   final http.Client _client;
   final bool _ownsClient;
   final Duration timeout;
 
   /// Heuristic detection of endpoints/models with native web-browsing capability
-  /// (e.g. Perplexity `sonar*`, OpenRouter `:online`, OpenAI `*-search-*`).
+  /// (Perplexity `sonar*`, OpenRouter `:online`, OpenAI `*-search-*`, Alibaba
+  /// Qwen/DashScope, Zhipu GLM, and Moonshot Kimi).
   static bool supportsNativeWebSearch({
     required String baseUrl,
     required String model,
   }) {
     final lowerUrl = baseUrl.trim().toLowerCase();
     final lowerModel = model.trim().toLowerCase();
-    if (lowerUrl.contains('perplexity.ai')) {
+    if (lowerUrl.contains('perplexity.ai') ||
+        lowerUrl.contains('dashscope.aliyuncs.com') ||
+        lowerUrl.contains('dashscope-intl.aliyuncs.com') ||
+        lowerUrl.contains('.maas.aliyuncs.com') ||
+        lowerUrl.contains('open.bigmodel.cn') ||
+        lowerUrl.contains('api.moonshot.cn') ||
+        lowerUrl.contains('api.moonshot.ai')) {
       return true;
     }
     if (lowerModel.contains(':online') ||
@@ -243,6 +286,50 @@ class AiStructurer {
       return true;
     }
     return false;
+  }
+
+  /// Sends a tiny lightweight completion request to verify that [baseUrl],
+  /// [model], and [apiKey] are reachable and authenticated.
+  ///
+  /// Strictly enforces Apple 5.1.2(i) explicit [consentedHost] before making
+  /// any network request.
+  Future<AiConnectionCheckResult> testConnection({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+    required String? consentedHost,
+    Duration checkTimeout = const Duration(seconds: 20),
+  }) async {
+    final baseUri = _validateConsentAndInputs(
+      baseUrl: baseUrl,
+      apiKey: apiKey,
+      model: model,
+      consentedHost: consentedHost,
+    );
+
+    final sw = Stopwatch()..start();
+    await _sendChatCompletionFull(
+      baseUrl: baseUrl,
+      apiKey: apiKey,
+      model: model,
+      consentedHost: consentedHost,
+      systemPrompt: 'Reply with OK.',
+      userPayload: 'ping',
+      temperature: 0.0,
+      maxTokens: 16,
+      requestTimeout: checkTimeout,
+      emptyMessageError: 'AI 服務已回應，但未回傳有效訊息內容。',
+    );
+    sw.stop();
+
+    return AiConnectionCheckResult(
+      host: baseUri.host.toLowerCase(),
+      elapsedMs: sw.elapsedMilliseconds,
+      supportsNativeWebSearch: supportsNativeWebSearch(
+        baseUrl: baseUrl,
+        model: model,
+      ),
+    );
   }
 
   /// Requests chapter title suggestions for a batch of chapter snippets.
@@ -307,7 +394,8 @@ class AiStructurer {
 
   /// Plans structured search queries (Traditional/Simplified/author canonical
   /// titles) for user queries and, when [baseUrl]/[model] supports native web
-  /// search, optionally gathers verified public HTTPS web book candidates.
+  /// search (Perplexity, OpenRouter `:online`, Qwen, Zhipu GLM, Kimi), gathers
+  /// verified public HTTPS web book candidates.
   Future<AiBookSearchPlan> planBookSearch({
     required String baseUrl,
     required String apiKey,
@@ -316,7 +404,7 @@ class AiStructurer {
     required String userQuery,
     bool preferTraditionalChinese = true,
   }) async {
-    _validateConsentAndInputs(
+    final baseUri = _validateConsentAndInputs(
       baseUrl: baseUrl,
       apiKey: apiKey,
       model: model,
@@ -335,7 +423,7 @@ class AiStructurer {
     final scriptHint = preferTraditionalChinese ? '繁體中文' : '简体中文';
 
     final webInstruction = hasWebSearch
-        ? 'You have live web search capability. In addition to searchQueries, include up to 6 REAL, verified public https:// URLs in "webCandidates" where readers can legally read the public-domain or open-licensed book text (such as zh.wikisource.org, archive.org, gutenberg.org, ctext.org, or open literary archives). NEVER invent or guess URLs.'
+        ? 'You have live web search capability. Search the web for the book first, then in addition to searchQueries, include up to 6 REAL, verified public https:// URLs in "webCandidates" where readers can legally read the public-domain or open-licensed book text (such as zh.wikisource.org, archive.org, gutenberg.org, ctext.org, or open literary archives). NEVER invent or guess URLs.'
         : 'You do not have live web browsing. Focus on high-precision canonical book titles and author variants in "searchQueries", and return an empty array [] for "webCandidates".';
 
     final systemPrompt =
@@ -354,7 +442,13 @@ class AiStructurer {
       'nativeWebSearch': hasWebSearch,
     });
 
-    final rawContent = await _sendChatCompletion(
+    final nativeExtras = _buildNativeSearchExtras(
+      baseUri: baseUri,
+      query: trimmedQuery,
+    );
+    final isMoonshot = _isMoonshotHost(baseUri.host);
+
+    final completion = await _sendChatCompletionFull(
       baseUrl: baseUrl,
       apiKey: apiKey,
       model: model,
@@ -362,13 +456,44 @@ class AiStructurer {
       systemPrompt: systemPrompt,
       userPayload: userPayload,
       temperature: 0.2,
+      extraBody: nativeExtras,
+      allowMoonshotWebSearchLoop: isMoonshot,
       emptyMessageError: 'AI 未回傳有效的找書規劃。',
     );
 
-    return parseBookSearchPlan(
-      rawContent,
+    final nativeWebActive =
+        hasWebSearch && (nativeExtras == null || completion.usedExtraBody);
+    final parsedPlan = parseBookSearchPlan(
+      completion.content,
       fallbackQuery: trimmedQuery,
-      usedNativeWebSearch: hasWebSearch,
+      usedNativeWebSearch: nativeWebActive,
+    );
+
+    // Harvest structured citations / web_search arrays returned directly by
+    // providers (Zhipu GLM `web_search`, Perplexity `search_results`/
+    // `citations`, OpenRouter/OpenAI `annotations`) so verified URLs are never
+    // lost even if the model omitted some from its JSON body.
+    final providerCandidates = extractProviderWebCandidates(completion.decoded);
+    if (providerCandidates.isEmpty) {
+      return parsedPlan;
+    }
+
+    final merged = <AiDiscoveredWebCandidate>[...parsedPlan.webCandidates];
+    final seenUrls = merged.map((c) => c.url).toSet();
+    for (final extra in providerCandidates) {
+      if (merged.length >= 8) {
+        break;
+      }
+      if (seenUrls.add(extra.url)) {
+        merged.add(extra);
+      }
+    }
+
+    return AiBookSearchPlan(
+      searchQueries: parsedPlan.searchQueries,
+      summaryHint: parsedPlan.summaryHint,
+      webCandidates: merged,
+      usedNativeWebSearch: parsedPlan.usedNativeWebSearch || merged.isNotEmpty,
     );
   }
 
@@ -586,6 +711,170 @@ class AiStructurer {
     return baseUri;
   }
 
+  static bool _isQwenHost(String host) {
+    final lower = host.trim().toLowerCase();
+    return lower == 'dashscope.aliyuncs.com' ||
+        lower == 'dashscope-intl.aliyuncs.com' ||
+        lower.endsWith('.maas.aliyuncs.com');
+  }
+
+  static bool _isZhipuHost(String host) {
+    return host.trim().toLowerCase() == 'open.bigmodel.cn';
+  }
+
+  static bool _isMoonshotHost(String host) {
+    final lower = host.trim().toLowerCase();
+    return lower == 'api.moonshot.cn' || lower == 'api.moonshot.ai';
+  }
+
+  static Map<String, dynamic>? _buildNativeSearchExtras({
+    required Uri baseUri,
+    required String query,
+  }) {
+    final host = baseUri.host;
+    if (_isQwenHost(host)) {
+      return const <String, dynamic>{'enable_search': true};
+    }
+    if (_isZhipuHost(host)) {
+      final boundedQuery = query.length <= 70 ? query : query.substring(0, 70);
+      return <String, dynamic>{
+        'tools': [
+          {
+            'type': 'web_search',
+            'web_search': {
+              'enable': true,
+              'search_result': true,
+              'search_query': boundedQuery,
+            },
+          },
+        ],
+      };
+    }
+    if (_isMoonshotHost(host)) {
+      return <String, dynamic>{
+        'tools': [
+          {
+            'type': 'builtin_function',
+            'function': {'name': r'$web_search'},
+          },
+        ],
+      };
+    }
+    return null;
+  }
+
+  /// Extracts validated public HTTPS web candidates returned out-of-band by
+  /// search-capable providers (Zhipu `web_search`, Perplexity `search_results`
+  /// and `citations`, OpenRouter / OpenAI `annotations`).
+  static List<AiDiscoveredWebCandidate> extractProviderWebCandidates(
+    Map<String, dynamic> decoded,
+  ) {
+    final seenUrls = <String>{};
+    final results = <AiDiscoveredWebCandidate>[];
+
+    void addCandidate({
+      required String rawUrl,
+      String? rawTitle,
+      String? rawDescription,
+    }) {
+      if (results.length >= 8) {
+        return;
+      }
+      final trimmedUrl = rawUrl.trim();
+      if (trimmedUrl.isEmpty) {
+        return;
+      }
+      Uri uri;
+      try {
+        uri = validateRemotePublicHttpsUri(trimmedUrl, label: '公開網頁');
+      } on AiException {
+        return;
+      }
+      final lowerPath = uri.path.toLowerCase();
+      if (_ignoredBinaryExtensions.any(lowerPath.endsWith)) {
+        return;
+      }
+      final normalized = uri.toString();
+      if (!seenUrls.add(normalized)) {
+        return;
+      }
+      final cleanTitle = sanitizeTitle(rawTitle ?? '');
+      final title = cleanTitle.isNotEmpty ? cleanTitle : uri.host;
+      final desc = sanitizeTitle(rawDescription ?? '');
+      results.add(
+        AiDiscoveredWebCandidate(
+          title: title,
+          author: '',
+          description: desc,
+          url: normalized,
+        ),
+      );
+    }
+
+    // 1. Zhipu GLM top-level `web_search` array: [{title, link, content, ...}]
+    final zhipuWeb = decoded['web_search'];
+    if (zhipuWeb is List) {
+      for (final item in zhipuWeb) {
+        if (item is Map<String, dynamic>) {
+          addCandidate(
+            rawUrl: (item['link'] as String?) ?? (item['url'] as String?) ?? '',
+            rawTitle: item['title'] as String?,
+            rawDescription:
+                (item['content'] as String?) ?? (item['snippet'] as String?),
+          );
+        }
+      }
+    }
+
+    // 2. Perplexity top-level `search_results` array: [{title, url, snippet}]
+    final searchResults = decoded['search_results'];
+    if (searchResults is List) {
+      for (final item in searchResults) {
+        if (item is Map<String, dynamic>) {
+          addCandidate(
+            rawUrl: (item['url'] as String?) ?? '',
+            rawTitle: item['title'] as String?,
+            rawDescription: item['snippet'] as String?,
+          );
+        }
+      }
+    }
+
+    // 3. OpenRouter / OpenAI `choices[0].message.annotations` (`url_citation`)
+    final choices = decoded['choices'];
+    if (choices is List && choices.isNotEmpty && choices.first is Map) {
+      final first = choices.first as Map<String, dynamic>;
+      final message = first['message'];
+      if (message is Map<String, dynamic> && message['annotations'] is List) {
+        for (final ann in message['annotations'] as List<dynamic>) {
+          if (ann is! Map<String, dynamic>) {
+            continue;
+          }
+          final citation = ann['url_citation'];
+          if (citation is Map<String, dynamic>) {
+            addCandidate(
+              rawUrl: (citation['url'] as String?) ?? '',
+              rawTitle: citation['title'] as String?,
+              rawDescription: citation['content'] as String?,
+            );
+          }
+        }
+      }
+    }
+
+    // 4. Perplexity top-level `citations` string array
+    final citations = decoded['citations'];
+    if (citations is List) {
+      for (final raw in citations) {
+        if (raw is String) {
+          addCandidate(rawUrl: raw);
+        }
+      }
+    }
+
+    return results;
+  }
+
   Future<String> _sendChatCompletion({
     required String baseUrl,
     required String apiKey,
@@ -594,6 +883,34 @@ class AiStructurer {
     required String systemPrompt,
     required String userPayload,
     double temperature = 0.2,
+    required String emptyMessageError,
+  }) async {
+    final result = await _sendChatCompletionFull(
+      baseUrl: baseUrl,
+      apiKey: apiKey,
+      model: model,
+      consentedHost: consentedHost,
+      systemPrompt: systemPrompt,
+      userPayload: userPayload,
+      temperature: temperature,
+      emptyMessageError: emptyMessageError,
+    );
+    return result.content;
+  }
+
+  Future<({String content, Map<String, dynamic> decoded, bool usedExtraBody})>
+  _sendChatCompletionFull({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+    required String? consentedHost,
+    required String systemPrompt,
+    required String userPayload,
+    double temperature = 0.2,
+    int? maxTokens,
+    Duration? requestTimeout,
+    Map<String, dynamic>? extraBody,
+    bool allowMoonshotWebSearchLoop = false,
     required String emptyMessageError,
   }) async {
     final baseUri = _validateConsentAndInputs(
@@ -605,59 +922,186 @@ class AiStructurer {
     final trimmedKey = apiKey.trim();
     final trimmedModel = model.trim();
     final endpoint = _buildChatCompletionsUri(baseUri);
+    final effectiveTimeout = requestTimeout ?? timeout;
 
-    final http.Response response;
+    final messages = <Map<String, dynamic>>[
+      {'role': 'system', 'content': systemPrompt},
+      {'role': 'user', 'content': userPayload},
+    ];
+
+    var activeExtraBody = extraBody;
+    var usedExtraBody = activeExtraBody != null && activeExtraBody.isNotEmpty;
+
+    Future<Map<String, dynamic>> postOnce(
+      List<Map<String, dynamic>> currentMessages,
+      Map<String, dynamic>? currentExtras,
+    ) async {
+      final body = <String, dynamic>{
+        'model': trimmedModel,
+        'temperature': temperature,
+        'max_tokens': ?maxTokens,
+        'messages': currentMessages,
+        ...?currentExtras,
+      };
+
+      final http.Response response;
+      try {
+        response = await _client
+            .post(
+              endpoint,
+              headers: {
+                'Authorization': 'Bearer $trimmedKey',
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+              body: jsonEncode(body),
+            )
+            .timeout(effectiveTimeout);
+      } on TimeoutException {
+        throw const AiException('AI 服務回應逾時，請稍後再試。');
+      } catch (_) {
+        // Never leak raw exception messages that might echo auth headers.
+        throw const AiException('無法連線至 AI 服務，請檢查網路與 API 網址。');
+      }
+
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw AiException(
+          'AI API Key 驗證失敗或權限不足（HTTP ${response.statusCode}）。',
+          statusCode: response.statusCode,
+        );
+      }
+      if (response.statusCode == 429) {
+        throw const AiException(
+          'AI 服務請求頻率或額度受限（HTTP 429），請稍後再試。',
+          statusCode: 429,
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final detail = _extractSafeProviderError(
+          response.bodyBytes,
+          apiKeyToScrub: trimmedKey,
+        );
+        final suffix = detail == null ? '' : '：$detail';
+        throw AiException(
+          'AI 服務回傳錯誤（HTTP ${response.statusCode}）$suffix',
+          statusCode: response.statusCode,
+        );
+      }
+
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      } catch (_) {
+        throw const AiException('無法解析 AI 回傳的 JSON 回應。');
+      }
+      if (decoded is! Map<String, dynamic>) {
+        throw const AiException('AI 回傳的 JSON 結構無效。');
+      }
+      return decoded;
+    }
+
+    Map<String, dynamic> decoded;
     try {
-      response = await _client
-          .post(
-            endpoint,
-            headers: {
-              'Authorization': 'Bearer $trimmedKey',
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'model': trimmedModel,
-              'temperature': temperature,
-              'messages': [
-                {'role': 'system', 'content': systemPrompt},
-                {'role': 'user', 'content': userPayload},
-              ],
-            }),
-          )
-          .timeout(timeout);
-    } on TimeoutException {
-      throw const AiException('AI 服務回應逾時，請稍後再試。');
-    } catch (_) {
-      // Never leak raw exception messages that might echo auth headers.
-      throw const AiException('無法連線至 AI 服務，請檢查網路與 API 網址。');
+      decoded = await postOnce(messages, activeExtraBody);
+    } on AiException catch (e) {
+      // If a provider/model rejected provider-specific web-search params with
+      // HTTP 400/422, transparently retry once as standard chat completion.
+      if (usedExtraBody && (e.statusCode == 400 || e.statusCode == 422)) {
+        activeExtraBody = null;
+        usedExtraBody = false;
+        decoded = await postOnce(messages, null);
+      } else {
+        rethrow;
+      }
     }
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw AiException(
-        'AI API Key 驗證失敗或權限不足（HTTP ${response.statusCode}）。',
-        statusCode: response.statusCode,
-      );
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw AiException(
-        'AI 服務回傳錯誤（HTTP ${response.statusCode}）。',
-        statusCode: response.statusCode,
-      );
-    }
-
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } catch (_) {
-      throw const AiException('無法解析 AI 回傳的 JSON 回應。');
+    // Moonshot Kimi `$web_search` uses a bounded server-side tool_calls loop
+    // (at most 2 continuation turns) where the client echoes tool arguments.
+    if (allowMoonshotWebSearchLoop && usedExtraBody) {
+      for (var turn = 0; turn < 2; turn++) {
+        final choices = decoded['choices'];
+        if (choices is! List || choices.isEmpty || choices.first is! Map) {
+          break;
+        }
+        final first = choices.first as Map<String, dynamic>;
+        final finishReason = (first['finish_reason'] as String?) ?? '';
+        final message = first['message'];
+        if (finishReason != 'tool_calls' ||
+            message is! Map<String, dynamic> ||
+            message['tool_calls'] is! List) {
+          break;
+        }
+        final toolCalls = message['tool_calls'] as List<dynamic>;
+        if (toolCalls.isEmpty) {
+          break;
+        }
+        messages.add(Map<String, dynamic>.from(message));
+        for (final call in toolCalls) {
+          if (call is! Map<String, dynamic>) {
+            continue;
+          }
+          final callId = (call['id'] as String?) ?? '';
+          final fn = call['function'];
+          final fnName = fn is Map<String, dynamic>
+              ? (fn['name'] as String?) ?? r'$web_search'
+              : r'$web_search';
+          final fnArgs = fn is Map<String, dynamic>
+              ? (fn['arguments'] as String?) ?? '{}'
+              : '{}';
+          messages.add({
+            'role': 'tool',
+            'tool_call_id': callId,
+            'name': fnName,
+            'content': fnArgs,
+          });
+        }
+        decoded = await postOnce(messages, activeExtraBody);
+      }
     }
 
     final rawContent = _extractAssistantMessage(decoded);
     if (rawContent == null || rawContent.trim().isEmpty) {
       throw AiException(emptyMessageError);
     }
-    return rawContent;
+    return (
+      content: rawContent,
+      decoded: decoded,
+      usedExtraBody: usedExtraBody,
+    );
+  }
+
+  static String? _extractSafeProviderError(
+    List<int> bodyBytes, {
+    required String apiKeyToScrub,
+  }) {
+    try {
+      final raw = utf8.decode(bodyBytes, allowMalformed: true);
+      final decoded = jsonDecode(raw);
+      String? msg;
+      if (decoded is Map<String, dynamic>) {
+        final err = decoded['error'];
+        if (err is Map<String, dynamic> && err['message'] is String) {
+          msg = err['message'] as String;
+        } else if (decoded['message'] is String) {
+          msg = decoded['message'] as String;
+        }
+      }
+      if (msg == null || msg.trim().isEmpty) {
+        return null;
+      }
+      var safe = msg;
+      if (apiKeyToScrub.isNotEmpty) {
+        safe = safe.replaceAll(apiKeyToScrub, '[REDACTED]');
+      }
+      safe = safe.replaceAll(
+        RegExp(r'(?:Bearer\s+|sk-)[A-Za-z0-9._-]{8,}', caseSensitive: false),
+        '[REDACTED]',
+      );
+      safe = sanitizeTitle(safe);
+      return safe.isEmpty ? null : safe;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Map<String, dynamic>? _decodeJsonObject(String rawContent) {
@@ -744,6 +1188,26 @@ class AiStructurer {
         : baseUri.path;
     if (normalizedPath.endsWith('/chat/completions')) {
       return baseUri;
+    }
+    if (normalizedPath.isEmpty) {
+      final host = baseUri.host.toLowerCase();
+      if (host == 'api.openai.com' ||
+          host == 'api.moonshot.cn' ||
+          host == 'api.moonshot.ai' ||
+          host == 'api.siliconflow.cn') {
+        return baseUri.replace(path: '/v1/chat/completions');
+      }
+      if (host == 'dashscope.aliyuncs.com' ||
+          host == 'dashscope-intl.aliyuncs.com' ||
+          host.endsWith('.maas.aliyuncs.com')) {
+        return baseUri.replace(path: '/compatible-mode/v1/chat/completions');
+      }
+      if (host == 'open.bigmodel.cn') {
+        return baseUri.replace(path: '/api/paas/v4/chat/completions');
+      }
+      if (host == 'openrouter.ai') {
+        return baseUri.replace(path: '/api/v1/chat/completions');
+      }
     }
     return baseUri.replace(path: '$normalizedPath/chat/completions');
   }

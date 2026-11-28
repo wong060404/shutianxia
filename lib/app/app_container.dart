@@ -91,6 +91,7 @@ class AppContainer {
     final settingsController = SettingsController(
       preferences: preferences,
       keyStore: keyStore,
+      aiStructurer: sharedAi,
     );
     final libraryController = LibraryController(
       libraryStore: libraryStore,

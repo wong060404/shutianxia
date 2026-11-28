@@ -8,8 +8,11 @@ import '../domain/models/app_settings.dart';
 /// Manages app appearance, reader typography, remote BYOK AI configuration,
 /// Apple 5.1.2(i) AI host consent, and onboarding completion.
 class SettingsController extends ChangeNotifier {
-  SettingsController({this._preferences, AiKeyStore? keyStore})
-    : _keyStore = keyStore ?? SecureAiKeyStore();
+  SettingsController({
+    this._preferences,
+    AiKeyStore? keyStore,
+    this._aiStructurer,
+  }) : _keyStore = keyStore ?? SecureAiKeyStore();
 
   static const _kThemeMode = 'settings.themeMode';
   static const _kReaderTheme = 'settings.readerTheme';
@@ -31,17 +34,26 @@ class SettingsController extends ChangeNotifier {
 
   SharedPreferences? _preferences;
   final AiKeyStore _keyStore;
+  final AiStructurer? _aiStructurer;
 
   AppSettings _settings = AppSettings.defaults;
   bool _hasApiKey = false;
   bool _hasSearchApiKey = false;
   bool _initialized = false;
+  bool _isTestingAi = false;
+  bool? _aiTestSucceeded;
+  String? _aiTestMessage;
   String? _error;
 
   AppSettings get settings => _settings;
   bool get hasApiKey => _hasApiKey;
   bool get hasSearchApiKey => _hasSearchApiKey;
+  bool get aiReady => _settings.aiEnabled && _hasApiKey;
+  bool get hasApiKeyButDisabled => !_settings.aiEnabled && _hasApiKey;
   bool get isInitialized => _initialized;
+  bool get isTestingAi => _isTestingAi;
+  bool? get aiTestSucceeded => _aiTestSucceeded;
+  String? get aiTestMessage => _aiTestMessage;
   String? get error => _error;
 
   Future<void> initialize() async {
@@ -83,8 +95,16 @@ class SettingsController extends ChangeNotifier {
       ),
       onboardingDone: prefs.getBool(_kOnboardingDone) ?? false,
     );
-    _hasApiKey = await _keyStore.hasApiKey();
-    _hasSearchApiKey = await _keyStore.hasSearchApiKey();
+    try {
+      _hasApiKey = await _keyStore.hasApiKey();
+    } catch (_) {
+      _hasApiKey = false;
+    }
+    try {
+      _hasSearchApiKey = await _keyStore.hasSearchApiKey();
+    } catch (_) {
+      _hasSearchApiKey = false;
+    }
     _initialized = true;
     notifyListeners();
   }
@@ -92,6 +112,14 @@ class SettingsController extends ChangeNotifier {
   void clearError() {
     if (_error != null) {
       _error = null;
+      notifyListeners();
+    }
+  }
+
+  void clearAiTestResult() {
+    if (_aiTestMessage != null || _aiTestSucceeded != null) {
+      _aiTestMessage = null;
+      _aiTestSucceeded = null;
       notifyListeners();
     }
   }
@@ -149,6 +177,15 @@ class SettingsController extends ChangeNotifier {
     await prefs.setString(_kLibrarySortOrder, _settings.librarySortOrder.name);
   }
 
+  /// Persists the BYOK AI master switch immediately so toggling it in Settings
+  /// takes effect even if the user navigates away without pressing Save again.
+  Future<void> updateAiEnabled(bool enabled) async {
+    _settings = _settings.copyWith(aiEnabled: enabled);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setBool(_kAiEnabled, enabled);
+  }
+
   Future<void> updateAiDeepCleaning(bool enabled) async {
     _settings = _settings.copyWith(aiDeepCleaningEnabled: enabled);
     notifyListeners();
@@ -177,6 +214,8 @@ class SettingsController extends ChangeNotifier {
     String? newSearchApiKey,
   }) async {
     _error = null;
+    _aiTestMessage = null;
+    _aiTestSucceeded = null;
     final rawUrl = baseUrl.trim();
     final rawModel = model.trim();
     final effectiveUrl = (!enabled && rawUrl.isEmpty)
@@ -200,7 +239,7 @@ class SettingsController extends ChangeNotifier {
     }
 
     if (effectiveModel.isEmpty) {
-      _error = '請輸入模型名稱（例如 gpt-4o-mini）。';
+      _error = '請輸入模型名稱（例如 deepseek-chat 或 gpt-4o-mini）。';
       notifyListeners();
       return false;
     }
@@ -209,12 +248,34 @@ class SettingsController extends ChangeNotifier {
     final trimmedModel = effectiveModel;
 
     if (newApiKey != null && newApiKey.trim().isNotEmpty) {
-      await _keyStore.saveApiKey(newApiKey.trim());
-      _hasApiKey = true;
+      try {
+        await _keyStore.saveApiKey(newApiKey.trim());
+        _hasApiKey = await _keyStore.hasApiKey();
+        if (!_hasApiKey) {
+          _error = '無法驗證系統鑰匙圈中的 API Key，請重試一次。';
+          notifyListeners();
+          return false;
+        }
+      } catch (_) {
+        _error = '無法將 API Key 寫入安全鑰匙圈，請重試或重新安裝應用程式。';
+        notifyListeners();
+        return false;
+      }
     }
     if (newSearchApiKey != null && newSearchApiKey.trim().isNotEmpty) {
-      await _keyStore.saveSearchApiKey(newSearchApiKey.trim());
-      _hasSearchApiKey = true;
+      try {
+        await _keyStore.saveSearchApiKey(newSearchApiKey.trim());
+        _hasSearchApiKey = await _keyStore.hasSearchApiKey();
+        if (!_hasSearchApiKey) {
+          _error = '無法驗證系統鑰匙圈中的搜尋 API Key，請重試一次。';
+          notifyListeners();
+          return false;
+        }
+      } catch (_) {
+        _error = '無法將搜尋 API Key 寫入安全鑰匙圈，請重試。';
+        notifyListeners();
+        return false;
+      }
     }
 
     _settings = _settings.copyWith(
@@ -248,6 +309,68 @@ class SettingsController extends ChangeNotifier {
     return true;
   }
 
+  /// Tests the currently persisted BYOK AI endpoint & key, respecting Apple
+  /// Guideline 5.1.2(i) explicit host consent before sending any request.
+  Future<({bool ok, String? consentRequiredHost})> testAiConnection({
+    bool preferTraditional = true,
+    AiStructurer? structurerOverride,
+  }) async {
+    if (_isTestingAi) {
+      return (ok: false, consentRequiredHost: null);
+    }
+    _error = null;
+    _aiTestMessage = null;
+    _aiTestSucceeded = null;
+    _isTestingAi = true;
+    notifyListeners();
+
+    try {
+      final apiKey = await readApiKey();
+      if (apiKey == null || apiKey.trim().isEmpty) {
+        _aiTestSucceeded = false;
+        _aiTestMessage = preferTraditional
+            ? '尚未儲存 API Key，請先輸入並點擊「儲存 AI 設定」。'
+            : '尚未保存 API Key，请先输入并点击“保存 AI 设置”。';
+        return (ok: false, consentRequiredHost: null);
+      }
+
+      final client = structurerOverride ?? _aiStructurer;
+      final ownsTemporary = client == null;
+      final effectiveClient = client ?? AiStructurer();
+      try {
+        final result = await effectiveClient.testConnection(
+          baseUrl: _settings.aiBaseUrl,
+          apiKey: apiKey,
+          model: _settings.aiModel,
+          consentedHost: _settings.aiConsentedHost,
+        );
+        _aiTestSucceeded = true;
+        final webNote = result.supportsNativeWebSearch
+            ? (preferTraditional ? ' · 支援原生聯網找書' : ' · 支持原生联网找书')
+            : (preferTraditional
+                  ? ' · 僅語義展開（可加配搜尋 API）'
+                  : ' · 仅语义展开（可加配搜索 API）');
+        _aiTestMessage = preferTraditional
+            ? '連線成功（${result.host} · ${result.elapsedMs} ms$webNote）'
+            : '连接成功（${result.host} · ${result.elapsedMs} ms$webNote）';
+        return (ok: true, consentRequiredHost: null);
+      } on AiConsentRequiredException catch (e) {
+        return (ok: false, consentRequiredHost: e.targetHost);
+      } on AiException catch (e) {
+        _aiTestSucceeded = false;
+        _aiTestMessage = e.message;
+        return (ok: false, consentRequiredHost: null);
+      } finally {
+        if (ownsTemporary) {
+          effectiveClient.close();
+        }
+      }
+    } finally {
+      _isTestingAi = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> grantAiConsentForHost(String host) async {
     final normalized = host.trim().toLowerCase();
     _settings = _settings.copyWith(aiConsentedHost: normalized);
@@ -263,15 +386,29 @@ class SettingsController extends ChangeNotifier {
     await prefs.remove(_kAiConsentedHost);
   }
 
-  Future<String?> readApiKey() => _keyStore.readApiKey();
+  Future<String?> readApiKey() async {
+    try {
+      return await _keyStore.readApiKey();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> clearApiKey() async {
     await _keyStore.clearApiKey();
     _hasApiKey = false;
+    _aiTestMessage = null;
+    _aiTestSucceeded = null;
     notifyListeners();
   }
 
-  Future<String?> readSearchApiKey() => _keyStore.readSearchApiKey();
+  Future<String?> readSearchApiKey() async {
+    try {
+      return await _keyStore.readSearchApiKey();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> saveSearchApiKey(String apiKey) async {
     await _keyStore.saveSearchApiKey(apiKey);

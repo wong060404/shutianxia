@@ -29,7 +29,7 @@ class InternetArchiveCatalogClient implements CatalogClient {
     http.Client? client,
     this.baseUrl = 'https://archive.org',
     this.userAgent = 'ShuTianXia/0.1.0 (https://github.com/wong060404/shutianxia; local-first reader)',
-    this.searchTimeout = const Duration(seconds: 15),
+    this.searchTimeout = const Duration(seconds: 9),
     this.downloadTimeout = const Duration(seconds: 60),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null;

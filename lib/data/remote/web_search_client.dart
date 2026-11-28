@@ -22,9 +22,10 @@ class WebSearchException implements Exception {
       : 'WebSearchException($statusCode): $message';
 }
 
-/// Optional BYOK web search API client supporting Tavily and Brave Search so
-/// users with standard non-browsing LLM models (e.g. DeepSeek) can discover
-/// public web reading pages cleanly without an in-app browser.
+/// Optional BYOK web search API client supporting Bocha, Zhipu, Tavily, and
+/// Brave Search so users with standard non-browsing LLM models (e.g. DeepSeek)
+/// can discover public web reading pages cleanly in both Mainland China and
+/// global networks without an in-app browser.
 class WebSearchApiClient {
   WebSearchApiClient({
     http.Client? client,
@@ -75,6 +76,18 @@ class WebSearchApiClient {
     }
 
     return switch (provider) {
+      WebSearchProvider.bocha => _searchBocha(
+        apiKey: trimmedKey,
+        query: trimmedQuery,
+        maxResults: maxResults,
+        languageCode: languageCode,
+      ),
+      WebSearchProvider.zhipu => _searchZhipu(
+        apiKey: trimmedKey,
+        query: trimmedQuery,
+        maxResults: maxResults,
+        languageCode: languageCode,
+      ),
       WebSearchProvider.tavily => _searchTavily(
         apiKey: trimmedKey,
         query: trimmedQuery,
@@ -89,6 +102,134 @@ class WebSearchApiClient {
       ),
       WebSearchProvider.none => const [],
     };
+  }
+
+  Future<List<CatalogBook>> _searchBocha({
+    required String apiKey,
+    required String query,
+    required int maxResults,
+    required String languageCode,
+  }) async {
+    final uri = Uri.parse('https://api.bochaai.com/v1/web-search');
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $apiKey',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'query': query,
+              'summary': true,
+              'count': maxResults.clamp(1, 10),
+            }),
+          )
+          .timeout(timeout);
+    } on TimeoutException {
+      throw const WebSearchException('博查搜尋 API 回應逾時，請稍後再試。');
+    } catch (_) {
+      throw const WebSearchException('無法連線至博查搜尋服務，請檢查網路狀態。');
+    }
+
+    _checkStatus(response, providerName: '博查');
+
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      throw const WebSearchException('無法解析博查回傳的搜尋結果。');
+    }
+    if (decoded is! Map<String, dynamic>) {
+      return const [];
+    }
+
+    final data = decoded['data'];
+    final webPages = (data is Map<String, dynamic>
+        ? data['webPages']
+        : decoded['webPages']);
+    if (webPages is! Map<String, dynamic> || webPages['value'] is! List) {
+      return const [];
+    }
+
+    final rawList = (webPages['value'] as List<dynamic>).map((entry) {
+      if (entry is Map<String, dynamic>) {
+        final summary = (entry['summary'] as String?)?.trim() ?? '';
+        final snippet = (entry['snippet'] as String?)?.trim() ?? '';
+        return <String, dynamic>{
+          ...entry,
+          '_desc': summary.isNotEmpty ? summary : snippet,
+        };
+      }
+      return entry;
+    }).toList();
+
+    return _parseResults(
+      rawList,
+      titleKey: 'name',
+      urlKey: 'url',
+      snippetKey: '_desc',
+      languageCode: languageCode,
+    );
+  }
+
+  Future<List<CatalogBook>> _searchZhipu({
+    required String apiKey,
+    required String query,
+    required int maxResults,
+    required String languageCode,
+  }) async {
+    final uri = Uri.parse('https://open.bigmodel.cn/api/paas/v4/web_search');
+    final boundedQuery = query.length <= 70 ? query : query.substring(0, 70);
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $apiKey',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'search_engine': 'search_std',
+              'search_query': boundedQuery,
+              'count': maxResults.clamp(1, 10),
+            }),
+          )
+          .timeout(timeout);
+    } on TimeoutException {
+      throw const WebSearchException('智譜聯網搜尋 API 回應逾時，請稍後再試。');
+    } catch (_) {
+      throw const WebSearchException('無法連線至智譜聯網搜尋服務，請檢查網路狀態。');
+    }
+
+    _checkStatus(response, providerName: '智譜聯網');
+
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      throw const WebSearchException('無法解析智譜聯網回傳的搜尋結果。');
+    }
+    if (decoded is! Map<String, dynamic>) {
+      return const [];
+    }
+
+    final rawResults = decoded['search_result'];
+    if (rawResults is! List) {
+      return const [];
+    }
+
+    return _parseResults(
+      rawResults,
+      titleKey: 'title',
+      urlKey: 'link',
+      snippetKey: 'content',
+      languageCode: languageCode,
+    );
   }
 
   Future<List<CatalogBook>> _searchTavily({

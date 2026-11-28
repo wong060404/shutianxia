@@ -109,11 +109,15 @@ enum LibrarySortOrder {
 /// OpenAI-compatible models (such as DeepSeek) for public web book discovery.
 enum WebSearchProvider {
   none,
+  bocha,
+  zhipu,
   tavily,
   brave;
 
   static WebSearchProvider fromName(String? value) {
     return switch (value) {
+      'bocha' => WebSearchProvider.bocha,
+      'zhipu' => WebSearchProvider.zhipu,
       'tavily' => WebSearchProvider.tavily,
       'brave' => WebSearchProvider.brave,
       _ => WebSearchProvider.none,

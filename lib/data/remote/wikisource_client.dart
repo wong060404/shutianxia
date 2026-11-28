@@ -22,7 +22,7 @@ class WikisourceCatalogClient implements CatalogClient {
     this.apiBaseUrl = 'https://zh.wikisource.org/w/api.php',
     this.wikiBaseUrl = 'https://zh.wikisource.org/wiki',
     this.userAgent = 'ShuTianXia/0.1.0 (https://github.com/wong060404/shutianxia; local-first reader)',
-    this.searchTimeout = const Duration(seconds: 12),
+    this.searchTimeout = const Duration(seconds: 8),
     this.downloadTimeout = const Duration(seconds: 30),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null;

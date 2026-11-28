@@ -14,7 +14,7 @@ class GutendexClient implements CatalogClient {
     http.Client? client,
     this.baseUrl = 'https://gutendex.com',
     this.userAgent = 'ShuTianXia/0.1.0 (Flutter; local-first reader)',
-    this.searchTimeout = const Duration(seconds: 20),
+    this.searchTimeout = const Duration(seconds: 9),
     this.downloadTimeout = const Duration(seconds: 60),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null;
