@@ -16,6 +16,11 @@ class SettingsController extends ChangeNotifier {
   static const _kReaderFontSize = 'settings.readerFontSize';
   static const _kReaderLineHeight = 'settings.readerLineHeight';
   static const _kReaderFont = 'settings.readerFont';
+  static const _kReaderFlowMode = 'settings.readerFlowMode';
+  static const _kReaderMarginPreset = 'settings.readerMarginPreset';
+  static const _kReaderBrightnessDim = 'settings.readerBrightnessDim';
+  static const _kLibraryViewMode = 'settings.libraryViewMode';
+  static const _kLibrarySortOrder = 'settings.librarySortOrder';
   static const _kAiEnabled = 'settings.aiEnabled';
   static const _kAiBaseUrl = 'settings.aiBaseUrl';
   static const _kAiModel = 'settings.aiModel';
@@ -54,6 +59,20 @@ class SettingsController extends ChangeNotifier {
         2.2,
       ),
       readerFont: ReaderFont.fromName(prefs.getString(_kReaderFont)),
+      readerFlowMode: ReaderFlowMode.fromName(
+        prefs.getString(_kReaderFlowMode),
+      ),
+      readerMarginPreset: ReaderMarginPreset.fromName(
+        prefs.getString(_kReaderMarginPreset),
+      ),
+      readerBrightnessDim: (prefs.getDouble(_kReaderBrightnessDim) ?? 0.0)
+          .clamp(0.0, 0.6),
+      libraryViewMode: LibraryViewMode.fromName(
+        prefs.getString(_kLibraryViewMode),
+      ),
+      librarySortOrder: LibrarySortOrder.fromName(
+        prefs.getString(_kLibrarySortOrder),
+      ),
       aiEnabled: prefs.getBool(_kAiEnabled) ?? false,
       aiBaseUrl: prefs.getString(_kAiBaseUrl) ?? AppSettings.defaultAiBaseUrl,
       aiModel: prefs.getString(_kAiModel) ?? AppSettings.defaultAiModel,
@@ -89,12 +108,18 @@ class SettingsController extends ChangeNotifier {
     double? readerFontSize,
     double? readerLineHeight,
     ReaderFont? readerFont,
+    ReaderFlowMode? readerFlowMode,
+    ReaderMarginPreset? readerMarginPreset,
+    double? readerBrightnessDim,
   }) async {
     _settings = _settings.copyWith(
       readerTheme: readerTheme,
       readerFontSize: readerFontSize,
       readerLineHeight: readerLineHeight,
       readerFont: readerFont,
+      readerFlowMode: readerFlowMode,
+      readerMarginPreset: readerMarginPreset,
+      readerBrightnessDim: readerBrightnessDim,
     );
     notifyListeners();
     final prefs = await _prefs();
@@ -102,6 +127,26 @@ class SettingsController extends ChangeNotifier {
     await prefs.setDouble(_kReaderFontSize, _settings.readerFontSize);
     await prefs.setDouble(_kReaderLineHeight, _settings.readerLineHeight);
     await prefs.setString(_kReaderFont, _settings.readerFont.name);
+    await prefs.setString(_kReaderFlowMode, _settings.readerFlowMode.name);
+    await prefs.setString(
+      _kReaderMarginPreset,
+      _settings.readerMarginPreset.name,
+    );
+    await prefs.setDouble(_kReaderBrightnessDim, _settings.readerBrightnessDim);
+  }
+
+  Future<void> updateLibraryLayout({
+    LibraryViewMode? viewMode,
+    LibrarySortOrder? sortOrder,
+  }) async {
+    _settings = _settings.copyWith(
+      libraryViewMode: viewMode,
+      librarySortOrder: sortOrder,
+    );
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setString(_kLibraryViewMode, _settings.libraryViewMode.name);
+    await prefs.setString(_kLibrarySortOrder, _settings.librarySortOrder.name);
   }
 
   Future<void> updateAiDeepCleaning(bool enabled) async {

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/models/annotation.dart';
 import '../domain/models/app_settings.dart';
 import 'design_tokens.dart';
 
@@ -266,8 +267,8 @@ ThemeMode themeModeFor(AppThemeMode mode) {
   };
 }
 
-/// High-contrast WCAG AA (>= 7:1) reader palettes matching the Xuan-paper /
-/// antique-parchment / pine-ink design language.
+/// High-contrast WCAG AAA (>= 7:1) reader palettes matching the Xuan-paper /
+/// antique-parchment / bamboo-celadon / pine-ink design language.
 ReaderPalette readerPaletteFor(ReaderTheme theme) {
   return switch (theme) {
     ReaderTheme.paper => const ReaderPalette(
@@ -286,6 +287,14 @@ ReaderPalette readerPaletteFor(ReaderTheme theme) {
       secondaryText: Color(0xFF6A563F),
       accent: Color(0xFF8F4A24),
     ),
+    ReaderTheme.sage => const ReaderPalette(
+      background: Color(0xFFE3ECE2),
+      surface: Color(0xFFEDF3EC),
+      border: Color(0xFFC8D7C8),
+      text: Color(0xFF1A261E),
+      secondaryText: Color(0xFF4B5E52),
+      accent: DesignTokens.celadonInk,
+    ),
     ReaderTheme.night => const ReaderPalette(
       background: Color(0xFF131416),
       surface: Color(0xFF1C1E21),
@@ -294,6 +303,25 @@ ReaderPalette readerPaletteFor(ReaderTheme theme) {
       secondaryText: Color(0xFF98948D),
       accent: DesignTokens.nightVermilion,
     ),
+  };
+}
+
+/// Translucent Eastern ink-wash background tint for inline book highlights.
+Color highlightTintFor(HighlightColor color, ReaderTheme readerTheme) {
+  final isNight = readerTheme == ReaderTheme.night;
+  final base = highlightAccentFor(color, isNight: isNight);
+  return base.withValues(alpha: isNight ? 0.30 : 0.20);
+}
+
+/// Solid ink accent color for highlight swatches and note indicators.
+Color highlightAccentFor(HighlightColor color, {required bool isNight}) {
+  return switch (color) {
+    HighlightColor.vermilion =>
+      isNight ? DesignTokens.nightVermilion : DesignTokens.vermilionSeal,
+    HighlightColor.celadon =>
+      isNight ? DesignTokens.nightCeladon : DesignTokens.celadonInk,
+    HighlightColor.amber =>
+      isNight ? DesignTokens.nightBronze : DesignTokens.antiqueBronze,
   };
 }
 

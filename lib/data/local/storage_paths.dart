@@ -50,6 +50,10 @@ class StoragePaths {
 
   File get libraryFile => File(p.join(documentsRoot.path, 'library.json'));
   File get progressFile => File(p.join(documentsRoot.path, 'progress.json'));
+  File get annotationsFile =>
+      File(p.join(documentsRoot.path, 'annotations.json'));
+  File get readingStatsFile =>
+      File(p.join(documentsRoot.path, 'reading_stats.json'));
 
   /// User-provided Class B books (eligible for system/iCloud backup).
   Directory get userBooksDir =>

@@ -3,9 +3,11 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/local/ai_key_store.dart';
+import '../data/local/annotation_store.dart';
 import '../data/local/ios_backup_control.dart';
 import '../data/local/library_store.dart';
 import '../data/local/progress_store.dart';
+import '../data/local/reading_stats_store.dart';
 import '../data/local/storage_paths.dart';
 import '../data/remote/ai_client.dart';
 import '../data/remote/catalog_registry.dart';
@@ -82,6 +84,8 @@ class AppContainer {
       backupControl: backupControl,
     );
     final progressStore = ProgressStore(paths: paths);
+    final annotationStore = AnnotationStore(paths: paths);
+    final statsStore = ReadingStatsStore(paths: paths);
 
     final localeController = LocaleController(preferences: preferences);
     final settingsController = SettingsController(
@@ -103,6 +107,8 @@ class AppContainer {
     final readerSessionController = ReaderSessionController(
       libraryController: libraryController,
       aiStructurer: sharedAi,
+      annotationStore: annotationStore,
+      statsStore: statsStore,
       progressDebounce: progressDebounce,
     );
     final audioPlayerController = AudioPlayerController(
@@ -112,6 +118,7 @@ class AppContainer {
     await localeController.initialize();
     await settingsController.initialize();
     await libraryController.initialize();
+    await readerSessionController.initialize();
 
     return AppContainer(
       localeController: localeController,

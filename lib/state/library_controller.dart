@@ -13,6 +13,7 @@ import '../data/remote/catalog_registry.dart';
 import '../data/remote/internet_archive_client.dart';
 import '../data/remote/web_book_extractor.dart';
 import '../data/remote/wikisource_client.dart';
+import '../domain/models/app_settings.dart';
 import '../domain/models/book.dart';
 import '../domain/models/catalog_book.dart';
 import '../domain/models/parsed_book.dart';
@@ -95,6 +96,41 @@ class LibraryController extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  /// Returns bookshelf entries filtered by [query] (title or author) and
+  /// ordered by [sortOrder] for LibraryScreen list/grid views.
+  List<BookSummary> sortedAndFilteredBooks({
+    String query = '',
+    LibrarySortOrder sortOrder = LibrarySortOrder.recent,
+  }) {
+    final trimmed = query.trim().toLowerCase();
+    final filtered = trimmed.isEmpty
+        ? List<BookSummary>.from(_books)
+        : _books.where((b) {
+            return b.title.toLowerCase().contains(trimmed) ||
+                b.author.toLowerCase().contains(trimmed);
+          }).toList();
+
+    switch (sortOrder) {
+      case LibrarySortOrder.recent:
+        filtered.sort((a, b) {
+          final aTime = a.lastOpenedAt ?? a.importedAt;
+          final bTime = b.lastOpenedAt ?? b.importedAt;
+          return bTime.compareTo(aTime);
+        });
+      case LibrarySortOrder.title:
+        filtered.sort((a, b) => a.title.compareTo(b.title));
+      case LibrarySortOrder.progress:
+        filtered.sort((a, b) {
+          final cmp = b.progress.compareTo(a.progress);
+          if (cmp != 0) return cmp;
+          return b.importedAt.compareTo(a.importedAt);
+        });
+      case LibrarySortOrder.added:
+        filtered.sort((a, b) => b.importedAt.compareTo(a.importedAt));
+    }
+    return List<BookSummary>.unmodifiable(filtered);
   }
 
   Future<void> initialize() async {
