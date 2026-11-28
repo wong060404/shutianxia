@@ -106,6 +106,91 @@ void main() {
         expect(expanded.text, input);
       },
     );
+
+    test('detects cross-chapter recurring watermarks at 0 tokens while protecting dialogue', () {
+      final chapters = [
+        '夜雨敲窗，燈火微明。\n\n「你來了？」\n\n星海書閣獨家首發，請支持正版閱讀！',
+        '清晨霧散，山道蜿蜒。\n\n「你來了？」\n\n星海書閣獨家首發，請支持正版閱讀！',
+        '暮色蒼茫，古道西風。\n\n「你來了？」\n\n星海書閣獨家首發，請支持正版閱讀！',
+      ];
+
+      final recurring = BookTextOrganizer.detectRecurringBoilerplate(chapters);
+      expect(recurring, isNotEmpty);
+
+      final cleaned = BookTextOrganizer.cleanDeterministically(
+        chapters.first,
+        recurringBoilerplate: recurring,
+      );
+      expect(cleaned, isNot(contains('星海書閣獨家首發')));
+      expect(cleaned, contains('「你來了？」'));
+      expect(cleaned, contains('夜雨敲窗，燈火微明。'));
+    });
+
+    test('scrubs inline bracketed URLs and fullwidth domains without harming prose', () {
+      const raw =
+          '劍光閃過（www.biquge.com），少年縱身躍上屋頂。\n\n'
+          '他望向遠方 ｗｗｗ．ｘｓｗ．ｃｏｍ 心中暗自思忖，\n\n'
+          '這一趟江湖之行恐怕凶多吉少。';
+
+      final cleaned = BookTextOrganizer.cleanDeterministically(raw);
+
+      expect(cleaned, isNot(contains('biquge')));
+      expect(cleaned, isNot(contains('xsw.com')));
+      expect(cleaned, contains('劍光閃過，少年縱身躍上屋頂。'));
+      // Mid-sentence comma split across blank line merged cleanly for fluency.
+      expect(cleaned, contains('心中暗自思忖，這一趟江湖之行恐怕凶多吉少。'));
+    });
+
+    test('selectSuspiciousParagraphIndices skips clean prose and flags only ad/author-note candidates', () {
+      final paragraphs = [
+        '長安城外秋風蕭瑟，官道上馬蹄聲由遠及近，捲起陣陣黃塵。',
+        '「前面就是驛站了，大家加緊趕路！」領隊的校尉揚鞭高呼。',
+        '各位老爺今天有點卡文，明天一定補更兩章，晚安！',
+        '暮色四合，遠山如黛，一行人終於在天黑前抵達客棧歇腳。',
+      ];
+
+      final suspicious = BookTextOrganizer.selectSuspiciousParagraphIndices(
+        paragraphs,
+      );
+      expect(suspicious, [2]);
+
+      final cleanOnly = [paragraphs[0], paragraphs[1], paragraphs[3]];
+      expect(
+        BookTextOrganizer.selectSuspiciousParagraphIndices(cleanOnly),
+        isEmpty,
+      );
+    });
+
+    test('applyParagraphPatches deletes ads, applies valid edits, and blocks over-deletion/hallucination', () {
+      final paragraphs = [
+        '夜幕低垂，長安街頭華燈初上。',
+        '各位老爺明天補更，記得點好評哦！',
+        '他拔出長劍（廣告浮水印）直指蒼穹。',
+        '風聲呼嘯，戰局一觸即發。',
+      ];
+
+      final patched = BookTextOrganizer.applyParagraphPatches(
+        paragraphs: paragraphs,
+        deleteIndices: {1},
+        editedParagraphs: {2: '他拔出長劍直指蒼穹。'},
+      );
+      expect(patched.deletedCount, 1);
+      expect(patched.editedCount, 1);
+      expect(patched.rejectedCount, 0);
+      expect(patched.text, isNot(contains('各位老爺')));
+      expect(patched.text, isNot(contains('廣告浮水印')));
+      expect(patched.text, contains('他拔出長劍直指蒼穹。'));
+
+      // Over-deletion guard (>38% of chapter text) must reject bulk wipe.
+      final blocked = BookTextOrganizer.applyParagraphPatches(
+        paragraphs: paragraphs,
+        deleteIndices: {0, 1, 2},
+        editedParagraphs: const {},
+      );
+      expect(blocked.deletedCount, 0);
+      expect(blocked.rejectedCount, greaterThan(0));
+      expect(blocked.text, contains('夜幕低垂'));
+    });
   });
 
   group('Chapter originalContent backup & restore', () {

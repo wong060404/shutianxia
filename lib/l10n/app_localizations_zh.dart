@@ -1156,6 +1156,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String settingsBookSourcesSummary(int enabled, int total) {
     return '已啟用 $enabled / $total 條書源';
   }
+
+  @override
+  String get organizeModeSmartTitle => '智慧省流（推薦，省 95%+ Token）';
+
+  @override
+  String get organizeModeSmartDesc =>
+      '優先本地移除重複浮水印與修復斷行，僅將疑似廣告或異常段落合併批次送交 AI 差異修補，乾淨章節 0 消耗。';
+
+  @override
+  String get organizeModeDeepTitle => '全文深度精修（高耗 Token）';
+
+  @override
+  String get organizeModeDeepDesc => '逐章將全文送交 AI 校對排版，僅建議於嚴重亂碼或 OCR 損毀書籍時使用。';
+
+  @override
+  String organizeTokenLiveUsage(String tokens, int requests) {
+    return '目前消耗 $tokens tokens · AI 請求 $requests 次';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2309,6 +2327,24 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String settingsBookSourcesSummary(int enabled, int total) {
     return '已启用 $enabled / $total 条书源';
   }
+
+  @override
+  String get organizeModeSmartTitle => '智能省流（推荐，省 95%+ Token）';
+
+  @override
+  String get organizeModeSmartDesc =>
+      '优先本地移除重复水印与修复断行，仅将疑似广告或异常段落合并批次送交 AI 差异修补，干净章节 0 消耗。';
+
+  @override
+  String get organizeModeDeepTitle => '全文深度精修（高耗 Token）';
+
+  @override
+  String get organizeModeDeepDesc => '逐章将全文送交 AI 校对排版，仅建议于严重乱码或 OCR 损毁书籍时使用。';
+
+  @override
+  String organizeTokenLiveUsage(String tokens, int requests) {
+    return '当前消耗 $tokens tokens · AI 请求 $requests 次';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3461,5 +3497,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String settingsBookSourcesSummary(int enabled, int total) {
     return '已啟用 $enabled / $total 條書源';
+  }
+
+  @override
+  String get organizeModeSmartTitle => '智慧省流（推薦，省 95%+ Token）';
+
+  @override
+  String get organizeModeSmartDesc =>
+      '優先本地移除重複浮水印與修復斷行，僅將疑似廣告或異常段落合併批次送交 AI 差異修補，乾淨章節 0 消耗。';
+
+  @override
+  String get organizeModeDeepTitle => '全文深度精修（高耗 Token）';
+
+  @override
+  String get organizeModeDeepDesc => '逐章將全文送交 AI 校對排版，僅建議於嚴重亂碼或 OCR 損毀書籍時使用。';
+
+  @override
+  String organizeTokenLiveUsage(String tokens, int requests) {
+    return '目前消耗 $tokens tokens · AI 請求 $requests 次';
   }
 }

@@ -191,7 +191,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final aiReady = settings.aiReady;
 
     final chosen =
-        await showModalBottomSheet<({BookOrganizeScope scope, bool useAi})>(
+        await showModalBottomSheet<
+          ({BookOrganizeScope scope, bool useAi, BookOrganizeMode mode})
+        >(
           context: context,
           isScrollControlled: true,
           builder: (_) => _OrganizeOptionsSheet(aiReady: aiReady),
@@ -211,6 +213,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       settingsController: settings,
       preferTraditional: preferTraditional,
       useAi: chosen.useAi,
+      mode: chosen.mode,
       currentChapterIndex: currentChapterIndex,
     );
     if (!mounted) return;
@@ -228,6 +231,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         settingsController: settings,
         preferTraditional: preferTraditional,
         useAi: chosen.useAi,
+        mode: chosen.mode,
         currentChapterIndex: currentChapterIndex,
       );
     }
@@ -694,6 +698,20 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                   color: scheme.primary,
                                 ),
                               ),
+                              if (organize.aiRequestCount > 0) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  l10n.organizeTokenLiveUsage(
+                                    '${organize.tokensEstimated ? '~' : ''}${organize.totalTokensUsed}',
+                                    organize.aiRequestCount,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ],
                             if (!organizingThisBook &&
                                 organize.error != null) ...[
@@ -1105,6 +1123,7 @@ class _OrganizeOptionsSheet extends StatefulWidget {
 class _OrganizeOptionsSheetState extends State<_OrganizeOptionsSheet> {
   BookOrganizeScope _scope = BookOrganizeScope.unorganizedChapters;
   late bool _useAi = widget.aiReady;
+  BookOrganizeMode _mode = BookOrganizeMode.smartDiff;
 
   @override
   Widget build(BuildContext context) {
@@ -1163,12 +1182,43 @@ class _OrganizeOptionsSheetState extends State<_OrganizeOptionsSheet> {
                   ? (value) => setState(() => _useAi = value)
                   : null,
             ),
+            if (_useAi && widget.aiReady) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: Text(l10n.organizeModeSmartTitle),
+                    selected: _mode == BookOrganizeMode.smartDiff,
+                    onSelected: (_) =>
+                        setState(() => _mode = BookOrganizeMode.smartDiff),
+                  ),
+                  ChoiceChip(
+                    label: Text(l10n.organizeModeDeepTitle),
+                    selected: _mode == BookOrganizeMode.deepRewrite,
+                    onSelected: (_) =>
+                        setState(() => _mode = BookOrganizeMode.deepRewrite),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _mode == BookOrganizeMode.smartDiff
+                    ? l10n.organizeModeSmartDesc
+                    : l10n.organizeModeDeepDesc,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: () =>
-                    Navigator.of(context).pop((scope: _scope, useAi: _useAi)),
+                    Navigator.of(context)
+                        .pop((scope: _scope, useAi: _useAi, mode: _mode)),
                 icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
                 label: Text(l10n.organizeConfirmStart),
               ),

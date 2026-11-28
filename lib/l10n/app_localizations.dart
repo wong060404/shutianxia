@@ -2184,6 +2184,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已啟用 {enabled} / {total} 條書源'**
   String settingsBookSourcesSummary(int enabled, int total);
+
+  /// No description provided for @organizeModeSmartTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'智慧省流（推薦，省 95%+ Token）'**
+  String get organizeModeSmartTitle;
+
+  /// No description provided for @organizeModeSmartDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'優先本地移除重複浮水印與修復斷行，僅將疑似廣告或異常段落合併批次送交 AI 差異修補，乾淨章節 0 消耗。'**
+  String get organizeModeSmartDesc;
+
+  /// No description provided for @organizeModeDeepTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全文深度精修（高耗 Token）'**
+  String get organizeModeDeepTitle;
+
+  /// No description provided for @organizeModeDeepDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'逐章將全文送交 AI 校對排版，僅建議於嚴重亂碼或 OCR 損毀書籍時使用。'**
+  String get organizeModeDeepDesc;
+
+  /// No description provided for @organizeTokenLiveUsage.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前消耗 {tokens} tokens · AI 請求 {requests} 次'**
+  String organizeTokenLiveUsage(String tokens, int requests);
 }
 
 class _AppLocalizationsDelegate

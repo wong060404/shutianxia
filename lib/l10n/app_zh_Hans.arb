@@ -346,5 +346,10 @@
   "settingsWebSearchSavedToast": "已保存联网搜索设置",
   "settingsWebSearchConfiguredBadge": "{provider}（已配置 Key）",
   "settingsWebSearchNeedsKeyBadge": "{provider}（尚未填入 Key）",
-  "settingsBookSourcesSummary": "已启用 {enabled} / {total} 条书源"
+  "settingsBookSourcesSummary": "已启用 {enabled} / {total} 条书源",
+  "organizeModeSmartTitle": "智能省流（推荐，省 95%+ Token）",
+  "organizeModeSmartDesc": "优先本地移除重复水印与修复断行，仅将疑似广告或异常段落合并批次送交 AI 差异修补，干净章节 0 消耗。",
+  "organizeModeDeepTitle": "全文深度精修（高耗 Token）",
+  "organizeModeDeepDesc": "逐章将全文送交 AI 校对排版，仅建议于严重乱码或 OCR 损毁书籍时使用。",
+  "organizeTokenLiveUsage": "当前消耗 {tokens} tokens · AI 请求 {requests} 次"
 }

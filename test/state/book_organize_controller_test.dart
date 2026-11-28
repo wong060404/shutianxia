@@ -174,6 +174,7 @@ void main() {
       settingsController: container.settingsController,
       preferTraditional: true,
       useAi: true,
+      mode: BookOrganizeMode.deepRewrite,
     );
 
     expect(outcome.errorMessage, isNull);
@@ -212,6 +213,138 @@ void main() {
     expect(restoredBook.chapters[1].content, contains('求月票'));
   });
 
+  test('Smart Diff default mode organizes 40 realistic chapters with >95% token reduction via boilerplate detection, clean skipping, and cross-chapter batching', () async {
+    var aiCalls = 0;
+    var totalCharsSentToAi = 0;
+    final aiHttp = MockClient((request) async {
+      aiCalls++;
+      final decoded = jsonDecode(request.body) as Map<String, dynamic>;
+      final messages = decoded['messages'] as List<dynamic>;
+      final userText =
+          (messages.last as Map<String, dynamic>)['content'] as String;
+      totalCharsSentToAi += userText.length;
+
+      final items = jsonDecode(userText) as List<dynamic>;
+      final dropIds = <int>[];
+      final edits = <String, String>{};
+      for (final raw in items) {
+        final map = raw as Map<String, dynamic>;
+        final id = map['id'] as int;
+        final text = map['t'] as String;
+        if (text.contains('各位老爺')) {
+          dropIds.add(id);
+        } else if (text.contains('（秘境書屋）')) {
+          edits['$id'] = text.replaceAll('（秘境書屋）', '');
+        }
+      }
+
+      final respContent = jsonEncode({'d': dropIds, 'e': edits});
+      return http.Response(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'content': respContent},
+            },
+          ],
+          'usage': {
+            'prompt_tokens': (userText.length * 0.7).ceil() + 120,
+            'completion_tokens': (respContent.length * 0.7).ceil(),
+            'total_tokens':
+                (userText.length * 0.7).ceil() +
+                120 +
+                (respContent.length * 0.7).ceil(),
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+
+    final keyStore = InMemoryAiKeyStore();
+    final container = await buildContainer(
+      aiHttpClient: aiHttp,
+      keyStore: keyStore,
+    );
+    addTearDown(container.dispose);
+
+    // Build a 40-chapter (~90,000-char) Chinese novel where:
+    // - Every chapter has a recurring scraper watermark (caught at 0 tokens!)
+    // - 10 chapters have subtle conversational author notes or inline promos
+    // - 30 chapters become 100% clean after local rules (skipped at 0 tokens!)
+    const places = ['長安', '洛陽', '蘇州', '杭州', '金陵', '成都', '襄陽', '開封'];
+    const weathers = ['秋風起', '春雨綿綿', '暮雪紛飛', '晨霧微散', '殘陽如血'];
+
+    final txtBuf = StringBuffer();
+    for (var i = 1; i <= 40; i++) {
+      final place = places[i % places.length];
+      final weather = weathers[i % weathers.length];
+      txtBuf.writeln('第$i章 江湖行');
+      txtBuf.writeln('雲海閣獨家連載，請記得每日簽到支持！');
+      for (var p = 1; p <= 22; p++) {
+        txtBuf.writeln('$place城外$weather，官道兩旁古木參天，少年策馬疾行至第$i里坡第$p處石碑，心中百感交集。');
+        txtBuf.writeln();
+      }
+      if (i % 4 == 0) {
+        txtBuf.writeln('\n各位老爺今天有點卡文，明天一定補更兩章，晚安！');
+      }
+      if (i == 5 || i == 15) {
+        txtBuf.writeln('\n他拔劍出鞘（秘境書屋）一劍劈開漫天煙雨。');
+      }
+      txtBuf.writeln();
+    }
+    final fullNovel = txtBuf.toString();
+
+    final imported = await container.libraryController.importLocalBytes(
+      bytes: utf8.encode(fullNovel),
+      fileName: '四十章長篇.txt',
+      attested: true,
+    );
+    expect(imported.isSuccess, isTrue);
+    final bookId = imported.importedBook!.id;
+
+    await container.settingsController.saveAiConfig(
+      enabled: true,
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      newApiKey: 'sk-smart-diff-test',
+    );
+    await container.settingsController.grantAiConsentForHost(
+      'api.deepseek.com',
+    );
+
+    final outcome = await container.bookOrganizeController.organizeBook(
+      bookId: bookId,
+      scope: BookOrganizeScope.allChapters,
+      settingsController: container.settingsController,
+      preferTraditional: true,
+      useAi: true,
+    );
+
+    expect(outcome.errorMessage, isNull);
+    expect(outcome.organizedChapters, 40);
+    // Clean chapters skipped completely at 0 AI tokens!
+    expect(outcome.skippedCleanChapters, greaterThanOrEqualTo(28));
+    // All suspicious paragraphs across 40 chapters packed into <= 2 API calls!
+    expect(aiCalls, lessThanOrEqualTo(2));
+    expect(outcome.aiRequestCount, aiCalls);
+    // Total chars sent to AI must be < 3% of full novel length!
+    expect(totalCharsSentToAi, lessThan(fullNovel.length * 0.03));
+    // Total tokens for 40 chapters must be well under 3,000 (vs ~300,000 before)!
+    expect(outcome.totalTokensUsed, greaterThan(0));
+    expect(outcome.totalTokensUsed, lessThan(3000));
+
+    final cleaned = await container.libraryController.loadFullBook(bookId);
+    expect(cleaned, isNotNull);
+    for (final ch in cleaned!.chapters) {
+      expect(ch.hasOrganizedContent, isTrue);
+      expect(ch.content, isNot(contains('雲海閣獨家連載')));
+      expect(ch.content, isNot(contains('各位老爺今天有點卡文')));
+      expect(ch.content, contains('官道兩旁古木參天'));
+    }
+    expect(cleaned.chapters[4].content, contains('他拔劍出鞘一劍劈開漫天煙雨。'));
+    expect(cleaned.chapters[4].content, isNot(contains('秘境書屋')));
+  });
+
   test('local rule-only organization works without API key', () async {
     final keyStore = InMemoryAiKeyStore();
     final container = await buildContainer(
@@ -246,6 +379,7 @@ void main() {
 
     expect(outcome.organizedChapters, 2);
     expect(outcome.aiCleanedChapters, 0);
+    expect(outcome.totalTokensUsed, 0);
     final saved = await container.libraryController.loadFullBook(bookId);
     expect(saved!.chapters[0].content, '故事從這裡開始。');
     expect(saved.chapters[1].content, '故事繼續推進。');
