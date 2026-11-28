@@ -1590,6 +1590,234 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。'**
   String get discoverLocalReadFailed;
+
+  /// No description provided for @discoverBookSourcesChip.
+  ///
+  /// In zh, this message translates to:
+  /// **'書源（{enabled}/{total}）'**
+  String discoverBookSourcesChip(int enabled, int total);
+
+  /// No description provided for @discoverSourceBookSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'內建書源'**
+  String get discoverSourceBookSource;
+
+  /// No description provided for @discoverBookSourceBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'內建書源'**
+  String get discoverBookSourceBadge;
+
+  /// No description provided for @discoverImportBookSourceAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'書源匯入'**
+  String get discoverImportBookSourceAction;
+
+  /// No description provided for @discoverFallbackOnlineButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'改用網路搜尋'**
+  String get discoverFallbackOnlineButton;
+
+  /// No description provided for @bookSourceScreenTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'內建書源管理'**
+  String get bookSourceScreenTitle;
+
+  /// No description provided for @bookSourceSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'篩選書源名稱、分組或網址'**
+  String get bookSourceSearchHint;
+
+  /// No description provided for @bookSourceSummaryBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'已內建 {total} 條書源，其中 {executable} 條支援直連規則引擎（目前啟用 {enabled} 條）。搜尋時將優先從已啟用書源查找，查無結果再自動轉往網路搜尋。'**
+  String bookSourceSummaryBanner(int total, int executable, int enabled);
+
+  /// No description provided for @bookSourceFilterExecutable.
+  ///
+  /// In zh, this message translates to:
+  /// **'可直接檢索'**
+  String get bookSourceFilterExecutable;
+
+  /// No description provided for @bookSourceFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部書源'**
+  String get bookSourceFilterAll;
+
+  /// No description provided for @bookSourceFilterEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已啟用'**
+  String get bookSourceFilterEnabled;
+
+  /// No description provided for @bookSourceEnableAllAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'啟用全部可用'**
+  String get bookSourceEnableAllAction;
+
+  /// No description provided for @bookSourceDisableAllAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部停用'**
+  String get bookSourceDisableAllAction;
+
+  /// No description provided for @bookSourceCompatExecutable.
+  ///
+  /// In zh, this message translates to:
+  /// **'支援直連檢索'**
+  String get bookSourceCompatExecutable;
+
+  /// No description provided for @bookSourceCompatJs.
+  ///
+  /// In zh, this message translates to:
+  /// **'需 JS 腳本（自動跳過）'**
+  String get bookSourceCompatJs;
+
+  /// No description provided for @bookSourceCompatLogin.
+  ///
+  /// In zh, this message translates to:
+  /// **'需帳號登入（自動跳過）'**
+  String get bookSourceCompatLogin;
+
+  /// No description provided for @bookSourceCompatNonText.
+  ///
+  /// In zh, this message translates to:
+  /// **'非文字書源（自動跳過）'**
+  String get bookSourceCompatNonText;
+
+  /// No description provided for @bookSourceCompatMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'規則不完整（自動跳過）'**
+  String get bookSourceCompatMissing;
+
+  /// No description provided for @bookSourceEmptyFilter.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到符合條件的書源。'**
+  String get bookSourceEmptyFilter;
+
+  /// No description provided for @organizeCardTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'書本整理（去廣告與流暢排版）'**
+  String get organizeCardTitle;
+
+  /// No description provided for @organizeCardDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用您加入的 API Key 與規則引擎去除廣告、網址浮水印、求票提示並修復異常斷行與標點，不改寫原文情節，並保留原文供隨時一鍵還原。'**
+  String get organizeCardDesc;
+
+  /// No description provided for @organizeStatusCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已整理 {organized} / {total} 章'**
+  String organizeStatusCount(int organized, int total);
+
+  /// No description provided for @organizeStartButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理書本正文'**
+  String get organizeStartButton;
+
+  /// No description provided for @organizeCancelButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'中止整理'**
+  String get organizeCancelButton;
+
+  /// No description provided for @organizeRestoreButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'還原原始正文'**
+  String get organizeRestoreButton;
+
+  /// No description provided for @organizeProgressLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在整理第 {done}/{total} 章：{title}'**
+  String organizeProgressLabel(int done, int total, String title);
+
+  /// No description provided for @organizeSheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇書本整理範圍與方式'**
+  String get organizeSheetTitle;
+
+  /// No description provided for @organizeScopeCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅整理目前閱讀章節'**
+  String get organizeScopeCurrent;
+
+  /// No description provided for @organizeScopeUnorganized.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理尚未整理的章節'**
+  String get organizeScopeUnorganized;
+
+  /// No description provided for @organizeScopeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新整理全書章節'**
+  String get organizeScopeAll;
+
+  /// No description provided for @organizeUseAiToggleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用已設定的 AI API Key 深度整理'**
+  String get organizeUseAiToggleTitle;
+
+  /// No description provided for @organizeUseAiToggleSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟後會將章節片段交由您的遠端 AI 去除隱藏廣告並優化流暢度；關閉則僅使用本地規則快速整理。'**
+  String get organizeUseAiToggleSubtitle;
+
+  /// No description provided for @organizeAiNotReadyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未啟用 AI API Key，目前將改用本地規則為您去除常見廣告與修復異常斷行。'**
+  String get organizeAiNotReadyHint;
+
+  /// No description provided for @organizeConsentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認傳送章節正文進行 AI 整理'**
+  String get organizeConsentTitle;
+
+  /// No description provided for @organizeConsentBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'書本整理功能會將所選章節的正文片段傳送至您自行設定的遠端 AI 主機（{host}），僅用於去除廣告雜訊與修復斷行標點，不會改寫劇情，且原始正文會完整保留於本機供您隨時還原。是否同意？'**
+  String organizeConsentBody(String host);
+
+  /// No description provided for @organizeConfirmStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始整理'**
+  String get organizeConfirmStart;
+
+  /// No description provided for @organizeRestoredToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已還原 {count} 個章節的原始正文。'**
+  String organizeRestoredToast(int count);
+
+  /// No description provided for @readerOrganizeChapterTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理本章正文'**
+  String get readerOrganizeChapterTooltip;
 }
 
 class _AppLocalizationsDelegate

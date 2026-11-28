@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app/design_tokens.dart';
 import '../../app/widgets/book_cover.dart';
 import '../../app/widgets/editorial_art.dart';
 import '../../app/widgets/motion.dart';
@@ -13,6 +14,7 @@ import '../../domain/models/audio_models.dart';
 import '../../domain/models/book.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/audio_player_controller.dart';
+import '../../state/book_organize_controller.dart';
 import '../../state/library_controller.dart';
 import '../../state/locale_controller.dart';
 import '../../state/reader_session_controller.dart';
@@ -22,9 +24,9 @@ import '../reader/reader_sheets.dart';
 
 /// Polished editorial Book Details screen featuring Hero cloth-bound BookCover,
 /// metadata editing, bookmarks & reading notes summary + Markdown export,
-/// Consent-gated BYOK AI chapter labeling + one-tap restore, multi-role
-/// audiobook wave preview, compliant BookPack export, full searchable TOC,
-/// and deletion.
+/// Consent-gated BYOK AI book text organization & chapter labeling with one-tap
+/// restore, multi-role audiobook wave preview, compliant BookPack export, full
+/// searchable TOC, and deletion.
 class BookDetailScreen extends StatefulWidget {
   const BookDetailScreen({super.key, required this.bookId});
 
@@ -153,6 +155,105 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       },
     );
     return approved == true;
+  }
+
+  Future<bool> _showOrganizeConsentDialog(String targetHost) async {
+    final l10n = AppLocalizations.of(context);
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(l10n.organizeConsentTitle),
+          content: SingleChildScrollView(
+            child: Text(l10n.organizeConsentBody(targetHost)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.actionCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.aiConsentApprove),
+            ),
+          ],
+        );
+      },
+    );
+    return approved == true;
+  }
+
+  Future<void> _handleOrganizeBook(
+    Book book, {
+    required int currentChapterIndex,
+  }) async {
+    final settings = context.read<SettingsController>();
+    final aiReady = settings.aiReady;
+
+    final chosen =
+        await showModalBottomSheet<({BookOrganizeScope scope, bool useAi})>(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => _OrganizeOptionsSheet(aiReady: aiReady),
+        );
+    if (!mounted || chosen == null) {
+      return;
+    }
+
+    final organize = context.read<BookOrganizeController>();
+    final preferTraditional =
+        context.read<LocaleController>().preference !=
+        AppLocalePreference.zhHans;
+
+    var outcome = await organize.organizeBook(
+      bookId: book.id,
+      scope: chosen.scope,
+      settingsController: settings,
+      preferTraditional: preferTraditional,
+      useAi: chosen.useAi,
+      currentChapterIndex: currentChapterIndex,
+    );
+    if (!mounted) return;
+
+    if (outcome.needsConsent) {
+      final host = outcome.consentRequiredHost!;
+      final agreed = await _showOrganizeConsentDialog(host);
+      if (!mounted || !agreed) return;
+      await settings.grantAiConsentForHost(host);
+      if (!mounted) return;
+
+      outcome = await organize.organizeBook(
+        bookId: book.id,
+        scope: chosen.scope,
+        settingsController: settings,
+        preferTraditional: preferTraditional,
+        useAi: chosen.useAi,
+        currentChapterIndex: currentChapterIndex,
+      );
+    }
+
+    if (mounted && outcome.errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(outcome.errorMessage!)));
+    }
+  }
+
+  Future<void> _handleRestoreOriginalContent(Book book) async {
+    final l10n = AppLocalizations.of(context);
+    final preferTraditional =
+        context.read<LocaleController>().preference !=
+        AppLocalePreference.zhHans;
+    final restored = await context
+        .read<BookOrganizeController>()
+        .restoreOriginalBookContent(
+          book.id,
+          preferTraditional: preferTraditional,
+        );
+    if (mounted && restored > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.organizeRestoredToast(restored))),
+      );
+    }
   }
 
   Future<void> _handleSuggestAiTitles() async {
@@ -513,6 +614,150 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                // AI & Rule Book Organization Card (「書本整理」)
+                Builder(
+                  builder: (context) {
+                    final organize = context.watch<BookOrganizeController>();
+                    final organizingThisBook = organize.isOrganizingBook(
+                      activeBook.id,
+                    );
+                    final organizedCount = activeBook.chapters
+                        .where((c) => c.hasOrganizedContent)
+                        .length;
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.auto_fix_high_outlined,
+                                  size: 18,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    l10n.organizeCardTitle,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (organizedCount > 0) ...[
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    DesignTokens.radiusPill,
+                                  ),
+                                ),
+                                child: Text(
+                                  l10n.organizeStatusCount(
+                                    organizedCount,
+                                    activeBook.chapters.length,
+                                  ),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            Text(
+                              l10n.organizeCardDesc,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            if (organizingThisBook) ...[
+                              const SizedBox(height: 10),
+                              LinearProgressIndicator(value: organize.progress),
+                              const SizedBox(height: 6),
+                              Text(
+                                l10n.organizeProgressLabel(
+                                  organize.completedChapters + 1 >
+                                          organize.totalChapters
+                                      ? organize.totalChapters
+                                      : organize.completedChapters + 1,
+                                  organize.totalChapters,
+                                  organize.currentChapterTitle ?? '',
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ],
+                            if (!organizingThisBook &&
+                                organize.error != null) ...[
+                              const SizedBox(height: 8),
+                              StateBanner(
+                                message: organize.error!,
+                                isError: true,
+                                onDismiss: organize.clearMessages,
+                              ),
+                            ] else if (!organizingThisBook &&
+                                organize.statusMessage != null) ...[
+                              const SizedBox(height: 8),
+                              StateBanner(
+                                message: organize.statusMessage!,
+                                onDismiss: organize.clearMessages,
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (organizingThisBook)
+                                  OutlinedButton.icon(
+                                    onPressed: organize.cancel,
+                                    icon: const Icon(
+                                      Icons.stop_circle_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(l10n.organizeCancelButton),
+                                  )
+                                else
+                                  FilledButton.tonalIcon(
+                                    onPressed: organize.isOrganizing
+                                        ? null
+                                        : () => _handleOrganizeBook(
+                                            activeBook,
+                                            currentChapterIndex:
+                                                progress?.chapterIndex ?? 0,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.cleaning_services_outlined,
+                                      size: 17,
+                                    ),
+                                    label: Text(l10n.organizeStartButton),
+                                  ),
+                                if (!organizingThisBook && organizedCount > 0)
+                                  OutlinedButton(
+                                    onPressed: organize.isOrganizing
+                                        ? null
+                                        : () => _handleRestoreOriginalContent(
+                                            activeBook,
+                                          ),
+                                    child: Text(l10n.organizeRestoreButton),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
                 // AI Chapter Title Card
                 Card(
                   child: Padding(
@@ -844,6 +1089,93 @@ class _EditBookMetadataDialogState extends State<_EditBookMetadataDialog> {
           child: Text(l10n.actionSave),
         ),
       ],
+    );
+  }
+}
+
+class _OrganizeOptionsSheet extends StatefulWidget {
+  const _OrganizeOptionsSheet({required this.aiReady});
+
+  final bool aiReady;
+
+  @override
+  State<_OrganizeOptionsSheet> createState() => _OrganizeOptionsSheetState();
+}
+
+class _OrganizeOptionsSheetState extends State<_OrganizeOptionsSheet> {
+  BookOrganizeScope _scope = BookOrganizeScope.unorganizedChapters;
+  late bool _useAi = widget.aiReady;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.organizeSheetTitle, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: Text(l10n.organizeScopeCurrent),
+                  selected: _scope == BookOrganizeScope.currentChapter,
+                  onSelected: (_) =>
+                      setState(() => _scope = BookOrganizeScope.currentChapter),
+                ),
+                ChoiceChip(
+                  label: Text(l10n.organizeScopeUnorganized),
+                  selected: _scope == BookOrganizeScope.unorganizedChapters,
+                  onSelected: (_) => setState(
+                    () => _scope = BookOrganizeScope.unorganizedChapters,
+                  ),
+                ),
+                ChoiceChip(
+                  label: Text(l10n.organizeScopeAll),
+                  selected: _scope == BookOrganizeScope.allChapters,
+                  onSelected: (_) =>
+                      setState(() => _scope = BookOrganizeScope.allChapters),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.organizeUseAiToggleTitle),
+              subtitle: Text(
+                widget.aiReady
+                    ? l10n.organizeUseAiToggleSubtitle
+                    : l10n.organizeAiNotReadyHint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              value: _useAi,
+              onChanged: widget.aiReady
+                  ? (value) => setState(() => _useAi = value)
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () =>
+                    Navigator.of(context).pop((scope: _scope, useAi: _useAi)),
+                icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
+                label: Text(l10n.organizeConfirmStart),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

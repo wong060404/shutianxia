@@ -403,6 +403,17 @@ class ReaderSessionController extends ChangeNotifier {
     return true;
   }
 
+  /// Refreshes [_openBook] in-place when another controller (e.g.
+  /// [BookOrganizeController]) persists updated chapter content for the
+  /// currently open book.
+  void syncOpenBook(Book updated) {
+    if (_disposed || _openBook == null || _openBook!.id != updated.id) {
+      return;
+    }
+    _openBook = updated;
+    _safeNotify();
+  }
+
   Future<void> _saveBookAnnotations(
     String bookId,
     BookAnnotations updated,

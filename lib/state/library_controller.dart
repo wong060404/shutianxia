@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../data/bookpack/bookpack_service.dart';
+import '../data/booksource/book_source_client.dart';
 import '../data/local/library_store.dart';
 import '../data/local/progress_store.dart';
 import '../data/parsers/epub_parser.dart';
@@ -14,6 +15,7 @@ import '../data/remote/gutendex_client.dart';
 import '../data/remote/internet_archive_client.dart';
 import '../data/remote/web_book_extractor.dart';
 import '../data/remote/wikisource_client.dart';
+import '../domain/booksource/book_source_model.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/book.dart';
 import '../domain/models/catalog_book.dart';
@@ -44,7 +46,7 @@ class BookImportOutcome {
 }
 
 /// Manages the local library index (`library.json`), reading progress map,
-/// catalog/local/web/BookPack imports, exports, and book deletions.
+/// catalog/local/web/book-source/BookPack imports, exports, and book deletions.
 class LibraryController extends ChangeNotifier {
   LibraryController({
     required this._libraryStore,
@@ -53,6 +55,7 @@ class LibraryController extends ChangeNotifier {
     LicenseGate? licenseGate,
     BookFactory? bookFactory,
     WebBookExtractor? webBookExtractor,
+    this._bookSourceClient,
     this._aiStructurer,
   }) : _licenseGate = licenseGate ?? const LicenseGate(),
        _bookFactory = bookFactory ?? BookFactory(),
@@ -66,6 +69,7 @@ class LibraryController extends ChangeNotifier {
   final BookFactory _bookFactory;
   final WebBookExtractor _webBookExtractor;
   final bool _ownsWebBookExtractor;
+  final BookSourceClient? _bookSourceClient;
   final AiStructurer? _aiStructurer;
 
   List<BookSummary> _books = const [];
@@ -719,6 +723,140 @@ class LibraryController extends ChangeNotifier {
       return BookImportOutcome(errorMessage: _error);
     } catch (e) {
       _error = _t(preferTraditional, '匯入公開網頁失敗：$e', '导入公开网页失败：$e');
+      return BookImportOutcome(errorMessage: _error);
+    } finally {
+      _isImporting = false;
+      _importProgressLabel = null;
+      _importProgress = null;
+      _safeNotify();
+    }
+  }
+
+  /// Imports a book discovered via a built-in Legado (`shuyuan`) book source,
+  /// fetching its TOC and chapters into a local offline [Book] (zero WebView).
+  Future<BookImportOutcome> importBookSourceBook({
+    required CatalogBook candidate,
+    required LegadoBookSource source,
+    bool preferTraditional = true,
+    SettingsController? settingsController,
+    bool allowDuplicate = false,
+  }) async {
+    if (_isImporting) {
+      return BookImportOutcome(
+        errorMessage: _t(preferTraditional, '正在匯入其他書籍，請稍候。', '正在导入其他书籍，请稍候。'),
+      );
+    }
+
+    final client = _bookSourceClient;
+    if (client == null) {
+      final msg = _t(preferTraditional, '書源客戶端尚未初始化。', '书源客户端尚未初始化。');
+      _error = msg;
+      _safeNotify();
+      return BookImportOutcome(errorMessage: msg);
+    }
+
+    final targetUrl = candidate.webUrl ?? candidate.sourceUrl;
+    if (targetUrl.trim().isEmpty) {
+      final msg = _t(preferTraditional, '書源項目缺少書籍連結。', '书源项目缺少书籍链接。');
+      _error = msg;
+      _safeNotify();
+      return BookImportOutcome(errorMessage: msg);
+    }
+
+    _isImporting = true;
+    _error = null;
+    _statusMessage = null;
+    _importProgressLabel = _t(
+      preferTraditional,
+      '正在從書源（${source.name}）載入目錄…',
+      '正在从书源（${source.name}）加载目录…',
+    );
+    _importProgress = null;
+    _safeNotify();
+
+    try {
+      if (!allowDuplicate) {
+        final dup = LibraryStore.findDuplicate(
+          _books,
+          sourceKey: candidate.sourceKey,
+        );
+        if (dup != null) {
+          return BookImportOutcome(duplicateOf: dup);
+        }
+      }
+
+      var parsed = await client.fetchBook(
+        source: source,
+        bookUrl: targetUrl,
+        fallbackTitle: candidate.title,
+        fallbackAuthor: candidate.authors.isEmpty
+            ? null
+            : candidate.displayAuthor,
+        fallbackDescription: candidate.description,
+        preferTraditional: preferTraditional,
+        onProgress: (done, total, stage) {
+          final ratio = total > 0 ? done / total : null;
+          final label = switch (stage) {
+            'chapter' => _t(
+              preferTraditional,
+              '正在從「${source.name}」擷取章節（$done/$total）…',
+              '正在从“${source.name}”抓取章节（$done/$total）…',
+            ),
+            'toc' => _t(
+              preferTraditional,
+              '正在解析「${source.name}」章節目錄…',
+              '正在解析“${source.name}”章节目录…',
+            ),
+            _ => _t(
+              preferTraditional,
+              '正在連線書源「${source.name}」…',
+              '正在连接书源“${source.name}”…',
+            ),
+          };
+          _setImportProgress(label, ratio);
+        },
+      );
+
+      // Optional extractive AI ad cleaning when user enabled it in Settings.
+      parsed = await _maybeRunExtractiveAiCleaning(
+        parsed: parsed,
+        settingsController: settingsController,
+        preferTraditional: preferTraditional,
+      );
+
+      final decision = _licenseGate.evaluatePublicWebUrl(attested: true);
+      final book = _bookFactory.create(
+        parsed: parsed,
+        decision: decision,
+        source: BookSource.bookSource,
+        sourceName: source.name,
+        sourceUrl: targetUrl,
+        sourceKey: candidate.sourceKey,
+        attestedAt: DateTime.now().toUtc(),
+      );
+
+      if (!allowDuplicate) {
+        final contentDup = LibraryStore.findDuplicate(
+          _books,
+          contentHash: book.contentHash,
+        );
+        if (contentDup != null) {
+          return BookImportOutcome(duplicateOf: contentDup);
+        }
+      }
+
+      await _persistNewBook(book);
+      _statusMessage = _t(
+        preferTraditional,
+        '已從書源匯入《${book.title}》',
+        '已从书源导入《${book.title}》',
+      );
+      return BookImportOutcome(importedBook: book);
+    } on BookSourceException catch (e) {
+      _error = e.message;
+      return BookImportOutcome(errorMessage: e.message);
+    } catch (e) {
+      _error = _t(preferTraditional, '書源匯入失敗：$e', '书源导入失败：$e');
       return BookImportOutcome(errorMessage: _error);
     } finally {
       _isImporting = false;

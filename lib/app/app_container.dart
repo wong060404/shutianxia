@@ -2,6 +2,8 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/booksource/book_source_client.dart';
+import '../data/booksource/book_source_repository.dart';
 import '../data/local/ai_key_store.dart';
 import '../data/local/annotation_store.dart';
 import '../data/local/ios_backup_control.dart';
@@ -18,6 +20,8 @@ import '../data/remote/web_search_client.dart';
 import '../data/remote/wikisource_client.dart';
 import '../domain/services/audiobook_interfaces.dart';
 import '../state/audio_player_controller.dart';
+import '../state/book_organize_controller.dart';
+import '../state/book_source_controller.dart';
 import '../state/library_controller.dart';
 import '../state/locale_controller.dart';
 import '../state/reader_session_controller.dart';
@@ -34,10 +38,13 @@ class AppContainer {
     required this.searchController,
     required this.readerSessionController,
     required this.audioPlayerController,
+    required this.bookSourceController,
+    required this.bookOrganizeController,
     required this.catalogRegistry,
     this._ownedAiStructurer,
     this._ownedWebBookExtractor,
     this._ownedWebSearchClient,
+    this._ownedBookSourceClient,
   });
 
   final LocaleController localeController;
@@ -46,10 +53,13 @@ class AppContainer {
   final CatalogSearchController searchController;
   final ReaderSessionController readerSessionController;
   final AudioPlayerController audioPlayerController;
+  final BookSourceController bookSourceController;
+  final BookOrganizeController bookOrganizeController;
   final CatalogRegistry catalogRegistry;
   final AiStructurer? _ownedAiStructurer;
   final WebBookExtractor? _ownedWebBookExtractor;
   final WebSearchApiClient? _ownedWebSearchClient;
+  final BookSourceClient? _ownedBookSourceClient;
 
   static Future<AppContainer> create({
     StoragePaths? storagePaths,
@@ -60,6 +70,8 @@ class AppContainer {
     AiStructurer? aiStructurer,
     WebBookExtractor? webBookExtractor,
     WebSearchApiClient? webSearchClient,
+    BookSourceRepository? bookSourceRepository,
+    BookSourceClient? bookSourceClient,
     VoiceScriptAnalyzer? scriptAnalyzer,
     Duration progressDebounce = const Duration(milliseconds: 500),
   }) async {
@@ -78,6 +90,8 @@ class AppContainer {
     final sharedExtractor = webBookExtractor ?? WebBookExtractor();
     final ownsWebSearch = webSearchClient == null;
     final sharedWebSearch = webSearchClient ?? WebSearchApiClient();
+    final ownsBookSourceClient = bookSourceClient == null;
+    final sharedBookSourceClient = bookSourceClient ?? BookSourceClient();
 
     final libraryStore = LibraryStore(
       paths: paths,
@@ -93,17 +107,25 @@ class AppContainer {
       keyStore: keyStore,
       aiStructurer: sharedAi,
     );
+    final bookSourceController = BookSourceController(
+      repository:
+          bookSourceRepository ??
+          BookSourceRepository(preferences: preferences),
+      client: sharedBookSourceClient,
+    );
     final libraryController = LibraryController(
       libraryStore: libraryStore,
       progressStore: progressStore,
       catalogRegistry: registry,
       webBookExtractor: sharedExtractor,
+      bookSourceClient: sharedBookSourceClient,
       aiStructurer: sharedAi,
     );
     final searchController = CatalogSearchController(
       registry: registry,
       aiStructurer: sharedAi,
       webSearchClient: sharedWebSearch,
+      bookSourceController: bookSourceController,
     );
     final readerSessionController = ReaderSessionController(
       libraryController: libraryController,
@@ -112,12 +134,18 @@ class AppContainer {
       statsStore: statsStore,
       progressDebounce: progressDebounce,
     );
+    final bookOrganizeController = BookOrganizeController(
+      libraryController: libraryController,
+      readerSessionController: readerSessionController,
+      aiStructurer: sharedAi,
+    );
     final audioPlayerController = AudioPlayerController(
       scriptAnalyzer: scriptAnalyzer,
     );
 
     await localeController.initialize();
     await settingsController.initialize();
+    await bookSourceController.initialize();
     await libraryController.initialize();
     await readerSessionController.initialize();
 
@@ -128,10 +156,15 @@ class AppContainer {
       searchController: searchController,
       readerSessionController: readerSessionController,
       audioPlayerController: audioPlayerController,
+      bookSourceController: bookSourceController,
+      bookOrganizeController: bookOrganizeController,
       catalogRegistry: registry,
       ownedAiStructurer: ownsAi ? sharedAi : null,
       ownedWebBookExtractor: ownsExtractor ? sharedExtractor : null,
       ownedWebSearchClient: ownsWebSearch ? sharedWebSearch : null,
+      ownedBookSourceClient: ownsBookSourceClient
+          ? sharedBookSourceClient
+          : null,
     );
   }
 
@@ -148,12 +181,20 @@ class AppContainer {
     ChangeNotifierProvider<AudioPlayerController>.value(
       value: audioPlayerController,
     ),
+    ChangeNotifierProvider<BookSourceController>.value(
+      value: bookSourceController,
+    ),
+    ChangeNotifierProvider<BookOrganizeController>.value(
+      value: bookOrganizeController,
+    ),
   ];
 
   void dispose() {
+    bookOrganizeController.dispose();
     readerSessionController.dispose();
     audioPlayerController.dispose();
     searchController.dispose();
+    bookSourceController.dispose();
     libraryController.dispose();
     settingsController.dispose();
     localeController.dispose();
@@ -161,5 +202,6 @@ class AppContainer {
     _ownedAiStructurer?.close();
     _ownedWebBookExtractor?.close();
     _ownedWebSearchClient?.close();
+    _ownedBookSourceClient?.close();
   }
 }

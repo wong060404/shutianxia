@@ -53,6 +53,7 @@ class CatalogBook {
       epubUrl != null || textUrl != null || webUrl != null;
 
   bool get isWebDiscovery => catalogId == 'web_discovery';
+  bool get isBookSource => catalogId == 'book_source';
 
   CatalogBook copyWith({
     String? title,

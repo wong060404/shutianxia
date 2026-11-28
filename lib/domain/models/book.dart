@@ -9,6 +9,7 @@ enum BookSource {
   wikisource,
   internetArchive,
   webImport,
+  bookSource,
   localEpub,
   localTxt,
   bookPack;
@@ -19,6 +20,7 @@ enum BookSource {
       'wikisource' => BookSource.wikisource,
       'internetArchive' => BookSource.internetArchive,
       'webImport' => BookSource.webImport,
+      'bookSource' => BookSource.bookSource,
       'localEpub' => BookSource.localEpub,
       'localTxt' => BookSource.localTxt,
       'bookPack' => BookSource.bookPack,
@@ -66,11 +68,12 @@ int countBookWords(String text) {
   return cjkMatches.length + latinTokens;
 }
 
-/// A single chapter whose [content] is immutable verbatim plain text
+/// A single chapter whose [content] is plain reading text
 /// (paragraphs separated by `\n\n`).
 ///
-/// AI title suggestions only update [title] while preserving [originalTitle]
-/// so users can restore the original title in one tap.
+/// AI title suggestions update [title] while preserving [originalTitle], and
+/// AI/rule book organization updates [content] while preserving
+/// [originalContent] so users can restore the verbatim original in one tap.
 @immutable
 class Chapter {
   const Chapter({
@@ -78,17 +81,21 @@ class Chapter {
     required this.title,
     required this.content,
     this.originalTitle,
+    this.originalContent,
   });
 
   final String id;
   final String title;
   final String? originalTitle;
   final String content;
+  final String? originalContent;
 
   int get characterCount => content.length;
   int get wordCount => countBookWords(content);
   bool get hasAiTitleOverride =>
       originalTitle != null && originalTitle != title;
+  bool get hasOrganizedContent =>
+      originalContent != null && originalContent != content;
 
   /// Returns a copy with an AI-suggested title while backing up the original
   /// title if it has not already been backed up. Never modifies [content].
@@ -102,6 +109,7 @@ class Chapter {
       title: cleaned,
       originalTitle: originalTitle ?? title,
       content: content,
+      originalContent: originalContent,
     );
   }
 
@@ -115,6 +123,37 @@ class Chapter {
       title: originalTitle!,
       originalTitle: null,
       content: content,
+      originalContent: originalContent,
+    );
+  }
+
+  /// Returns a copy with organized/cleaned [cleanedContent] while backing up
+  /// the verbatim original content if it has not already been backed up.
+  Chapter withOrganizedContent(String cleanedContent) {
+    final normalized = cleanedContent.trim();
+    if (normalized.isEmpty || normalized == content) {
+      return this;
+    }
+    return Chapter(
+      id: id,
+      title: title,
+      originalTitle: originalTitle,
+      content: normalized,
+      originalContent: originalContent ?? content,
+    );
+  }
+
+  /// Restores the chapter body to [originalContent] if an organized copy exists.
+  Chapter restoreOriginalContent() {
+    if (originalContent == null) {
+      return this;
+    }
+    return Chapter(
+      id: id,
+      title: title,
+      originalTitle: originalTitle,
+      content: originalContent!,
+      originalContent: null,
     );
   }
 
@@ -123,6 +162,7 @@ class Chapter {
     'title': title,
     if (originalTitle != null) 'originalTitle': originalTitle,
     'content': content,
+    if (originalContent != null) 'originalContent': originalContent,
   };
 
   factory Chapter.fromJson(Map<String, dynamic> json) {
@@ -137,6 +177,7 @@ class Chapter {
       title: title.isEmpty ? id : title,
       originalTitle: json['originalTitle'] as String?,
       content: content,
+      originalContent: json['originalContent'] as String?,
     );
   }
 }

@@ -3,25 +3,32 @@ import 'package:flutter/foundation.dart';
 import '../data/remote/ai_client.dart';
 import '../data/remote/catalog_registry.dart';
 import '../data/remote/web_search_client.dart';
+import '../domain/booksource/book_source_model.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/catalog_book.dart';
 import '../domain/services/catalog_client.dart';
+import 'book_source_controller.dart';
 import 'settings_controller.dart';
 
-/// Manages unified multi-catalog and AI-assisted book discovery state
-/// independently from Library and Reader state so search loading/errors never
-/// clobber other screens.
+/// Indicates which discovery tier produced the current search results.
+enum SearchSourceStage { none, bookSource, onlineFallback, onlineDirect }
+
+/// Manages unified book-source-first, multi-catalog, and AI-assisted book
+/// discovery state independently from Library and Reader state so search
+/// loading/errors never clobber other screens.
 class CatalogSearchController extends ChangeNotifier {
   CatalogSearchController({
     required CatalogRegistry registry,
     this._aiStructurer,
     this._webSearchClient,
+    this._bookSourceController,
   }) : _registry = registry,
        _activeCatalogId = registry.defaultClient.catalogId;
 
   final CatalogRegistry _registry;
   final AiStructurer? _aiStructurer;
   final WebSearchApiClient? _webSearchClient;
+  final BookSourceController? _bookSourceController;
 
   String _activeCatalogId;
   String? _sourceFilter;
@@ -32,6 +39,8 @@ class CatalogSearchController extends ChangeNotifier {
   bool _isSearching = false;
   bool _isLoadingMore = false;
   bool _usedAiDiscovery = false;
+  SearchSourceStage _searchStage = SearchSourceStage.none;
+  String? _searchStatusLabel;
   String? _aiSummaryHint;
   String? _aiConsentRequiredHost;
   String? _partialWarning;
@@ -68,6 +77,8 @@ class CatalogSearchController extends ChangeNotifier {
   bool get isSearching => _isSearching;
   bool get isLoadingMore => _isLoadingMore;
   bool get usedAiDiscovery => _usedAiDiscovery;
+  SearchSourceStage get searchStage => _searchStage;
+  String? get searchStatusLabel => _searchStatusLabel;
   String? get aiSummaryHint => _aiSummaryHint;
   String? get aiConsentRequiredHost => _aiConsentRequiredHost;
   String? get partialWarning => _partialWarning;
@@ -117,23 +128,27 @@ class CatalogSearchController extends ChangeNotifier {
         trimmed.startsWith('www.');
   }
 
-  /// Searches all registered public-domain catalogs in parallel (with per-source
-  /// error isolation), or creates a direct public web candidate if [query] is a
-  /// pasted URL.
+  /// Searches built-in book sources first (when configured & enabled), and
+  /// falls back to public-domain catalogs if no book-source hits are found.
+  /// Pasted URLs go straight to direct public web extraction.
   Future<void> search(
     String query, {
     bool preferTraditional = true,
     SettingsController? settingsController,
+    bool skipBookSources = false,
   }) async {
     final token = ++_requestToken;
     _query = query.trim();
     _isSearching = true;
     _isLoadingMore = false;
     _usedAiDiscovery = false;
+    _searchStage = SearchSourceStage.none;
+    _searchStatusLabel = null;
     _aiSummaryHint = null;
     _aiConsentRequiredHost = null;
     _partialWarning = null;
     _error = null;
+    _sourceFilter = null;
     _nextCursors.clear();
     _safeNotify();
 
@@ -142,6 +157,36 @@ class CatalogSearchController extends ChangeNotifier {
         _handleDirectUrlQuery(_query, token: token);
         return;
       }
+
+      // Stage 1: Prioritize built-in `shuyuan` book sources when enabled.
+      var fellBackFromBookSources = false;
+      if (!skipBookSources && _hasActiveBookSources && _query.isNotEmpty) {
+        final sourceBooks = await _searchBuiltInBookSources(
+          query: _query,
+          token: token,
+          preferTraditional: preferTraditional,
+        );
+        if (token != _requestToken || _disposed) {
+          return;
+        }
+        if (sourceBooks.isNotEmpty) {
+          _results = _dedupeAndRank(sourceBooks);
+          _searchStage = SearchSourceStage.bookSource;
+          _searchStatusLabel = null;
+          _aiSummaryHint = preferTraditional
+              ? '已優先從內建書源找到 ${_results.length} 本書（如需全網結果可點下方「改用網路搜尋」）'
+              : '已优先从内置书源找到 ${_results.length} 本书（如需全网结果可点下方“改用网络搜索”）';
+          return;
+        }
+        fellBackFromBookSources = true;
+      }
+
+      // Stage 2: Online catalog search (automatic fallback when book sources
+      // yielded no matches, or direct when book sources are disabled/skipped).
+      _searchStatusLabel = preferTraditional
+          ? (fellBackFromBookSources ? '內建書源暫無結果，正在轉往網路書庫搜尋…' : '正在檢索網路書庫…')
+          : (fellBackFromBookSources ? '内置书源暂无结果，正在转往网络书库搜索…' : '正在检索网络书库…');
+      _safeNotify();
 
       final outcome = await _searchCatalogsParallel(
         query: _query,
@@ -152,6 +197,14 @@ class CatalogSearchController extends ChangeNotifier {
       }
 
       _results = _dedupeAndRank(outcome.items);
+      _searchStage = fellBackFromBookSources
+          ? SearchSourceStage.onlineFallback
+          : SearchSourceStage.onlineDirect;
+      if (fellBackFromBookSources && _results.isNotEmpty) {
+        _aiSummaryHint = preferTraditional
+            ? '內建書源暫未找到相符書籍，已自動為您轉往網路搜尋。'
+            : '内置书源暂未找到相符书籍，已自动为您转往网络搜索。';
+      }
       _nextCursors
         ..clear()
         ..addAll(outcome.nextCursors);
@@ -178,25 +231,140 @@ class CatalogSearchController extends ChangeNotifier {
     } finally {
       if (token == _requestToken && !_disposed) {
         _isSearching = false;
+        _searchStatusLabel = null;
         _safeNotify();
       }
     }
   }
 
-  /// Dual-mode AI-assisted discovery:
-  /// - Performs a synchronous Apple 5.1.2(i) host consent pre-check BEFORE
-  ///   starting network I/O so the consent dialog pops up immediately instead of
-  ///   waiting for overseas catalog timeouts.
-  /// - Queries public-domain catalogs in parallel with BYOK AI query planning
-  ///   (including native web search for Qwen / Zhipu GLM / Kimi / Perplexity /
-  ///   OpenRouter `:online`) and optional Search APIs (Bocha / Zhipu / Tavily /
-  ///   Brave).
+  /// Priority two-stage book discovery:
+  /// 1. **Built-in `shuyuan` book sources FIRST**: if enabled executable book
+  ///    sources return >= 1 result, returns immediately WITHOUT calling online
+  ///    catalogs, BYOK AI, or external Web Search APIs.
+  /// 2. **Automatic online + AI fallback**: ONLY when built-in book sources
+  ///    return 0 matches (or [skipBookSources] is explicitly true), executes
+  ///    online public-domain catalogs + BYOK AI query planning + Search APIs
+  ///    with Apple 5.1.2(i) host consent enforcement.
   Future<void> searchWithAi({
     required String query,
     required SettingsController settingsController,
     required bool preferTraditional,
+    bool skipBookSources = false,
   }) async {
     final trimmed = query.trim();
+    if (trimmed.isEmpty || looksLikeUrl(trimmed)) {
+      return search(
+        trimmed,
+        preferTraditional: preferTraditional,
+        settingsController: settingsController,
+        skipBookSources: true,
+      );
+    }
+
+    // Stage 1: Built-in `shuyuan` book sources FIRST!
+    var fellBackFromBookSources = false;
+    if (!skipBookSources && _hasActiveBookSources) {
+      final token = ++_requestToken;
+      _query = trimmed;
+      _isSearching = true;
+      _isLoadingMore = false;
+      _usedAiDiscovery = false;
+      _searchStage = SearchSourceStage.none;
+      _searchStatusLabel = preferTraditional ? '正在優先搜尋內建書源…' : '正在优先搜索内置书源…';
+      _aiSummaryHint = null;
+      _aiConsentRequiredHost = null;
+      _partialWarning = null;
+      _error = null;
+      _sourceFilter = null;
+      _nextCursors.clear();
+      _safeNotify();
+
+      final sourceBooks = await _searchBuiltInBookSources(
+        query: trimmed,
+        token: token,
+        preferTraditional: preferTraditional,
+      );
+      if (token != _requestToken || _disposed) {
+        return;
+      }
+      if (sourceBooks.isNotEmpty) {
+        _results = _dedupeAndRank(sourceBooks);
+        _searchStage = SearchSourceStage.bookSource;
+        _isSearching = false;
+        _searchStatusLabel = null;
+        _aiSummaryHint = preferTraditional
+            ? '已優先從內建書源找到 ${_results.length} 本書（未觸發網路搜尋；如需可點下方「改用網路搜尋」）'
+            : '已优先从内置书源找到 ${_results.length} 本书（未触发网络搜索；如需可点下方“改用网络搜索”）';
+        _safeNotify();
+        return;
+      }
+      fellBackFromBookSources = true;
+      // Continue directly into Stage 2 online/AI fallback.
+    }
+
+    return _runOnlineAndAiSearch(
+      trimmed: trimmed,
+      settingsController: settingsController,
+      preferTraditional: preferTraditional,
+      fellBackFromBookSources: fellBackFromBookSources,
+    );
+  }
+
+  /// Explicitly runs online catalogs + BYOK AI search, bypassing built-in book
+  /// sources (used when the user clicks "改用網路搜尋 / AI 找書").
+  Future<void> searchOnlineFallback({
+    required SettingsController settingsController,
+    required bool preferTraditional,
+  }) async {
+    final trimmed = _query.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    return searchWithAi(
+      query: trimmed,
+      settingsController: settingsController,
+      preferTraditional: preferTraditional,
+      skipBookSources: true,
+    );
+  }
+
+  bool get _hasActiveBookSources =>
+      _bookSourceController != null &&
+      _bookSourceController.enabledExecutableCount > 0;
+
+  Future<List<CatalogBook>> _searchBuiltInBookSources({
+    required String query,
+    required int token,
+    required bool preferTraditional,
+  }) async {
+    final controller = _bookSourceController;
+    if (controller == null) {
+      return const [];
+    }
+    final hits = await controller.searchEnabledSources(
+      query,
+      isCancelled: () => token != _requestToken || _disposed,
+      onProgress: (p) {
+        if (token != _requestToken || _disposed) {
+          return;
+        }
+        _searchStatusLabel = preferTraditional
+            ? '正在優先搜尋內建書源（已掃描 ${p.scannedCount}/${p.totalPlanned}，找到 ${p.hitsFound} 本）…'
+            : '正在优先搜索内置书源（已扫描 ${p.scannedCount}/${p.totalPlanned}，找到 ${p.hitsFound} 本）…';
+        _safeNotify();
+      },
+    );
+    return hits
+        .map((h) => _toBookSourceCatalogBook(h, preferTraditional))
+        .toList();
+  }
+
+  Future<void> _runOnlineAndAiSearch({
+    required String trimmed,
+    required SettingsController settingsController,
+    required bool preferTraditional,
+    required bool fellBackFromBookSources,
+  }) async {
     final settings = settingsController.settings;
     final canUseAi =
         trimmed.isNotEmpty &&
@@ -212,11 +380,22 @@ class CatalogSearchController extends ChangeNotifier {
         _webSearchClient != null;
 
     if (!canUseAi && !canUseWebSearchApi) {
-      return search(
+      await search(
         trimmed,
         preferTraditional: preferTraditional,
         settingsController: settingsController,
+        skipBookSources: true,
       );
+      if (fellBackFromBookSources && !_disposed) {
+        _searchStage = SearchSourceStage.onlineFallback;
+        if (_results.isNotEmpty && _aiSummaryHint == null) {
+          _aiSummaryHint = preferTraditional
+              ? '內建書源暫未找到相符書籍，已自動為您轉往網路搜尋。'
+              : '内置书源暂未找到相符书籍，已自动为您转往网络搜索。';
+        }
+        _safeNotify();
+      }
+      return;
     }
 
     // Synchronous Apple 5.1.2(i) host consent pre-check BEFORE firing any
@@ -232,6 +411,7 @@ class CatalogSearchController extends ChangeNotifier {
           _partialWarning = null;
           _aiConsentRequiredHost = targetHost;
           _isSearching = false;
+          _searchStatusLabel = null;
           _safeNotify();
           return;
         }
@@ -239,6 +419,7 @@ class CatalogSearchController extends ChangeNotifier {
         _query = trimmed;
         _error = e.message;
         _isSearching = false;
+        _searchStatusLabel = null;
         _safeNotify();
         return;
       }
@@ -249,10 +430,25 @@ class CatalogSearchController extends ChangeNotifier {
     _isSearching = true;
     _isLoadingMore = false;
     _usedAiDiscovery = false;
-    _aiSummaryHint = null;
+    _searchStage = fellBackFromBookSources
+        ? SearchSourceStage.onlineFallback
+        : SearchSourceStage.onlineDirect;
+    _searchStatusLabel = preferTraditional
+        ? (fellBackFromBookSources
+              ? '內建書源暫無結果，正在自動轉往網路與 AI 搜尋…'
+              : '正在透過網路與 AI 搜尋…')
+        : (fellBackFromBookSources
+              ? '内置书源暂无结果，正在自动转往网络与 AI 搜索…'
+              : '正在通过网络与 AI 搜索…');
+    _aiSummaryHint = fellBackFromBookSources
+        ? (preferTraditional
+              ? '內建書源暫未找到相符書籍，已自動為您轉往網路搜尋。'
+              : '内置书源暂未找到相符书籍，已自动为您转往网络搜索。')
+        : null;
     _aiConsentRequiredHost = null;
     _partialWarning = null;
     _error = null;
+    _sourceFilter = null;
     _nextCursors.clear();
     _safeNotify();
 
@@ -427,6 +623,7 @@ class CatalogSearchController extends ChangeNotifier {
     } finally {
       if (token == _requestToken && !_disposed) {
         _isSearching = false;
+        _searchStatusLabel = null;
         _safeNotify();
       }
     }
@@ -528,6 +725,8 @@ class CatalogSearchController extends ChangeNotifier {
     _isSearching = false;
     _isLoadingMore = false;
     _usedAiDiscovery = false;
+    _searchStage = SearchSourceStage.none;
+    _searchStatusLabel = null;
     _aiSummaryHint = null;
     _aiConsentRequiredHost = null;
     _partialWarning = null;
@@ -720,6 +919,31 @@ class CatalogSearchController extends ChangeNotifier {
         .replaceAll('查詢失敗', '查询失败');
   }
 
+  static CatalogBook _toBookSourceCatalogBook(
+    BookSourceSearchHit hit,
+    bool preferTraditional,
+  ) {
+    final descParts = <String>[
+      if (hit.kind.isNotEmpty) hit.kind,
+      if (hit.lastChapter.isNotEmpty)
+        (preferTraditional ? '最新：${hit.lastChapter}' : '最新：${hit.lastChapter}'),
+      if (hit.intro.isNotEmpty) hit.intro,
+    ];
+    return CatalogBook(
+      catalogId: 'book_source',
+      externalId: '${hit.sourceId}|${hit.bookUrl}',
+      title: hit.bookName,
+      authors: hit.author.isEmpty ? const [] : [hit.author],
+      languages: [preferTraditional ? 'zh-Hant' : 'zh-Hans'],
+      copyright: null,
+      webUrl: hit.bookUrl,
+      description: descParts.join(' · '),
+      discoveredByAi: false,
+      sourceUrl: hit.sourceId,
+      sourceName: hit.sourceName,
+    );
+  }
+
   static CatalogBook _toWebDiscoveryBook(
     AiDiscoveredWebCandidate candidate,
     bool preferTraditional,
@@ -758,15 +982,16 @@ class CatalogSearchController extends ChangeNotifier {
       deduped.add(item);
     }
 
-    // Preserve deterministic catalog order: Wikisource -> Internet Archive ->
-    // Gutenberg -> Web Discovery (keeping relative relevance within each group).
+    // Preserve deterministic catalog order: Book Source -> Wikisource ->
+    // Internet Archive -> Gutenberg -> Web Discovery.
     int priorityOf(CatalogBook book) {
       return switch (book.catalogId) {
-        'wikisource' => 0,
-        'internet_archive' => 1,
-        'gutenberg' => 2,
-        'web_discovery' => 3,
-        _ => 4,
+        'book_source' => 0,
+        'wikisource' => 1,
+        'internet_archive' => 2,
+        'gutenberg' => 3,
+        'web_discovery' => 4,
+        _ => 5,
       };
     }
 

@@ -836,6 +836,135 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get discoverLocalReadFailed =>
       '無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。';
+
+  @override
+  String discoverBookSourcesChip(int enabled, int total) {
+    return '書源（$enabled/$total）';
+  }
+
+  @override
+  String get discoverSourceBookSource => '內建書源';
+
+  @override
+  String get discoverBookSourceBadge => '內建書源';
+
+  @override
+  String get discoverImportBookSourceAction => '書源匯入';
+
+  @override
+  String get discoverFallbackOnlineButton => '改用網路搜尋';
+
+  @override
+  String get bookSourceScreenTitle => '內建書源管理';
+
+  @override
+  String get bookSourceSearchHint => '篩選書源名稱、分組或網址';
+
+  @override
+  String bookSourceSummaryBanner(int total, int executable, int enabled) {
+    return '已內建 $total 條書源，其中 $executable 條支援直連規則引擎（目前啟用 $enabled 條）。搜尋時將優先從已啟用書源查找，查無結果再自動轉往網路搜尋。';
+  }
+
+  @override
+  String get bookSourceFilterExecutable => '可直接檢索';
+
+  @override
+  String get bookSourceFilterAll => '全部書源';
+
+  @override
+  String get bookSourceFilterEnabled => '已啟用';
+
+  @override
+  String get bookSourceEnableAllAction => '啟用全部可用';
+
+  @override
+  String get bookSourceDisableAllAction => '全部停用';
+
+  @override
+  String get bookSourceCompatExecutable => '支援直連檢索';
+
+  @override
+  String get bookSourceCompatJs => '需 JS 腳本（自動跳過）';
+
+  @override
+  String get bookSourceCompatLogin => '需帳號登入（自動跳過）';
+
+  @override
+  String get bookSourceCompatNonText => '非文字書源（自動跳過）';
+
+  @override
+  String get bookSourceCompatMissing => '規則不完整（自動跳過）';
+
+  @override
+  String get bookSourceEmptyFilter => '找不到符合條件的書源。';
+
+  @override
+  String get organizeCardTitle => '書本整理（去廣告與流暢排版）';
+
+  @override
+  String get organizeCardDesc =>
+      '使用您加入的 API Key 與規則引擎去除廣告、網址浮水印、求票提示並修復異常斷行與標點，不改寫原文情節，並保留原文供隨時一鍵還原。';
+
+  @override
+  String organizeStatusCount(int organized, int total) {
+    return '已整理 $organized / $total 章';
+  }
+
+  @override
+  String get organizeStartButton => '整理書本正文';
+
+  @override
+  String get organizeCancelButton => '中止整理';
+
+  @override
+  String get organizeRestoreButton => '還原原始正文';
+
+  @override
+  String organizeProgressLabel(int done, int total, String title) {
+    return '正在整理第 $done/$total 章：$title';
+  }
+
+  @override
+  String get organizeSheetTitle => '選擇書本整理範圍與方式';
+
+  @override
+  String get organizeScopeCurrent => '僅整理目前閱讀章節';
+
+  @override
+  String get organizeScopeUnorganized => '整理尚未整理的章節';
+
+  @override
+  String get organizeScopeAll => '重新整理全書章節';
+
+  @override
+  String get organizeUseAiToggleTitle => '使用已設定的 AI API Key 深度整理';
+
+  @override
+  String get organizeUseAiToggleSubtitle =>
+      '開啟後會將章節片段交由您的遠端 AI 去除隱藏廣告並優化流暢度；關閉則僅使用本地規則快速整理。';
+
+  @override
+  String get organizeAiNotReadyHint =>
+      '尚未啟用 AI API Key，目前將改用本地規則為您去除常見廣告與修復異常斷行。';
+
+  @override
+  String get organizeConsentTitle => '確認傳送章節正文進行 AI 整理';
+
+  @override
+  String organizeConsentBody(String host) {
+    return '書本整理功能會將所選章節的正文片段傳送至您自行設定的遠端 AI 主機（$host），僅用於去除廣告雜訊與修復斷行標點，不會改寫劇情，且原始正文會完整保留於本機供您隨時還原。是否同意？';
+  }
+
+  @override
+  String get organizeConfirmStart => '開始整理';
+
+  @override
+  String organizeRestoredToast(int count) {
+    return '已還原 $count 個章節的原始正文。';
+  }
+
+  @override
+  String get readerOrganizeChapterTooltip => '整理本章正文';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1669,6 +1798,135 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get discoverLocalReadFailed =>
       '无法读取所选文件（若文件位于 iCloud 云盘，请先在“文件”App 下载至本机后再导入）。';
+
+  @override
+  String discoverBookSourcesChip(int enabled, int total) {
+    return '书源（$enabled/$total）';
+  }
+
+  @override
+  String get discoverSourceBookSource => '内置书源';
+
+  @override
+  String get discoverBookSourceBadge => '内置书源';
+
+  @override
+  String get discoverImportBookSourceAction => '书源导入';
+
+  @override
+  String get discoverFallbackOnlineButton => '改用网络搜索';
+
+  @override
+  String get bookSourceScreenTitle => '内置书源管理';
+
+  @override
+  String get bookSourceSearchHint => '筛选书源名称、分组或网址';
+
+  @override
+  String bookSourceSummaryBanner(int total, int executable, int enabled) {
+    return '已内置 $total 条书源，其中 $executable 条支持直连规则引擎（当前启用 $enabled 条）。搜索时将优先从已启用书源查找，查无结果再自动转往网络搜索。';
+  }
+
+  @override
+  String get bookSourceFilterExecutable => '可直接检索';
+
+  @override
+  String get bookSourceFilterAll => '全部书源';
+
+  @override
+  String get bookSourceFilterEnabled => '已启用';
+
+  @override
+  String get bookSourceEnableAllAction => '启用全部可用';
+
+  @override
+  String get bookSourceDisableAllAction => '全部停用';
+
+  @override
+  String get bookSourceCompatExecutable => '支持直连检索';
+
+  @override
+  String get bookSourceCompatJs => '需 JS 脚本（自动跳过）';
+
+  @override
+  String get bookSourceCompatLogin => '需账号登录（自动跳过）';
+
+  @override
+  String get bookSourceCompatNonText => '非文字书源（自动跳过）';
+
+  @override
+  String get bookSourceCompatMissing => '规则不完整（自动跳过）';
+
+  @override
+  String get bookSourceEmptyFilter => '找不到符合条件的书源。';
+
+  @override
+  String get organizeCardTitle => '书本整理（去广告与流畅排版）';
+
+  @override
+  String get organizeCardDesc =>
+      '使用您加入的 API Key 与规则引擎去除广告、网址水印、求票提示并修复异常断行与标点，不改写原文情节，并保留原文供随时一键还原。';
+
+  @override
+  String organizeStatusCount(int organized, int total) {
+    return '已整理 $organized / $total 章';
+  }
+
+  @override
+  String get organizeStartButton => '整理书本正文';
+
+  @override
+  String get organizeCancelButton => '中止整理';
+
+  @override
+  String get organizeRestoreButton => '还原原始正文';
+
+  @override
+  String organizeProgressLabel(int done, int total, String title) {
+    return '正在整理第 $done/$total 章：$title';
+  }
+
+  @override
+  String get organizeSheetTitle => '选择书本整理范围与方式';
+
+  @override
+  String get organizeScopeCurrent => '仅整理当前阅读章节';
+
+  @override
+  String get organizeScopeUnorganized => '整理尚未整理的章节';
+
+  @override
+  String get organizeScopeAll => '重新整理全书章节';
+
+  @override
+  String get organizeUseAiToggleTitle => '使用已设置的 AI API Key 深度整理';
+
+  @override
+  String get organizeUseAiToggleSubtitle =>
+      '开启后会将章节片段交由您的远程 AI 去除隐藏广告并优化流畅度；关闭则仅使用本地规则快速整理。';
+
+  @override
+  String get organizeAiNotReadyHint =>
+      '尚未启用 AI API Key，目前将改用本地规则为您去除常见广告与修复异常断行。';
+
+  @override
+  String get organizeConsentTitle => '确认发送章节正文进行 AI 整理';
+
+  @override
+  String organizeConsentBody(String host) {
+    return '书本整理功能会将所选章节的正文片段发送至您自行设置的远程 AI 主机（$host），仅用于去除广告杂讯与修复断行标点，不会改写剧情，且原始正文会完整保留于本机供您随时还原。是否同意？';
+  }
+
+  @override
+  String get organizeConfirmStart => '开始整理';
+
+  @override
+  String organizeRestoredToast(int count) {
+    return '已还原 $count 个章节的原始正文。';
+  }
+
+  @override
+  String get readerOrganizeChapterTooltip => '整理本章正文';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2502,4 +2760,133 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get discoverLocalReadFailed =>
       '無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。';
+
+  @override
+  String discoverBookSourcesChip(int enabled, int total) {
+    return '書源（$enabled/$total）';
+  }
+
+  @override
+  String get discoverSourceBookSource => '內建書源';
+
+  @override
+  String get discoverBookSourceBadge => '內建書源';
+
+  @override
+  String get discoverImportBookSourceAction => '書源匯入';
+
+  @override
+  String get discoverFallbackOnlineButton => '改用網路搜尋';
+
+  @override
+  String get bookSourceScreenTitle => '內建書源管理';
+
+  @override
+  String get bookSourceSearchHint => '篩選書源名稱、分組或網址';
+
+  @override
+  String bookSourceSummaryBanner(int total, int executable, int enabled) {
+    return '已內建 $total 條書源，其中 $executable 條支援直連規則引擎（目前啟用 $enabled 條）。搜尋時將優先從已啟用書源查找，查無結果再自動轉往網路搜尋。';
+  }
+
+  @override
+  String get bookSourceFilterExecutable => '可直接檢索';
+
+  @override
+  String get bookSourceFilterAll => '全部書源';
+
+  @override
+  String get bookSourceFilterEnabled => '已啟用';
+
+  @override
+  String get bookSourceEnableAllAction => '啟用全部可用';
+
+  @override
+  String get bookSourceDisableAllAction => '全部停用';
+
+  @override
+  String get bookSourceCompatExecutable => '支援直連檢索';
+
+  @override
+  String get bookSourceCompatJs => '需 JS 腳本（自動跳過）';
+
+  @override
+  String get bookSourceCompatLogin => '需帳號登入（自動跳過）';
+
+  @override
+  String get bookSourceCompatNonText => '非文字書源（自動跳過）';
+
+  @override
+  String get bookSourceCompatMissing => '規則不完整（自動跳過）';
+
+  @override
+  String get bookSourceEmptyFilter => '找不到符合條件的書源。';
+
+  @override
+  String get organizeCardTitle => '書本整理（去廣告與流暢排版）';
+
+  @override
+  String get organizeCardDesc =>
+      '使用您加入的 API Key 與規則引擎去除廣告、網址浮水印、求票提示並修復異常斷行與標點，不改寫原文情節，並保留原文供隨時一鍵還原。';
+
+  @override
+  String organizeStatusCount(int organized, int total) {
+    return '已整理 $organized / $total 章';
+  }
+
+  @override
+  String get organizeStartButton => '整理書本正文';
+
+  @override
+  String get organizeCancelButton => '中止整理';
+
+  @override
+  String get organizeRestoreButton => '還原原始正文';
+
+  @override
+  String organizeProgressLabel(int done, int total, String title) {
+    return '正在整理第 $done/$total 章：$title';
+  }
+
+  @override
+  String get organizeSheetTitle => '選擇書本整理範圍與方式';
+
+  @override
+  String get organizeScopeCurrent => '僅整理目前閱讀章節';
+
+  @override
+  String get organizeScopeUnorganized => '整理尚未整理的章節';
+
+  @override
+  String get organizeScopeAll => '重新整理全書章節';
+
+  @override
+  String get organizeUseAiToggleTitle => '使用已設定的 AI API Key 深度整理';
+
+  @override
+  String get organizeUseAiToggleSubtitle =>
+      '開啟後會將章節片段交由您的遠端 AI 去除隱藏廣告並優化流暢度；關閉則僅使用本地規則快速整理。';
+
+  @override
+  String get organizeAiNotReadyHint =>
+      '尚未啟用 AI API Key，目前將改用本地規則為您去除常見廣告與修復異常斷行。';
+
+  @override
+  String get organizeConsentTitle => '確認傳送章節正文進行 AI 整理';
+
+  @override
+  String organizeConsentBody(String host) {
+    return '書本整理功能會將所選章節的正文片段傳送至您自行設定的遠端 AI 主機（$host），僅用於去除廣告雜訊與修復斷行標點，不會改寫劇情，且原始正文會完整保留於本機供您隨時還原。是否同意？';
+  }
+
+  @override
+  String get organizeConfirmStart => '開始整理';
+
+  @override
+  String organizeRestoredToast(int count) {
+    return '已還原 $count 個章節的原始正文。';
+  }
+
+  @override
+  String get readerOrganizeChapterTooltip => '整理本章正文';
 }

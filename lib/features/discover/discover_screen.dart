@@ -16,14 +16,17 @@ import '../../data/parsers/text_file_parser.dart' show maxPlainTextImportBytes;
 import '../../domain/models/catalog_book.dart';
 import '../../domain/services/license_gate.dart';
 import '../../l10n/app_localizations.dart';
+import '../../state/book_source_controller.dart';
 import '../../state/library_controller.dart';
 import '../../state/locale_controller.dart';
 import '../../state/search_controller.dart';
 import '../../state/settings_controller.dart';
 import '../book/book_detail_screen.dart';
+import '../book_source/book_source_screen.dart';
 
-/// Polished AI Discovery, Multi-Catalog & Local Import screen in ShuTianXia's
-/// cohesive 「宣紙墨韻 · 現代東方書房」 visual style (zero WebView).
+/// Polished Book-Source-First, AI Discovery, Multi-Catalog & Local Import
+/// screen in ShuTianXia's cohesive 「宣紙墨韻 · 現代東方書房」 visual style
+/// (zero WebView).
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key, this.onImported, this.onOpenSettings});
 
@@ -63,25 +66,56 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return;
     }
 
+    await _maybeHandleAiConsentPrompt(query: rawQuery, skipBookSources: false);
+  }
+
+  Future<void> _runOnlineFallback() async {
+    final search = context.read<CatalogSearchController>();
+    final settings = context.read<SettingsController>();
+    final preferTraditional = _preferTraditional(context);
+
+    await search.searchOnlineFallback(
+      settingsController: settings,
+      preferTraditional: preferTraditional,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    await _maybeHandleAiConsentPrompt(
+      query: search.query,
+      skipBookSources: true,
+    );
+  }
+
+  Future<void> _maybeHandleAiConsentPrompt({
+    required String query,
+    required bool skipBookSources,
+  }) async {
+    final search = context.read<CatalogSearchController>();
+    final settings = context.read<SettingsController>();
+    final preferTraditional = _preferTraditional(context);
     final host = search.aiConsentRequiredHost;
-    if (host != null) {
-      final approved = await _confirmAiSearchConsent(host);
+    if (host == null) {
+      return;
+    }
+    final approved = await _confirmAiSearchConsent(host);
+    if (!mounted) {
+      return;
+    }
+    if (approved) {
+      await settings.grantAiConsentForHost(host);
       if (!mounted) {
         return;
       }
-      if (approved) {
-        await settings.grantAiConsentForHost(host);
-        if (!mounted) {
-          return;
-        }
-        await search.searchWithAi(
-          query: rawQuery,
-          settingsController: settings,
-          preferTraditional: preferTraditional,
-        );
-      } else {
-        search.clearAiConsentPrompt();
-      }
+      await search.searchWithAi(
+        query: query,
+        settingsController: settings,
+        preferTraditional: preferTraditional,
+        skipBookSources: skipBookSources,
+      );
+    } else {
+      search.clearAiConsentPrompt();
     }
   }
 
@@ -193,6 +227,48 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Future<void> _handleCatalogImport(CatalogBook candidate) async {
     final library = context.read<LibraryController>();
     final preferTraditional = _preferTraditional(context);
+
+    if (candidate.isBookSource) {
+      final sourceController = context.read<BookSourceController>();
+      final source = sourceController.findById(candidate.sourceUrl);
+      if (source == null) {
+        return;
+      }
+      final settings = context.read<SettingsController>();
+      var outcome = await library.importBookSourceBook(
+        candidate: candidate,
+        source: source,
+        preferTraditional: preferTraditional,
+        settingsController: settings,
+      );
+      if (!mounted) return;
+
+      if (outcome.isDuplicate) {
+        final dup = outcome.duplicateOf!;
+        final importCopy = await _askDuplicateAction(dup.title, dup.id);
+        if (!mounted || importCopy == null) return;
+        if (!importCopy) {
+          await Navigator.of(context).push(
+            FadeSlidePageRoute<void>(
+              builder: (_) => BookDetailScreen(bookId: dup.id),
+            ),
+          );
+          return;
+        }
+        outcome = await library.importBookSourceBook(
+          candidate: candidate,
+          source: source,
+          preferTraditional: preferTraditional,
+          settingsController: settings,
+          allowDuplicate: true,
+        );
+      }
+
+      if (mounted && outcome.isSuccess) {
+        widget.onImported?.call();
+      }
+      return;
+    }
 
     if (candidate.isWebDiscovery) {
       final url = candidate.webUrl ?? candidate.sourceUrl;
@@ -446,6 +522,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final scheme = theme.colorScheme;
     final search = context.watch<CatalogSearchController>();
     final settings = context.watch<SettingsController>();
+    final bookSources = context.watch<BookSourceController>();
     final isImporting = context.select<LibraryController, bool>(
       (c) => c.isImporting,
     );
@@ -502,6 +579,22 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               spacing: 8,
               runSpacing: 6,
               children: [
+                ActionChip(
+                  avatar: const Icon(Icons.menu_book_outlined, size: 16),
+                  label: Text(
+                    l10n.discoverBookSourcesChip(
+                      bookSources.enabledExecutableCount,
+                      bookSources.totalCount,
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      FadeSlidePageRoute<void>(
+                        builder: (_) => const BookSourceScreen(),
+                      ),
+                    );
+                  },
+                ),
                 ChoiceChip(
                   label: Text(l10n.discoverFilterChinese),
                   selected: search.languageFilter == 'zh',
@@ -524,20 +617,34 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         .read<CatalogSearchController>()
                         .setSourceFilter(null),
                   ),
-                  ChoiceChip(
-                    label: Text(l10n.discoverSourceWikisource),
-                    selected: search.sourceFilter == 'wikisource',
-                    onSelected: (_) => context
-                        .read<CatalogSearchController>()
-                        .setSourceFilter('wikisource'),
-                  ),
-                  ChoiceChip(
-                    label: Text(l10n.discoverSourceArchive),
-                    selected: search.sourceFilter == 'archive_group',
-                    onSelected: (_) => context
-                        .read<CatalogSearchController>()
-                        .setSourceFilter('archive_group'),
-                  ),
+                  if (search.results.any((b) => b.isBookSource))
+                    ChoiceChip(
+                      label: Text(l10n.discoverSourceBookSource),
+                      selected: search.sourceFilter == 'book_source',
+                      onSelected: (_) => context
+                          .read<CatalogSearchController>()
+                          .setSourceFilter('book_source'),
+                    ),
+                  if (search.results.any((b) => b.catalogId == 'wikisource'))
+                    ChoiceChip(
+                      label: Text(l10n.discoverSourceWikisource),
+                      selected: search.sourceFilter == 'wikisource',
+                      onSelected: (_) => context
+                          .read<CatalogSearchController>()
+                          .setSourceFilter('wikisource'),
+                    ),
+                  if (search.results.any(
+                    (b) =>
+                        b.catalogId == 'internet_archive' ||
+                        b.catalogId == 'gutenberg',
+                  ))
+                    ChoiceChip(
+                      label: Text(l10n.discoverSourceArchive),
+                      selected: search.sourceFilter == 'archive_group',
+                      onSelected: (_) => context
+                          .read<CatalogSearchController>()
+                          .setSourceFilter('archive_group'),
+                    ),
                   if (search.results.any((b) => b.isWebDiscovery))
                     ChoiceChip(
                       label: Text(l10n.discoverSourceWeb),
@@ -590,6 +697,26 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     ),
                   ],
                 ),
+                if (search.searchStage == SearchSourceStage.bookSource &&
+                    search.query.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: search.isSearching
+                            ? null
+                            : _runOnlineFallback,
+                        icon: const Icon(Icons.public, size: 16),
+                        label: Text(l10n.discoverFallbackOnlineButton),
+                      ),
+                    ],
+                  ),
+                ],
                 if (!aiReady && widget.onOpenSettings != null) ...[
                   const SizedBox(height: 6),
                   Align(
@@ -657,6 +784,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     const SizedBox(height: 6),
                     Text(
                       importProgressLabel,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ] else if (search.isSearching &&
+                      search.searchStatusLabel != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      search.searchStatusLabel!,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.primary,
                       ),
@@ -771,15 +907,22 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isBookSource = book.isBookSource;
     final isWeb = book.isWebDiscovery;
-    final decision = isWeb ? null : _gate.evaluateCatalogBook(book);
-    final canDownload = isWeb
+    final decision = (isWeb || isBookSource)
+        ? null
+        : _gate.evaluateCatalogBook(book);
+    final canDownload = (isWeb || isBookSource)
         ? book.hasDownloadableFormat
         : (decision!.canImportFullText && book.hasDownloadableFormat);
 
     final actionLabel = !canDownload
         ? l10n.discoverRestrictedAction
-        : (isWeb ? l10n.discoverImportWebAction : l10n.discoverImportAction);
+        : (isBookSource
+              ? l10n.discoverImportBookSourceAction
+              : (isWeb
+                    ? l10n.discoverImportWebAction
+                    : l10n.discoverImportAction));
 
     return StaggeredEntrance(
       index: index,
@@ -809,7 +952,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     const SizedBox(height: 4),
                     Text(
                       '${book.displayAuthor} · ${book.sourceName}'
-                      '${(!isWeb && !decision!.canImportFullText) ? l10n.discoverUnverifiedSuffix : ''}',
+                      '${(!isWeb && !isBookSource && !decision!.canImportFullText) ? l10n.discoverUnverifiedSuffix : ''}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
@@ -831,6 +974,25 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (isBookSource)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(
+                                DesignTokens.radiusPill,
+                              ),
+                            ),
+                            child: Text(
+                              l10n.discoverBookSourceBadge,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
                         if (book.discoveredByAi)
                           Container(
                             padding: const EdgeInsets.symmetric(

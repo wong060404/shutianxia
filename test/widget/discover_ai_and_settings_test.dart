@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shutianxia/app/app_container.dart';
 import 'package:shutianxia/app/theme.dart';
 import 'package:shutianxia/core/locale_preference.dart';
+import 'package:shutianxia/data/booksource/book_source_repository.dart';
 import 'package:shutianxia/data/local/ai_key_store.dart';
 import 'package:shutianxia/data/local/ios_backup_control.dart';
 import 'package:shutianxia/data/local/storage_paths.dart';
@@ -166,6 +167,9 @@ void main() {
           aiStructurer: AiStructurer(client: aiHttp),
           webBookExtractor: WebBookExtractor(client: webHttp),
           webSearchClient: WebSearchApiClient(client: webSearchHttp),
+          bookSourceRepository: BookSourceRepository(
+            assetLoader: () async => '[]',
+          ),
         );
 
         await container.settingsController.saveAiConfig(
@@ -418,6 +422,9 @@ void main() {
             ),
           ]),
           aiStructurer: AiStructurer(client: aiHttp),
+          bookSourceRepository: BookSourceRepository(
+            assetLoader: () async => '[]',
+          ),
         );
       });
 

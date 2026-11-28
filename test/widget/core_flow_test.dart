@@ -129,7 +129,15 @@ void main() {
         expect(find.text('開始閱讀'), findsOneWidget);
 
         // 3. Trigger AI title suggestion -> Apple 5.1.2(i) Consent Dialog MUST appear.
-        await tester.tap(find.text('建議章節標題'));
+        final suggestBtn = find.text('建議章節標題');
+        await tester.scrollUntilVisible(
+          suggestBtn,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(suggestBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(suggestBtn);
         await tester.pumpAndSettle();
 
         expect(find.text('第三方 AI 資料外傳同意'), findsOneWidget);

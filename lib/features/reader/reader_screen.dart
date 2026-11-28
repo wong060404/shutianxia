@@ -5,11 +5,14 @@ import 'package:provider/provider.dart';
 
 import '../../app/design_tokens.dart';
 import '../../app/theme.dart';
+import '../../core/locale_preference.dart';
 import '../../domain/models/annotation.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/book.dart';
 import '../../domain/models/paginated_page.dart';
 import '../../l10n/app_localizations.dart';
+import '../../state/book_organize_controller.dart';
+import '../../state/locale_controller.dart';
 import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
 import 'pagination/text_painter_paginator.dart';
@@ -136,7 +139,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     required ReaderPalette palette,
   }) {
     final key =
-        '${chapter.id}|${width.round()}x${height.round()}|'
+        '${chapter.id}|${chapter.content.hashCode}|${width.round()}x${height.round()}|'
         '${settings.readerFontSize}|${settings.readerLineHeight}|'
         '${settings.readerFont.name}|${settings.readerTheme.name}|'
         '${settings.readerMarginPreset.name}';
@@ -482,6 +485,71 @@ class _ReaderScreenState extends State<ReaderScreen>
     return TextSpan(style: baseStyle, children: spans);
   }
 
+  Future<void> _handleOrganizeCurrentChapter(
+    Book book,
+    int chapterIndex,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final organize = context.read<BookOrganizeController>();
+    final settings = context.read<SettingsController>();
+    final preferTraditional =
+        context.read<LocaleController>().preference !=
+        AppLocalePreference.zhHans;
+    final useAi = settings.aiReady;
+
+    var outcome = await organize.organizeBook(
+      bookId: book.id,
+      scope: BookOrganizeScope.currentChapter,
+      settingsController: settings,
+      preferTraditional: preferTraditional,
+      useAi: useAi,
+      currentChapterIndex: chapterIndex,
+    );
+    if (!mounted) return;
+
+    if (outcome.needsConsent) {
+      final host = outcome.consentRequiredHost!;
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.organizeConsentTitle),
+          content: SingleChildScrollView(
+            child: Text(l10n.organizeConsentBody(host)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.actionCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.aiConsentApprove),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || agreed != true) return;
+      await settings.grantAiConsentForHost(host);
+      if (!mounted) return;
+
+      outcome = await organize.organizeBook(
+        bookId: book.id,
+        scope: BookOrganizeScope.currentChapter,
+        settingsController: settings,
+        preferTraditional: preferTraditional,
+        useAi: useAi,
+        currentChapterIndex: chapterIndex,
+      );
+    }
+
+    if (!mounted) return;
+    final feedback = outcome.errorMessage ?? organize.statusMessage;
+    if (feedback != null && feedback.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(feedback)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -777,6 +845,19 @@ class _ReaderScreenState extends State<ReaderScreen>
                                       chapter,
                                       settings.readerFlowMode,
                                     ),
+                                  ),
+                                  IconButton(
+                                    tooltip: l10n.readerOrganizeChapterTooltip,
+                                    icon: Icon(
+                                      Icons.auto_fix_high_outlined,
+                                      size: 20,
+                                      color: palette.text,
+                                    ),
+                                    onPressed: () =>
+                                        _handleOrganizeCurrentChapter(
+                                          book,
+                                          safeChapterIndex,
+                                        ),
                                   ),
                                   IconButton(
                                     tooltip: l10n.readerNoteTooltip,
