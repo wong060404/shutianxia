@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -280,22 +282,60 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return builder.takeBytes();
   }
 
+  static bool _isSupportedLocalBookFile(String fileName) {
+    final lower = fileName.toLowerCase().trim();
+    return lower.endsWith('.epub') ||
+        lower.endsWith('.txt') ||
+        lower.endsWith('.wbook.zip') ||
+        lower.endsWith('.zip');
+  }
+
   Future<void> _handlePickLocalFile() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['epub', 'txt', 'zip'],
-    );
+    final l10n = AppLocalizations.of(context);
+    final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+
+    final PlatformFile? picked;
+    try {
+      // On iOS, third-party downloads (WeChat/QQ/Safari/cloud drives) often
+      // save .epub/.txt/.wbook.zip with generic `public.data` UTIs, which
+      // causes UIDocumentPickerViewController with custom UTType filters to
+      // gray them out. Allow picking any file on iOS and validate the
+      // extension immediately before reading any bytes.
+      picked = await FilePicker.pickFile(
+        type: isIos ? FileType.any : FileType.custom,
+        allowedExtensions: isIos ? null : const ['epub', 'txt', 'zip'],
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.discoverLocalReadFailed)));
+      }
+      return;
+    }
+
     if (!mounted || picked == null) {
       return;
     }
 
+    if (!_isSupportedLocalBookFile(picked.name)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.discoverUnsupportedFileType)));
+      return;
+    }
+
     // Enforce the 50 MB memory safety ceiling BEFORE loading file bytes.
-    final knownLength = picked.lengthSync() ?? await picked.length();
+    int? knownLength;
+    try {
+      knownLength = picked.lengthSync() ?? await picked.length();
+    } catch (_) {
+      knownLength = null;
+    }
     if (!mounted) {
       return;
     }
     if (knownLength != null && knownLength > maxPlainTextImportBytes) {
-      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.discoverFileTooLarge)));
       return;
@@ -306,14 +346,29 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return;
     }
 
-    final bytes = await _readBoundedFileBytes(picked, maxPlainTextImportBytes);
+    Uint8List? bytes;
+    try {
+      bytes = await _readBoundedFileBytes(picked, maxPlainTextImportBytes);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.discoverLocalReadFailed)));
+      }
+      return;
+    }
+
     if (!mounted) {
       return;
     }
     if (bytes == null) {
-      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.discoverFileTooLarge)));
+      return;
+    }
+    if (bytes.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.discoverLocalReadFailed)));
       return;
     }
 

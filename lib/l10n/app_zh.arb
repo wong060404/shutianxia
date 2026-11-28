@@ -410,5 +410,7 @@
   "settingsWebSearchBocha": "博查",
   "settingsWebSearchZhipu": "智譜",
   "discoverAiDisabledBanner": "偵測到您已儲存 API Key，但尚未開啟「啟用 BYOK AI」開關，搜尋目前尚未調用您的 AI。",
-  "discoverGoSettingsButton": "前往設定"
+  "discoverGoSettingsButton": "前往設定",
+  "discoverUnsupportedFileType": "僅支援 .epub、.txt 與 .wbook.zip（BookPack）檔案。",
+  "discoverLocalReadFailed": "無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。"
 }

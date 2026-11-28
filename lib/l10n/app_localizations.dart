@@ -1578,6 +1578,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往設定'**
   String get discoverGoSettingsButton;
+
+  /// No description provided for @discoverUnsupportedFileType.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅支援 .epub、.txt 與 .wbook.zip（BookPack）檔案。'**
+  String get discoverUnsupportedFileType;
+
+  /// No description provided for @discoverLocalReadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。'**
+  String get discoverLocalReadFailed;
 }
 
 class _AppLocalizationsDelegate

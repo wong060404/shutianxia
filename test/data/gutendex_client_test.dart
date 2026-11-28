@@ -146,5 +146,133 @@ void main() {
         ),
       );
     });
+
+    test('retries transient HTTP 503 once and succeeds on retry', () async {
+      var attempts = 0;
+      final flakyClient = MockClient((request) async {
+        attempts++;
+        if (attempts == 1) {
+          return http.Response('Service Unavailable', 503);
+        }
+        return http.Response.bytes(utf8.encode('第一章 恢復成功'), 200);
+      });
+
+      final client = GutendexClient(
+        client: flakyClient,
+        retryDelay: Duration.zero,
+      );
+      final bytes = await client.downloadBytes(
+        'https://www.gutenberg.org/ebooks/23962.txt.utf-8',
+      );
+      expect(attempts, 2);
+      expect(utf8.decode(bytes), '第一章 恢復成功');
+    });
+
+    test('fails over across official Gutenberg mirrors when www.gutenberg.org returns HTTP 503 and skips remaining URLs on overloaded host', () async {
+      final visitedUrls = <String>[];
+      final mirrorClient = MockClient((request) async {
+        visitedUrls.add(request.url.toString());
+        if (request.url.host == 'www.gutenberg.org') {
+          return http.Response('Backend fetch failed', 503);
+        }
+        if (request.url.host == 'gutenberg.pglaf.org' &&
+            request.url.path.endsWith('pg23962-images-3.epub')) {
+          return http.Response('Not found', 404);
+        }
+        if (request.url.host == 'gutenberg.pglaf.org' &&
+            request.url.path.endsWith('pg23962.epub')) {
+          return http.Response.bytes(
+            Uint8List.fromList([0x50, 0x4B, 0x03, 0x04]),
+            200,
+            headers: {'content-type': 'application/epub+zip'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = GutendexClient(
+        client: mirrorClient,
+        retryDelay: Duration.zero,
+      );
+      final book = GutendexClient.parseBookJson({
+        'id': 23962,
+        'title': '西遊記',
+        'authors': [
+          {'name': 'Wu, Cheng\'en'},
+        ],
+        'languages': ['zh'],
+        'copyright': false,
+        'formats': {
+          'application/epub+zip':
+              'https://www.gutenberg.org/ebooks/23962.epub3.images',
+          'text/plain; charset=utf-8':
+              'https://www.gutenberg.org/ebooks/23962.txt.utf-8',
+        },
+      })!;
+
+      final epubCandidates = GutendexClient.candidateEpubUrlsFor(book);
+      final textCandidates = GutendexClient.candidateTextUrlsFor(book);
+      expect(
+        epubCandidates,
+        contains('https://gutenberg.pglaf.org/cache/epub/23962/pg23962.epub'),
+      );
+      expect(
+        textCandidates,
+        contains('https://gutenberg.pglaf.org/2/3/9/6/23962/23962-0.txt'),
+      );
+
+      final failedHosts = <String>{};
+      final result = await client.downloadFirstAvailable(
+        epubCandidates,
+        failedHosts: failedHosts,
+      );
+
+      expect(
+        result.url,
+        'https://gutenberg.pglaf.org/cache/epub/23962/pg23962.epub',
+      );
+      expect(failedHosts, contains('www.gutenberg.org'));
+      // Primary dynamic URL retried once (2), static cache probed once (1),
+      // then www.gutenberg.org was circuit-broken before pg23962.epub!
+      expect(
+        visitedUrls,
+        isNot(
+          contains('https://www.gutenberg.org/cache/epub/23962/pg23962.epub'),
+        ),
+      );
+    });
+
+    test('rejects HTTP 200 HTML maintenance page on EPUB endpoint and falls back to official mirror', () async {
+      final htmlMaintenanceClient = MockClient((request) async {
+        if (request.url.host == 'www.gutenberg.org') {
+          return http.Response(
+            '<html><body>Project Gutenberg temporarily unavailable</body></html>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (request.url.host == 'gutenberg.pglaf.org') {
+          return http.Response.bytes(
+            Uint8List.fromList([0x50, 0x4B, 0x03, 0x04]),
+            200,
+            headers: {'content-type': 'application/epub+zip'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = GutendexClient(
+        client: htmlMaintenanceClient,
+        retryDelay: Duration.zero,
+      );
+      final result = await client.downloadFirstAvailable(const [
+        'https://www.gutenberg.org/ebooks/23962.epub3.images',
+        'https://gutenberg.pglaf.org/cache/epub/23962/pg23962.epub',
+      ]);
+      expect(
+        result.url,
+        'https://gutenberg.pglaf.org/cache/epub/23962/pg23962.epub',
+      );
+    });
   });
 }

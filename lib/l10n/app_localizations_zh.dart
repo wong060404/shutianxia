@@ -828,6 +828,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get discoverGoSettingsButton => '前往設定';
+
+  @override
+  String get discoverUnsupportedFileType =>
+      '僅支援 .epub、.txt 與 .wbook.zip（BookPack）檔案。';
+
+  @override
+  String get discoverLocalReadFailed =>
+      '無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1653,6 +1661,14 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get discoverGoSettingsButton => '前往设置';
+
+  @override
+  String get discoverUnsupportedFileType =>
+      '仅支持 .epub、.txt 与 .wbook.zip（BookPack）文件。';
+
+  @override
+  String get discoverLocalReadFailed =>
+      '无法读取所选文件（若文件位于 iCloud 云盘，请先在“文件”App 下载至本机后再导入）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2478,4 +2494,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get discoverGoSettingsButton => '前往設定';
+
+  @override
+  String get discoverUnsupportedFileType =>
+      '僅支援 .epub、.txt 與 .wbook.zip（BookPack）檔案。';
+
+  @override
+  String get discoverLocalReadFailed =>
+      '無法讀取所選檔案（若檔案位於 iCloud 雲碟，請先在「檔案」App 下載至本機後再匯入）。';
 }

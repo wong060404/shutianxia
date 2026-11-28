@@ -10,6 +10,7 @@ import '../data/parsers/safe_zip_reader.dart';
 import '../data/parsers/text_file_parser.dart';
 import '../data/remote/ai_client.dart';
 import '../data/remote/catalog_registry.dart';
+import '../data/remote/gutendex_client.dart';
 import '../data/remote/internet_archive_client.dart';
 import '../data/remote/web_book_extractor.dart';
 import '../data/remote/wikisource_client.dart';
@@ -162,6 +163,47 @@ class LibraryController extends ChangeNotifier {
     _safeNotify();
   }
 
+  static String _t(bool preferTraditional, String hant, String hans) =>
+      preferTraditional ? hant : hans;
+
+  static String _formatCatalogError(
+    CatalogException error, {
+    required String catalogId,
+    required bool preferTraditional,
+  }) {
+    final code = error.statusCode;
+    if (code == 503 || code == 502 || code == 504 || code == 429) {
+      if (catalogId == 'gutenberg') {
+        return _t(
+          preferTraditional,
+          'Project Gutenberg 伺服器暫時忙碌（HTTP $code），已自動嘗試官方備用節點與純文字版本仍無法下載。請稍後再試，或改選維基文庫／Internet Archive，或匯入本地檔案。',
+          'Project Gutenberg 服务器暂时繁忙（HTTP $code），已自动尝试官方备用节点与纯文本版本仍无法下载。请稍后再试，或改选维基文库／Internet Archive，或导入本地文件。',
+        );
+      }
+      return _t(
+        preferTraditional,
+        '公版書伺服器暫時忙碌（HTTP $code），請稍後重試或改選其他來源。',
+        '公版书服务器暂时繁忙（HTTP $code），请稍后重试或改选其他来源。',
+      );
+    }
+    if (code != null) {
+      return _t(preferTraditional, '下載書籍失敗（HTTP $code）', '下载书籍失败（HTTP $code）');
+    }
+    if (preferTraditional) {
+      return error.message;
+    }
+    if (error.message.contains('逾時')) {
+      return '下载书籍超时，请稍后重试或改选其他来源。';
+    }
+    if (error.message.contains('安全上限')) {
+      return '远程书籍文件大小超过安全上限（50 MB），已中止下载。';
+    }
+    if (error.message.contains('HTTPS')) {
+      return '基于安全规范，目录请求仅允许 HTTPS 连接。';
+    }
+    return '下载书籍失败，请检查网络或改选其他来源后重试。';
+  }
+
   /// Imports a public-domain [CatalogBook] through deterministic [LicenseGate]
   /// BEFORE downloading any bytes, supports Wikisource / Internet Archive /
   /// Project Gutenberg, checks for duplicates, and persists to the
@@ -172,13 +214,15 @@ class LibraryController extends ChangeNotifier {
     bool preferTraditional = true,
   }) async {
     if (_isImporting) {
-      return const BookImportOutcome(errorMessage: '正在匯入其他書籍，請稍候。');
+      return BookImportOutcome(
+        errorMessage: _t(preferTraditional, '正在匯入其他書籍，請稍候。', '正在导入其他书籍，请稍候。'),
+      );
     }
 
     _isImporting = true;
     _error = null;
     _statusMessage = null;
-    _importProgressLabel = '正在驗證公版來源…';
+    _importProgressLabel = _t(preferTraditional, '正在驗證公版來源…', '正在验证公版来源…');
     _importProgress = null;
     _safeNotify();
 
@@ -202,9 +246,9 @@ class LibraryController extends ChangeNotifier {
 
       final client = _catalogRegistry.byId(candidate.catalogId);
       if (client == null) {
-        const msg = '找不到對應的公版書目錄客戶端。';
+        final msg = _t(preferTraditional, '找不到對應的公版書目錄客戶端。', '找不到对应的公版书目录客户端。');
         _error = msg;
-        return const BookImportOutcome(errorMessage: msg);
+        return BookImportOutcome(errorMessage: msg);
       }
 
       // 2. Fetch & parse according to catalog type.
@@ -213,22 +257,161 @@ class LibraryController extends ChangeNotifier {
 
       if (client is WikisourceCatalogClient) {
         bookSource = BookSource.wikisource;
-        _setImportProgress('正在從維基文庫組裝章節…', null);
+        _setImportProgress(
+          _t(preferTraditional, '正在從維基文庫組裝章節…', '正在从维基文库组装章节…'),
+          null,
+        );
         parsed = await client.fetchParsedBook(
           candidate,
           preferTraditional: preferTraditional,
           onProgress: (done, total) {
             final ratio = total > 0 ? done / total : null;
-            _setImportProgress('正在整理維基文庫章節（$done/$total）…', ratio);
+            _setImportProgress(
+              _t(
+                preferTraditional,
+                '正在整理維基文庫章節（$done/$total）…',
+                '正在整理维基文库章节（$done/$total）…',
+              ),
+              ratio,
+            );
           },
         );
+      } else if (client is GutendexClient) {
+        bookSource = BookSource.gutenberg;
+        final failedHosts = <String>{};
+        final epubCandidates = GutendexClient.candidateEpubUrlsFor(candidate);
+        final textCandidates = GutendexClient.candidateTextUrlsFor(candidate);
+        CatalogException? catalogError;
+        Object? parseError;
+
+        if (epubCandidates.isNotEmpty) {
+          try {
+            _setImportProgress(
+              _t(preferTraditional, '正在下載 EPUB 公版書…', '正在下载 EPUB 公版书…'),
+              null,
+            );
+            final downloaded = await client.downloadFirstAvailable(
+              epubCandidates,
+              failedHosts: failedHosts,
+              onAttempt: (index, _, uri) {
+                if (index > 0) {
+                  _setImportProgress(
+                    _t(
+                      preferTraditional,
+                      '主節點忙碌，正在切換官方備用節點（${uri.host}）…',
+                      '主节点繁忙，正在切换官方备用节点（${uri.host}）…',
+                    ),
+                    null,
+                  );
+                }
+              },
+            );
+            _setImportProgress(
+              _t(preferTraditional, '正在解析 EPUB 章節…', '正在解析 EPUB 章节…'),
+              0.85,
+            );
+            parsed = await parseEpubInIsolate(
+              downloaded.bytes,
+              fallbackTitle: candidate.title,
+              extractGutenbergNotice: true,
+            );
+          } on DrmProtectedException {
+            rethrow;
+          } on ArchiveSecurityException {
+            rethrow;
+          } on CatalogException catch (err) {
+            catalogError = err;
+          } catch (err) {
+            parseError = err;
+          }
+        }
+
+        if (parsed == null && textCandidates.isNotEmpty) {
+          try {
+            _setImportProgress(
+              _t(preferTraditional, '正在改試純文字公版書版本…', '正在改试纯文本公版书版本…'),
+              null,
+            );
+            final downloaded = await client.downloadFirstAvailable(
+              textCandidates,
+              failedHosts: failedHosts,
+              onAttempt: (index, _, uri) {
+                if (index > 0) {
+                  _setImportProgress(
+                    _t(
+                      preferTraditional,
+                      '正在從官方備用節點取得純文字（${uri.host}）…',
+                      '正在从官方备用节点获取纯文本（${uri.host}）…',
+                    ),
+                    null,
+                  );
+                }
+              },
+            );
+            _setImportProgress(
+              _t(preferTraditional, '正在解析文字章節…', '正在解析文字章节…'),
+              0.85,
+            );
+            parsed = await parseTextInIsolate(
+              downloaded.bytes,
+              fallbackTitle: candidate.title,
+              author: candidate.displayAuthor,
+              language: candidate.languages.isEmpty
+                  ? (preferTraditional ? 'zh-Hant' : 'zh-Hans')
+                  : candidate.languages.first,
+              preferTraditional: preferTraditional,
+              extractGutenbergNotice: true,
+            );
+          } on DrmProtectedException {
+            rethrow;
+          } on ArchiveSecurityException {
+            rethrow;
+          } on CatalogException catch (err) {
+            // Preserve the primary HTTP 503/504 error over a secondary 404.
+            if (catalogError == null ||
+                (err.statusCode != null &&
+                    err.statusCode != 404 &&
+                    (catalogError.statusCode == null ||
+                        catalogError.statusCode == 404))) {
+              catalogError = err;
+            }
+          } catch (err) {
+            parseError ??= err;
+          }
+        }
+
+        if (parsed == null) {
+          if (catalogError != null) {
+            throw catalogError;
+          }
+          final msg = parseError != null
+              ? _t(
+                  preferTraditional,
+                  '下載或解析公版書失敗：$parseError',
+                  '下载或解析公版书失败：$parseError',
+                )
+              : _t(
+                  preferTraditional,
+                  '此書籍目前沒有可供下載的 EPUB 或純文字格式。',
+                  '此书籍目前没有可供下载的 EPUB 或纯文本格式。',
+                );
+          _error = msg;
+          return BookImportOutcome(errorMessage: msg);
+        }
       } else {
         var epubUrl = candidate.epubUrl;
         var textUrl = candidate.textUrl;
         if (client is InternetArchiveCatalogClient) {
           bookSource = BookSource.internetArchive;
           if (epubUrl == null && textUrl == null) {
-            _setImportProgress('正在查詢 Internet Archive 檔案清單…', null);
+            _setImportProgress(
+              _t(
+                preferTraditional,
+                '正在查詢 Internet Archive 檔案清單…',
+                '正在查询 Internet Archive 文件列表…',
+              ),
+              null,
+            );
             final links = await client.resolveDownloadUrls(
               candidate.externalId,
             );
@@ -240,39 +423,77 @@ class LibraryController extends ChangeNotifier {
         Object? epubError;
         if (epubUrl != null) {
           try {
-            _setImportProgress('正在下載 EPUB 公版書…', null);
+            _setImportProgress(
+              _t(preferTraditional, '正在下載 EPUB 公版書…', '正在下载 EPUB 公版书…'),
+              null,
+            );
             final bytes = await client.downloadBytes(epubUrl);
-            _setImportProgress('正在解析 EPUB 章節…', 0.85);
+            _setImportProgress(
+              _t(preferTraditional, '正在解析 EPUB 章節…', '正在解析 EPUB 章节…'),
+              0.85,
+            );
             parsed = await parseEpubInIsolate(
               bytes,
               fallbackTitle: candidate.title,
               extractGutenbergNotice: candidate.catalogId == 'gutenberg',
             );
+          } on DrmProtectedException {
+            rethrow;
+          } on ArchiveSecurityException {
+            rethrow;
           } catch (err) {
             epubError = err;
           }
         }
 
         if (parsed == null && textUrl != null) {
-          _setImportProgress('正在下載純文字公版書…', null);
-          final bytes = await client.downloadBytes(textUrl);
-          _setImportProgress('正在解析文字章節…', 0.85);
-          parsed = await parseTextInIsolate(
-            bytes,
-            fallbackTitle: candidate.title,
-            author: candidate.displayAuthor,
-            language: candidate.languages.isEmpty
-                ? (preferTraditional ? 'zh-Hant' : 'zh-Hans')
-                : candidate.languages.first,
-            preferTraditional: preferTraditional,
-            extractGutenbergNotice: candidate.catalogId == 'gutenberg',
-          );
+          try {
+            _setImportProgress(
+              _t(preferTraditional, '正在下載純文字公版書…', '正在下载纯文本公版书…'),
+              null,
+            );
+            final bytes = await client.downloadBytes(textUrl);
+            _setImportProgress(
+              _t(preferTraditional, '正在解析文字章節…', '正在解析文字章节…'),
+              0.85,
+            );
+            parsed = await parseTextInIsolate(
+              bytes,
+              fallbackTitle: candidate.title,
+              author: candidate.displayAuthor,
+              language: candidate.languages.isEmpty
+                  ? (preferTraditional ? 'zh-Hant' : 'zh-Hans')
+                  : candidate.languages.first,
+              preferTraditional: preferTraditional,
+              extractGutenbergNotice: candidate.catalogId == 'gutenberg',
+            );
+          } on DrmProtectedException {
+            rethrow;
+          } on ArchiveSecurityException {
+            rethrow;
+          } catch (err) {
+            if (err is CatalogException) {
+              rethrow;
+            }
+            epubError ??= err;
+          }
         }
 
         if (parsed == null) {
+          if (epubError is CatalogException) {
+            throw epubError;
+          }
           final msg = epubError != null
-              ? '下載或解析公版書失敗：$epubError'
-              : '此書籍目前沒有可供下載的 EPUB 或純文字格式。';
+              ? _t(
+                  preferTraditional,
+                  '下載或解析公版書失敗：$epubError',
+                  '下载或解析公版书失败：$epubError',
+                )
+              : _t(
+                  preferTraditional,
+                  '此書籍目前沒有可供下載的 EPUB 或純文字格式。',
+                  '此书籍目前没有可供下载的 EPUB 或纯文本格式。',
+                );
           _error = msg;
           return BookImportOutcome(errorMessage: msg);
         }
@@ -313,14 +534,23 @@ class LibraryController extends ChangeNotifier {
       }
 
       await _persistNewBook(book);
-      _statusMessage = '已匯入《${book.title}》';
+      _statusMessage = _t(
+        preferTraditional,
+        '已匯入《${book.title}》',
+        '已导入《${book.title}》',
+      );
       return BookImportOutcome(importedBook: book);
     } on LicenseException catch (e) {
       _error = e.message;
       return BookImportOutcome(errorMessage: e.message);
     } on CatalogException catch (e) {
-      _error = e.message;
-      return BookImportOutcome(errorMessage: e.message);
+      final formatted = _formatCatalogError(
+        e,
+        catalogId: candidate.catalogId,
+        preferTraditional: preferTraditional,
+      );
+      _error = formatted;
+      return BookImportOutcome(errorMessage: formatted);
     } on DrmProtectedException catch (e) {
       _error = e.message;
       return BookImportOutcome(errorMessage: e.message);
@@ -328,10 +558,14 @@ class LibraryController extends ChangeNotifier {
       _error = e.message;
       return BookImportOutcome(errorMessage: e.message);
     } on FormatException catch (e) {
-      _error = '書籍格式解析失敗：${e.message}';
+      _error = _t(
+        preferTraditional,
+        '書籍格式解析失敗：${e.message}',
+        '书籍格式解析失败：${e.message}',
+      );
       return BookImportOutcome(errorMessage: _error);
     } catch (e) {
-      _error = '匯入失敗：$e';
+      _error = _t(preferTraditional, '匯入失敗：$e', '导入失败：$e');
       return BookImportOutcome(errorMessage: _error);
     } finally {
       _isImporting = false;
@@ -353,13 +587,19 @@ class LibraryController extends ChangeNotifier {
     bool allowDuplicate = false,
   }) async {
     if (_isImporting) {
-      return const BookImportOutcome(errorMessage: '正在匯入其他書籍，請稍候。');
+      return BookImportOutcome(
+        errorMessage: _t(preferTraditional, '正在匯入其他書籍，請稍候。', '正在导入其他书籍，请稍候。'),
+      );
     }
 
     _isImporting = true;
     _error = null;
     _statusMessage = null;
-    _importProgressLabel = '正在驗證網址與授權確認…';
+    _importProgressLabel = _t(
+      preferTraditional,
+      '正在驗證網址與授權確認…',
+      '正在验证网址与授权确认…',
+    );
     _importProgress = null;
     _safeNotify();
 
@@ -377,9 +617,13 @@ class LibraryController extends ChangeNotifier {
           candidate.webUrl ??
           candidate.sourceUrl;
       if (targetUrl.trim().isEmpty) {
-        const msg = '此項目缺少有效的公開 HTTPS 網址。';
+        final msg = _t(
+          preferTraditional,
+          '此項目缺少有效的公開 HTTPS 網址。',
+          '此项目缺少有效的公开 HTTPS 网址。',
+        );
         _error = msg;
-        return const BookImportOutcome(errorMessage: msg);
+        return BookImportOutcome(errorMessage: msg);
       }
 
       if (!allowDuplicate) {
@@ -403,9 +647,13 @@ class LibraryController extends ChangeNotifier {
         onProgress: (done, total, stage) {
           final ratio = total > 0 ? done / total : null;
           final label = switch (stage) {
-            'chapter' => '正在提取純文字章節（$done/$total）…',
-            'parse' => '正在排版整理章節…',
-            _ => '正在擷取公開網頁內容…',
+            'chapter' => _t(
+              preferTraditional,
+              '正在提取純文字章節（$done/$total）…',
+              '正在提取纯文本章节（$done/$total）…',
+            ),
+            'parse' => _t(preferTraditional, '正在排版整理章節…', '正在排版整理章节…'),
+            _ => _t(preferTraditional, '正在擷取公開網頁內容…', '正在抓取公开网页内容…'),
           };
           _setImportProgress(label, ratio);
         },
@@ -415,6 +663,7 @@ class LibraryController extends ChangeNotifier {
       parsed = await _maybeRunExtractiveAiCleaning(
         parsed: parsed,
         settingsController: settingsController,
+        preferTraditional: preferTraditional,
       );
 
       final book = _bookFactory.create(
@@ -422,7 +671,7 @@ class LibraryController extends ChangeNotifier {
         decision: decision,
         source: BookSource.webImport,
         sourceName: candidate.sourceName.isEmpty
-            ? '公開網頁匯入'
+            ? _t(preferTraditional, '公開網頁匯入', '公开网页导入')
             : candidate.sourceName,
         sourceUrl: targetUrl,
         sourceKey: candidate.sourceKey,
@@ -440,7 +689,11 @@ class LibraryController extends ChangeNotifier {
       }
 
       await _persistNewBook(book);
-      _statusMessage = '已匯入《${book.title}》';
+      _statusMessage = _t(
+        preferTraditional,
+        '已匯入《${book.title}》',
+        '已导入《${book.title}》',
+      );
       return BookImportOutcome(importedBook: book);
     } on LicenseException catch (e) {
       _error = e.message;
@@ -458,10 +711,14 @@ class LibraryController extends ChangeNotifier {
       _error = e.message;
       return BookImportOutcome(errorMessage: e.message);
     } on FormatException catch (e) {
-      _error = '網頁內容解析失敗：${e.message}';
+      _error = _t(
+        preferTraditional,
+        '網頁內容解析失敗：${e.message}',
+        '网页内容解析失败：${e.message}',
+      );
       return BookImportOutcome(errorMessage: _error);
     } catch (e) {
-      _error = '匯入公開網頁失敗：$e';
+      _error = _t(preferTraditional, '匯入公開網頁失敗：$e', '导入公开网页失败：$e');
       return BookImportOutcome(errorMessage: _error);
     } finally {
       _isImporting = false;
@@ -474,6 +731,7 @@ class LibraryController extends ChangeNotifier {
   Future<ParsedBook> _maybeRunExtractiveAiCleaning({
     required ParsedBook parsed,
     required SettingsController? settingsController,
+    required bool preferTraditional,
   }) async {
     if (settingsController == null || _aiStructurer == null) {
       return parsed;
@@ -510,7 +768,11 @@ class LibraryController extends ChangeNotifier {
     final updatedChapters = List<Chapter>.from(parsed.chapters);
     for (var i = 0; i < cleanCount; i++) {
       _setImportProgress(
-        '正在執行深度 AI 去廣告清洗（${i + 1}/$cleanCount）…',
+        _t(
+          preferTraditional,
+          '正在執行深度 AI 去廣告清洗（${i + 1}/$cleanCount）…',
+          '正在执行深度 AI 去广告清洗（${i + 1}/$cleanCount）…',
+        ),
         (i + 1) / cleanCount,
       );
       final chapter = updatedChapters[i];
@@ -565,13 +827,15 @@ class LibraryController extends ChangeNotifier {
     bool allowDuplicate = false,
   }) async {
     if (_isImporting) {
-      return const BookImportOutcome(errorMessage: '正在匯入其他書籍，請稍候。');
+      return BookImportOutcome(
+        errorMessage: _t(preferTraditional, '正在匯入其他書籍，請稍候。', '正在导入其他书籍，请稍候。'),
+      );
     }
 
     _isImporting = true;
     _error = null;
     _statusMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final lower = fileName.toLowerCase().trim();
@@ -580,9 +844,13 @@ class LibraryController extends ChangeNotifier {
       final isTxt = lower.endsWith('.txt');
 
       if (!isBookPack && !isEpub && !isTxt) {
-        const msg = '僅支援 .epub、.txt 與 .wbook.zip（BookPack）檔案。';
+        final msg = _t(
+          preferTraditional,
+          '僅支援 .epub、.txt 與 .wbook.zip（BookPack）檔案。',
+          '仅支持 .epub、.txt 与 .wbook.zip（BookPack）文件。',
+        );
         _error = msg;
-        return const BookImportOutcome(errorMessage: msg);
+        return BookImportOutcome(errorMessage: msg);
       }
 
       // 1. Deterministic gate BEFORE reading/parsing any full-text bytes.
@@ -622,7 +890,9 @@ class LibraryController extends ChangeNotifier {
         parsed: parsed,
         decision: decision,
         source: source,
-        sourceName: isBookPack ? 'BookPack 匯入' : '本地檔案',
+        sourceName: isBookPack
+            ? _t(preferTraditional, 'BookPack 匯入', 'BookPack 导入')
+            : _t(preferTraditional, '本地檔案', '本地文件'),
         attestedAt: attestedAt,
       );
 
@@ -641,8 +911,12 @@ class LibraryController extends ChangeNotifier {
 
       await _persistNewBook(book);
       _statusMessage = integrityWarning
-          ? '已匯入《${book.title}》（提醒：BookPack 雜湊驗證不符，內容可能曾被修改）'
-          : '已匯入《${book.title}》';
+          ? _t(
+              preferTraditional,
+              '已匯入《${book.title}》（提醒：BookPack 雜湊驗證不符，內容可能曾被修改）',
+              '已导入《${book.title}》（提醒：BookPack 哈希校验不符，内容可能曾被修改）',
+            )
+          : _t(preferTraditional, '已匯入《${book.title}》', '已导入《${book.title}》');
       return BookImportOutcome(
         importedBook: book,
         bookPackIntegrityWarning: integrityWarning,
@@ -657,14 +931,18 @@ class LibraryController extends ChangeNotifier {
       _error = e.message;
       return BookImportOutcome(errorMessage: e.message);
     } on FormatException catch (e) {
-      _error = '檔案解析失敗：${e.message}';
+      _error = _t(
+        preferTraditional,
+        '檔案解析失敗：${e.message}',
+        '文件解析失败：${e.message}',
+      );
       return BookImportOutcome(errorMessage: _error);
     } catch (e) {
-      _error = '匯入本地檔案失敗：$e';
+      _error = _t(preferTraditional, '匯入本地檔案失敗：$e', '导入本地文件失败：$e');
       return BookImportOutcome(errorMessage: _error);
     } finally {
       _isImporting = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 

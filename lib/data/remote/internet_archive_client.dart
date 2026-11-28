@@ -31,10 +31,12 @@ class InternetArchiveCatalogClient implements CatalogClient {
     this.userAgent = 'ShuTianXia/0.1.0 (https://github.com/wong060404/shutianxia; local-first reader)',
     this.searchTimeout = const Duration(seconds: 9),
     this.downloadTimeout = const Duration(seconds: 60),
+    this.retryDelay = const Duration(milliseconds: 600),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null;
 
   static const int _pageSize = 20;
+  static const Set<int> _transientHttpCodes = {429, 500, 502, 503, 504};
 
   final http.Client _client;
   final bool _ownsClient;
@@ -42,6 +44,7 @@ class InternetArchiveCatalogClient implements CatalogClient {
   final String userAgent;
   final Duration searchTimeout;
   final Duration downloadTimeout;
+  final Duration retryDelay;
 
   @override
   String get catalogId => 'internet_archive';
@@ -360,42 +363,67 @@ class InternetArchiveCatalogClient implements CatalogClient {
       throw CatalogException(error.message);
     }
 
-    final request = http.Request('GET', uri)..headers['User-Agent'] = userAgent;
-    final http.StreamedResponse response;
-    try {
-      response = await _client.send(request).timeout(downloadTimeout);
-    } on TimeoutException catch (error) {
-      throw CatalogException('下載書籍逾時，請稍後再試。', cause: error);
-    } catch (error) {
-      throw CatalogException('下載書籍失敗：$error', cause: error);
-    }
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw CatalogException(
-        '下載書籍失敗（HTTP ${response.statusCode}）',
-        statusCode: response.statusCode,
-      );
-    }
-
-    final contentLength = response.contentLength;
-    if (contentLength != null && contentLength > maxBytes) {
-      throw CatalogException('遠端書籍大小超過安全上限（$maxBytes bytes）。');
-    }
-
-    final builder = BytesBuilder(copy: false);
-    var received = 0;
-    try {
-      await for (final chunk in response.stream.timeout(downloadTimeout)) {
-        received += chunk.length;
-        if (received > maxBytes) {
-          throw CatalogException('下載串流大小超過安全上限（$maxBytes bytes）。');
+    CatalogException? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final request = http.Request('GET', uri)
+        ..headers['User-Agent'] = userAgent
+        ..headers['Accept'] =
+            'application/epub+zip, text/plain;q=0.9, application/octet-stream;q=0.8, */*;q=0.5';
+      final http.StreamedResponse response;
+      try {
+        response = await _client.send(request).timeout(downloadTimeout);
+      } on TimeoutException catch (error) {
+        lastError = CatalogException('下載書籍逾時，請稍後再試。', cause: error);
+        if (attempt == 0) {
+          if (retryDelay > Duration.zero) {
+            await Future<void>.delayed(retryDelay);
+          }
+          continue;
         }
-        builder.add(chunk);
+        throw lastError;
+      } catch (error) {
+        throw CatalogException('下載書籍失敗：$error', cause: error);
       }
-    } on TimeoutException catch (error) {
-      throw CatalogException('下載書籍串流逾時。', cause: error);
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final status = response.statusCode;
+        await response.stream.drain<void>();
+        lastError = CatalogException(
+          '下載書籍失敗（HTTP $status）',
+          statusCode: status,
+        );
+        if (_transientHttpCodes.contains(status) && attempt == 0) {
+          if (retryDelay > Duration.zero) {
+            await Future<void>.delayed(retryDelay);
+          }
+          continue;
+        }
+        throw lastError;
+      }
+
+      final contentLength = response.contentLength;
+      if (contentLength != null && contentLength > maxBytes) {
+        await response.stream.drain<void>();
+        throw CatalogException('遠端書籍大小超過安全上限（$maxBytes bytes）。');
+      }
+
+      final builder = BytesBuilder(copy: false);
+      var received = 0;
+      try {
+        await for (final chunk in response.stream.timeout(downloadTimeout)) {
+          received += chunk.length;
+          if (received > maxBytes) {
+            throw CatalogException('下載串流大小超過安全上限（$maxBytes bytes）。');
+          }
+          builder.add(chunk);
+        }
+      } on TimeoutException catch (error) {
+        throw CatalogException('下載書籍串流逾時。', cause: error);
+      }
+      return builder.takeBytes();
     }
-    return builder.takeBytes();
+
+    throw lastError ?? const CatalogException('下載書籍失敗，請稍後再試。');
   }
 
   @override

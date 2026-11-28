@@ -378,6 +378,124 @@ THE FULL PROJECT GUTENBERG LICENSE
       expect(library.books.length, 1);
       expect(await library.loadFullBook(bookId), isNull);
     });
+
+    test('recovers from www.gutenberg.org HTTP 503 by failing over to official PGLAF TXT mirror', () async {
+      final failoverHttp = MockClient((request) async {
+        if (request.url.host == 'www.gutenberg.org') {
+          return http.Response('Service Unavailable', 503);
+        }
+        if (request.url.host == 'gutenberg.pglaf.org' &&
+            request.url.path.endsWith('/pg23962.txt')) {
+          const text = '''
+*** START OF THE PROJECT GUTENBERG EBOOK XI YOU JI ***
+
+第一回 靈根育孕源流出
+蓋聞天地之數，有十二萬九千六百歲為一元。
+
+第二回 悟徹菩提真妙理
+話表美猴王得了姓名，怡然踴躍。
+
+*** END OF THE PROJECT GUTENBERG EBOOK XI YOU JI ***
+THE FULL PROJECT GUTENBERG LICENSE
+''';
+          return http.Response.bytes(
+            utf8.encode(text),
+            200,
+            headers: {'content-type': 'text/plain; charset=utf-8'},
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final failoverDir = await Directory.systemTemp.createTemp(
+        'shutianxia_gutenberg_503_',
+      );
+      final failoverContainer = await AppContainer.create(
+        storagePaths: StoragePaths.forTesting(failoverDir),
+        backupControl: const NoOpBackupExclusionControl(),
+        keyStore: InMemoryAiKeyStore(),
+        catalogRegistry: CatalogRegistry([
+          GutendexClient(client: failoverHttp, retryDelay: Duration.zero),
+        ]),
+      );
+
+      try {
+        const xiyouji = CatalogBook(
+          catalogId: 'gutenberg',
+          externalId: '23962',
+          title: '西遊記',
+          authors: ['Wu, Cheng\'en'],
+          languages: ['zh'],
+          copyright: false,
+          epubUrl: 'https://www.gutenberg.org/ebooks/23962.epub3.images',
+          textUrl: 'https://www.gutenberg.org/ebooks/23962.txt.utf-8',
+          sourceUrl: 'https://www.gutenberg.org/ebooks/23962',
+          sourceName: 'Project Gutenberg',
+        );
+
+        final outcome = await failoverContainer.libraryController
+            .importCatalogBook(xiyouji, preferTraditional: false);
+        expect(outcome.isSuccess, isTrue);
+        expect(outcome.importedBook!.title, '西遊記');
+        expect(outcome.importedBook!.chapters.length, greaterThanOrEqualTo(2));
+        expect(
+          outcome.importedBook!.licenseNotice,
+          contains('PROJECT GUTENBERG LICENSE'),
+        );
+        expect(failoverContainer.libraryController.statusMessage, '已导入《西遊記》');
+      } finally {
+        failoverContainer.dispose();
+        if (await failoverDir.exists()) {
+          await failoverDir.delete(recursive: true);
+        }
+      }
+    });
+
+    test('returns actionable Simplified Chinese message when all Project Gutenberg mirrors return HTTP 503', () async {
+      final all503Http = MockClient(
+        (_) async => http.Response('Service Unavailable', 503),
+      );
+      final failDir = await Directory.systemTemp.createTemp(
+        'shutianxia_gutenberg_all503_',
+      );
+      final failContainer = await AppContainer.create(
+        storagePaths: StoragePaths.forTesting(failDir),
+        backupControl: const NoOpBackupExclusionControl(),
+        keyStore: InMemoryAiKeyStore(),
+        catalogRegistry: CatalogRegistry([
+          GutendexClient(client: all503Http, retryDelay: Duration.zero),
+        ]),
+      );
+
+      try {
+        const xiyouji = CatalogBook(
+          catalogId: 'gutenberg',
+          externalId: '23962',
+          title: '西遊記',
+          authors: ['Wu, Cheng\'en'],
+          languages: ['zh'],
+          copyright: false,
+          epubUrl: 'https://www.gutenberg.org/ebooks/23962.epub3.images',
+          textUrl: 'https://www.gutenberg.org/ebooks/23962.txt.utf-8',
+          sourceUrl: 'https://www.gutenberg.org/ebooks/23962',
+          sourceName: 'Project Gutenberg',
+        );
+
+        final outcome = await failContainer.libraryController.importCatalogBook(
+          xiyouji,
+          preferTraditional: false,
+        );
+        expect(outcome.isSuccess, isFalse);
+        expect(outcome.errorMessage, contains('HTTP 503'));
+        expect(outcome.errorMessage, contains('服务器暂时繁忙'));
+        expect(outcome.errorMessage, isNot(contains('下載書籍失敗')));
+      } finally {
+        failContainer.dispose();
+        if (await failDir.exists()) {
+          await failDir.delete(recursive: true);
+        }
+      }
+    });
   });
 
   group('ReaderSessionController & AudioPlayerController', () {
