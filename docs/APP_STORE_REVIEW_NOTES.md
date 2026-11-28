@@ -31,7 +31,7 @@ Thank you for reviewing ShuTianXia (書天下).
      public-domain catalog search, import, pagination, and export features work
      without any API key.
    - Users bring their own remote HTTPS OpenAI-compatible API key (and optional
-     Tavily / Brave Search API key) stored strictly in iOS Keychain. There are NO
+     Bocha / Zhipu / Tavily / Brave Search API key) stored strictly in iOS Keychain. There are NO
      links or buttons directing users to external payment or subscription pages.
    - Before any search query, chapter opening snippets (max 24 chapters x 500
      characters), or short web-ad candidate paragraphs are sent to a third-party

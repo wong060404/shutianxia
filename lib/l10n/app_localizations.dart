@@ -964,7 +964,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAiNotice.
   ///
   /// In zh, this message translates to:
-  /// **'支援任何 OpenAI 相容之遠端 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。'**
+  /// **'支援任何 OpenAI 相容之遠端 HTTPS API（如 DeepSeek、通義千問、智譜 GLM、Kimi、OpenAI、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。'**
   String get settingsAiNotice;
 
   /// No description provided for @settingsAiEnableSwitch.
@@ -1090,7 +1090,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDataDisclosure.
   ///
   /// In zh, this message translates to:
-  /// **'外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之 Tavily / Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。'**
+  /// **'外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之博查／智譜／Tavily／Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。'**
   String get settingsDataDisclosure;
 
   /// No description provided for @settingsPrivacyPolicyButton.
@@ -1506,6 +1506,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'對白劇本拆解預覽（前 {count} 段）'**
   String audioScriptPreviewHeading(int count);
+
+  /// No description provided for @settingsAiPresetsLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'常用服務商快速填入（僅填入網址與建議模型，仍使用您自有 API Key）'**
+  String get settingsAiPresetsLabel;
+
+  /// No description provided for @settingsAiStatusReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 已就緒：{model}'**
+  String settingsAiStatusReady(String model);
+
+  /// No description provided for @settingsAiStatusReadyNativeWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 已就緒：{model} · 支援原生聯網找書'**
+  String settingsAiStatusReadyNativeWeb(String model);
+
+  /// No description provided for @settingsAiStatusKeyDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存 API Key，但尚未開啟上方「啟用 BYOK AI」開關'**
+  String get settingsAiStatusKeyDisabled;
+
+  /// No description provided for @settingsAiStatusMissingKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'已開啟開關，請輸入您的 API Key 並點擊儲存'**
+  String get settingsAiStatusMissingKey;
+
+  /// No description provided for @settingsAiStatusNotConfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未啟用 AI（目前僅檢索公版書庫）'**
+  String get settingsAiStatusNotConfigured;
+
+  /// No description provided for @settingsAiTestButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'測試連線'**
+  String get settingsAiTestButton;
+
+  /// No description provided for @settingsAiTestingButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'測試中…'**
+  String get settingsAiTestingButton;
+
+  /// No description provided for @settingsWebSearchBocha.
+  ///
+  /// In zh, this message translates to:
+  /// **'博查'**
+  String get settingsWebSearchBocha;
+
+  /// No description provided for @settingsWebSearchZhipu.
+  ///
+  /// In zh, this message translates to:
+  /// **'智譜'**
+  String get settingsWebSearchZhipu;
+
+  /// No description provided for @discoverAiDisabledBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'偵測到您已儲存 API Key，但尚未開啟「啟用 BYOK AI」開關，搜尋目前尚未調用您的 AI。'**
+  String get discoverAiDisabledBanner;
+
+  /// No description provided for @discoverGoSettingsButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往設定'**
+  String get discoverGoSettingsButton;
 }
 
 class _AppLocalizationsDelegate

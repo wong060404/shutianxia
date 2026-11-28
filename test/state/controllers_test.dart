@@ -18,6 +18,37 @@ import 'package:shutianxia/data/remote/gutendex_client.dart';
 import 'package:shutianxia/domain/models/app_settings.dart';
 import 'package:shutianxia/domain/models/book.dart';
 import 'package:shutianxia/domain/models/catalog_book.dart';
+import 'package:shutianxia/state/settings_controller.dart';
+
+class _FailingAiKeyStore implements AiKeyStore {
+  @override
+  Future<void> clearApiKey() async {}
+
+  @override
+  Future<void> clearSearchApiKey() async {}
+
+  @override
+  Future<bool> hasApiKey() async => false;
+
+  @override
+  Future<bool> hasSearchApiKey() async => false;
+
+  @override
+  Future<String?> readApiKey() async => null;
+
+  @override
+  Future<String?> readSearchApiKey() async => null;
+
+  @override
+  Future<void> saveApiKey(String apiKey) async {
+    throw Exception('PlatformException(-25299, errSecDuplicateItem)');
+  }
+
+  @override
+  Future<void> saveSearchApiKey(String apiKey) async {
+    throw Exception('PlatformException(-25299, errSecDuplicateItem)');
+  }
+}
 
 void main() {
   late Directory tempDir;
@@ -180,6 +211,24 @@ THE FULL PROJECT GUTENBERG LICENSE
         expect(settings.settings.aiBaseUrl, 'https://api.deepseek.com/v1');
       },
     );
+
+    test('surfaces clear error and keeps state consistent when Keychain write fails', () async {
+      final controller = SettingsController(keyStore: _FailingAiKeyStore());
+      await controller.initialize();
+
+      final ok = await controller.saveAiConfig(
+        enabled: true,
+        baseUrl: 'https://api.deepseek.com/v1',
+        model: 'deepseek-chat',
+        newApiKey: 'sk-do-not-leak-keychain-err',
+      );
+
+      expect(ok, isFalse);
+      expect(controller.hasApiKey, isFalse);
+      expect(controller.aiReady, isFalse);
+      expect(controller.error, contains('安全鑰匙圈'));
+      expect(controller.error, isNot(contains('sk-do-not-leak-keychain-err')));
+    });
 
     test('CatalogSearchController ignores stale out-of-order search responses and resets cursor on filter switch', () async {
       final slowDone = Completer<http.Response>();

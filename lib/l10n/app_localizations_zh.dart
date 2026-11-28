@@ -491,7 +491,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAiNotice =>
-      '支援任何 OpenAI 相容之遠端 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。';
+      '支援任何 OpenAI 相容之遠端 HTTPS API（如 DeepSeek、通義千問、智譜 GLM、Kimi、OpenAI、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。';
 
   @override
   String get settingsAiEnableSwitch => '啟用 BYOK AI（智慧找書與標題整理）';
@@ -561,7 +561,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsDataDisclosure =>
-      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之 Tavily / Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。';
+      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之博查／智譜／Tavily／Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。';
 
   @override
   String get settingsPrivacyPolicyButton => '檢視隱私權政策';
@@ -787,6 +787,47 @@ class AppLocalizationsZh extends AppLocalizations {
   String audioScriptPreviewHeading(int count) {
     return '對白劇本拆解預覽（前 $count 段）';
   }
+
+  @override
+  String get settingsAiPresetsLabel => '常用服務商快速填入（僅填入網址與建議模型，仍使用您自有 API Key）';
+
+  @override
+  String settingsAiStatusReady(String model) {
+    return 'AI 已就緒：$model';
+  }
+
+  @override
+  String settingsAiStatusReadyNativeWeb(String model) {
+    return 'AI 已就緒：$model · 支援原生聯網找書';
+  }
+
+  @override
+  String get settingsAiStatusKeyDisabled => '已儲存 API Key，但尚未開啟上方「啟用 BYOK AI」開關';
+
+  @override
+  String get settingsAiStatusMissingKey => '已開啟開關，請輸入您的 API Key 並點擊儲存';
+
+  @override
+  String get settingsAiStatusNotConfigured => '尚未啟用 AI（目前僅檢索公版書庫）';
+
+  @override
+  String get settingsAiTestButton => '測試連線';
+
+  @override
+  String get settingsAiTestingButton => '測試中…';
+
+  @override
+  String get settingsWebSearchBocha => '博查';
+
+  @override
+  String get settingsWebSearchZhipu => '智譜';
+
+  @override
+  String get discoverAiDisabledBanner =>
+      '偵測到您已儲存 API Key，但尚未開啟「啟用 BYOK AI」開關，搜尋目前尚未調用您的 AI。';
+
+  @override
+  String get discoverGoSettingsButton => '前往設定';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1275,7 +1316,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsAiNotice =>
-      '支持任何 OpenAI 兼容之远程 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用于 AI 找书、章节标题整理与可选去广告清洗；外传前必经明确同意。';
+      '支持任何 OpenAI 兼容之远程 HTTPS API（如 DeepSeek、通义千问、智谱 GLM、Kimi、OpenAI、OpenRouter、Perplexity），用于 AI 找书、章节标题整理与可选去广告清洗；外传前必经明确同意。';
 
   @override
   String get settingsAiEnableSwitch => '启用 BYOK AI（智能找书与标题整理）';
@@ -1345,7 +1386,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsDataDisclosure =>
-      '外部请求披露：\n1. 搜索公版书时，会将搜索关键词发送至公开典藏目录（维基文库 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 仅当您手动启用 BYOK AI 并明确同意目标主机后，才会将找书查询、章节开头或待检段落送至您自行设置之远程 HTTPS API（以及您选配之 Tavily / Brave 搜索 API）。\n3. 导入公开网页前须经您确认合法阅读权限；所有公版书状态请依您所在地的版权法规使用。';
+      '外部请求披露：\n1. 搜索公版书时，会将搜索关键词发送至公开典藏目录（维基文库 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 仅当您手动启用 BYOK AI 并明确同意目标主机后，才会将找书查询、章节开头或待检段落送至您自行设置之远程 HTTPS API（以及您选配之博查／智谱／Tavily／Brave 搜索 API）。\n3. 导入公开网页前须经您确认合法阅读权限；所有公版书状态请依您所在地的版权法规使用。';
 
   @override
   String get settingsPrivacyPolicyButton => '查看隐私权政策';
@@ -1571,6 +1612,47 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String audioScriptPreviewHeading(int count) {
     return '对白剧本拆解预览（前 $count 段）';
   }
+
+  @override
+  String get settingsAiPresetsLabel => '常用服务商快速填入（仅填入网址与推荐模型，仍使用您自有 API Key）';
+
+  @override
+  String settingsAiStatusReady(String model) {
+    return 'AI 已就绪：$model';
+  }
+
+  @override
+  String settingsAiStatusReadyNativeWeb(String model) {
+    return 'AI 已就绪：$model · 支持原生联网找书';
+  }
+
+  @override
+  String get settingsAiStatusKeyDisabled => '已保存 API Key，但尚未开启上方“启用 BYOK AI”开关';
+
+  @override
+  String get settingsAiStatusMissingKey => '已开启开关，请输入您的 API Key 并点击保存';
+
+  @override
+  String get settingsAiStatusNotConfigured => '尚未启用 AI（目前仅检索公版书库）';
+
+  @override
+  String get settingsAiTestButton => '测试连接';
+
+  @override
+  String get settingsAiTestingButton => '测试中…';
+
+  @override
+  String get settingsWebSearchBocha => '博查';
+
+  @override
+  String get settingsWebSearchZhipu => '智谱';
+
+  @override
+  String get discoverAiDisabledBanner =>
+      '检测到您已保存 API Key，但尚未开启“启用 BYOK AI”开关，搜索目前尚未调用您的 AI。';
+
+  @override
+  String get discoverGoSettingsButton => '前往设置';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2059,7 +2141,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsAiNotice =>
-      '支援任何 OpenAI 相容之遠端 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。';
+      '支援任何 OpenAI 相容之遠端 HTTPS API（如 DeepSeek、通義千問、智譜 GLM、Kimi、OpenAI、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。';
 
   @override
   String get settingsAiEnableSwitch => '啟用 BYOK AI（智慧找書與標題整理）';
@@ -2129,7 +2211,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsDataDisclosure =>
-      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之 Tavily / Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。';
+      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之博查／智譜／Tavily／Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。';
 
   @override
   String get settingsPrivacyPolicyButton => '檢視隱私權政策';
@@ -2355,4 +2437,45 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String audioScriptPreviewHeading(int count) {
     return '對白劇本拆解預覽（前 $count 段）';
   }
+
+  @override
+  String get settingsAiPresetsLabel => '常用服務商快速填入（僅填入網址與建議模型，仍使用您自有 API Key）';
+
+  @override
+  String settingsAiStatusReady(String model) {
+    return 'AI 已就緒：$model';
+  }
+
+  @override
+  String settingsAiStatusReadyNativeWeb(String model) {
+    return 'AI 已就緒：$model · 支援原生聯網找書';
+  }
+
+  @override
+  String get settingsAiStatusKeyDisabled => '已儲存 API Key，但尚未開啟上方「啟用 BYOK AI」開關';
+
+  @override
+  String get settingsAiStatusMissingKey => '已開啟開關，請輸入您的 API Key 並點擊儲存';
+
+  @override
+  String get settingsAiStatusNotConfigured => '尚未啟用 AI（目前僅檢索公版書庫）';
+
+  @override
+  String get settingsAiTestButton => '測試連線';
+
+  @override
+  String get settingsAiTestingButton => '測試中…';
+
+  @override
+  String get settingsWebSearchBocha => '博查';
+
+  @override
+  String get settingsWebSearchZhipu => '智譜';
+
+  @override
+  String get discoverAiDisabledBanner =>
+      '偵測到您已儲存 API Key，但尚未開啟「啟用 BYOK AI」開關，搜尋目前尚未調用您的 AI。';
+
+  @override
+  String get discoverGoSettingsButton => '前往設定';
 }

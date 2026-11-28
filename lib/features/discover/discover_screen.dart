@@ -23,9 +23,10 @@ import '../book/book_detail_screen.dart';
 /// Polished AI Discovery, Multi-Catalog & Local Import screen in ShuTianXia's
 /// cohesive 「宣紙墨韻 · 現代東方書房」 visual style (zero WebView).
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key, this.onImported});
+  const DiscoverScreen({super.key, this.onImported, this.onOpenSettings});
 
   final VoidCallback? onImported;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -403,7 +404,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       (c) => c.error,
     );
 
-    final aiReady = settings.settings.aiEnabled && settings.hasApiKey;
+    final aiReady = settings.aiReady;
+    final hasKeyButDisabled = settings.hasApiKeyButDisabled;
     final visibleResults = search.filteredResults;
 
     return CustomScrollView(
@@ -500,7 +502,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             margin: const EdgeInsets.fromLTRB(16, 6, 16, 4),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
+              color: hasKeyButDisabled
+                  ? scheme.errorContainer
+                  : scheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(DesignTokens.radiusButton),
             ),
             child: Column(
@@ -519,19 +523,39 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         search.aiSummaryHint ??
                             (aiReady
                                 ? l10n.discoverAiSearchActiveHint
-                                : l10n.discoverAiSearchSetupHint),
+                                : (hasKeyButDisabled
+                                      ? l10n.discoverAiDisabledBanner
+                                      : l10n.discoverAiSearchSetupHint)),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface,
+                          color: hasKeyButDisabled
+                              ? scheme.onErrorContainer
+                              : scheme.onSurface,
                         ),
                       ),
                     ),
                   ],
                 ),
+                if (!aiReady && widget.onOpenSettings != null) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: widget.onOpenSettings,
+                      icon: const Icon(Icons.tune, size: 16),
+                      label: Text(l10n.discoverGoSettingsButton),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Text(
                   l10n.discoverRegionDisclaimer,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    color: hasKeyButDisabled
+                        ? scheme.onErrorContainer
+                        : scheme.onSurfaceVariant,
                   ),
                 ),
               ],

@@ -298,7 +298,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('AI 推薦'),
+          find.text('AI 推薦').first,
           200,
           scrollable: discoverScroll,
         );
@@ -354,6 +354,163 @@ void main() {
           container.libraryController.books.first.source,
           BookSource.webImport,
         );
+
+        expect(
+          layoutErrors,
+          isEmpty,
+          reason: 'Found RenderFlex/layout errors: $layoutErrors',
+        );
+      } finally {
+        FlutterError.onError = oldOnError;
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        await tester.runAsync(() async {
+          container.dispose();
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+      }
+    },
+  );
+
+  testWidgets(
+    'SettingsScreen auto-enables AI on new key save, supports provider presets + Test Connection + Bocha, and DiscoverScreen warns when AI switch is OFF @ 375x667 2.0x',
+    (tester) async {
+      late Directory tempDir;
+      late AppContainer container;
+
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({
+          LocaleController.storageKey: AppLocalePreference.zhHant.storageCode,
+          'settings.onboardingDone': true,
+        });
+        tempDir = await Directory.systemTemp.createTemp(
+          'shutianxia_settings_ai_ux_',
+        );
+
+        final aiHttp = MockClient((request) async {
+          expect(
+            request.url.toString(),
+            'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+          );
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {'content': 'OK'},
+                  },
+                ],
+              }),
+            ),
+            200,
+          );
+        });
+
+        container = await AppContainer.create(
+          storagePaths: StoragePaths.forTesting(tempDir),
+          backupControl: const NoOpBackupExclusionControl(),
+          keyStore: InMemoryAiKeyStore(),
+          catalogRegistry: CatalogRegistry([
+            WikisourceCatalogClient(
+              client: MockClient((_) async => http.Response('{}', 200)),
+            ),
+          ]),
+          aiStructurer: AiStructurer(client: aiHttp),
+        );
+      });
+
+      final layoutErrors = <String>[];
+      final oldOnError = FlutterError.onError;
+      FlutterError.onError = (details) {
+        layoutErrors.add(details.exceptionAsString().split('\n').first);
+      };
+
+      try {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          _wrapScreen(container, const SettingsScreen(), textScale: 2.0),
+        );
+        await tester.pumpAndSettle();
+
+        final scroll = find.byType(Scrollable).first;
+
+        // 1. Tap Qwen preset chip -> fills Base URL & Model cleanly.
+        final qwenChip = find.text('通義千問');
+        await tester.scrollUntilVisible(qwenChip, 200, scrollable: scroll);
+        await tester.ensureVisible(qwenChip);
+        await tester.pumpAndSettle();
+        await tester.tap(qwenChip);
+        await tester.pumpAndSettle();
+
+        // 2. Enter API Key WITHOUT flipping switch manually -> Test/Save auto-enables AI!
+        final keyField = find.widgetWithText(TextField, '輸入您的 API Key');
+        await tester.scrollUntilVisible(keyField, 200, scrollable: scroll);
+        await tester.ensureVisible(keyField);
+        await tester.pumpAndSettle();
+        await tester.enterText(keyField, 'sk-qwen-live-test');
+        await tester.pumpAndSettle();
+
+        // 3. Select Bocha search provider chip (Mainland option).
+        final bochaChip = find.text('博查');
+        await tester.scrollUntilVisible(bochaChip, 200, scrollable: scroll);
+        await tester.ensureVisible(bochaChip);
+        await tester.pumpAndSettle();
+        await tester.tap(bochaChip);
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(TextField, '輸入 博查 API Key'), findsOneWidget);
+
+        // 4. Tap Test Connection -> auto-saves, auto-enables AI, shows consent dialog, runs ping.
+        final testBtn = find.text('測試連線');
+        await tester.scrollUntilVisible(testBtn, 200, scrollable: scroll);
+        await tester.ensureVisible(testBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(testBtn);
+        await tester.pumpAndSettle();
+
+        expect(container.settingsController.aiReady, isTrue);
+        expect(
+          container.settingsController.settings.aiBaseUrl,
+          'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        );
+        expect(container.settingsController.settings.aiModel, 'qwen-plus');
+        expect(find.text('第三方 AI 找書外傳同意'), findsOneWidget);
+        await tester.tap(find.text('同意並傳送'));
+        await _waitForRealAsync(
+          tester,
+          () =>
+              !container.settingsController.isTestingAi &&
+              container.settingsController.aiTestSucceeded == true,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('連線成功'), findsOneWidget);
+
+        // 5. Flip AI switch OFF -> persists immediately -> DiscoverScreen shows AI-disabled banner + shortcut.
+        await tester.runAsync(
+          () => container.settingsController.updateAiEnabled(false),
+        );
+        var openedSettings = false;
+        await tester.pumpWidget(
+          _wrapScreen(
+            container,
+            DiscoverScreen(onOpenSettings: () => openedSettings = true),
+            textScale: 2.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('尚未開啟「啟用 BYOK AI」開關'), findsOneWidget);
+        final goSettingsBtn = find.text('前往設定');
+        expect(goSettingsBtn, findsOneWidget);
+        await tester.ensureVisible(goSettingsBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(goSettingsBtn);
+        await tester.pumpAndSettle();
+        expect(openedSettings, isTrue);
 
         expect(
           layoutErrors,

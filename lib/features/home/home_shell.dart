@@ -38,6 +38,7 @@ class _HomeShellState extends State<HomeShell> {
           context.read<LibraryController>().clearError();
           _switchTab(0);
         },
+        onOpenSettings: () => _switchTab(3),
       ),
       const AudioTabScreen(),
       const SettingsScreen(),

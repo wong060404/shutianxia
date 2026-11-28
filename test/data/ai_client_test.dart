@@ -198,7 +198,7 @@ void main() {
     });
   });
 
-  group('InMemoryAiKeyStore', () {
+  group('InMemoryAiKeyStore & Keychain error resilience', () {
     test('saves, reads, trims, and clears API keys cleanly', () async {
       final store = InMemoryAiKeyStore();
       expect(await store.hasApiKey(), isFalse);
