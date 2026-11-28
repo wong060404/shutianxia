@@ -1174,6 +1174,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String organizeTokenLiveUsage(String tokens, int requests) {
     return '目前消耗 $tokens tokens · AI 請求 $requests 次';
   }
+
+  @override
+  String get readerFontKai => '書卷楷體';
+
+  @override
+  String get readerFontRounded => '溫潤圓體';
+
+  @override
+  String get readerFontFangsong => '雅緻仿宋';
+
+  @override
+  String get readerFontHeiti => '渾厚黑體';
+
+  @override
+  String get readerFontSystem => '系統預設';
+
+  @override
+  String get readerFontImportButton => '匯入自訂字體';
+
+  @override
+  String get readerFontImportHint => '支援本機 .ttf / .otf 字體檔（如霞鶩文楷、思源宋體）';
+
+  @override
+  String readerFontImportedToast(String name) {
+    return '已匯入並套用字體：$name';
+  }
+
+  @override
+  String readerFontDeletedToast(String name) {
+    return '已移除自訂字體：$name';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2345,6 +2376,37 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String organizeTokenLiveUsage(String tokens, int requests) {
     return '当前消耗 $tokens tokens · AI 请求 $requests 次';
   }
+
+  @override
+  String get readerFontKai => '书卷楷体';
+
+  @override
+  String get readerFontRounded => '温润圆体';
+
+  @override
+  String get readerFontFangsong => '雅致仿宋';
+
+  @override
+  String get readerFontHeiti => '浑厚黑体';
+
+  @override
+  String get readerFontSystem => '系统默认';
+
+  @override
+  String get readerFontImportButton => '导入自定义字体';
+
+  @override
+  String get readerFontImportHint => '支持本地 .ttf / .otf 字体文件（如霞鹜文楷、思源宋体）';
+
+  @override
+  String readerFontImportedToast(String name) {
+    return '已导入并应用字体：$name';
+  }
+
+  @override
+  String readerFontDeletedToast(String name) {
+    return '已移除自定义字体：$name';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3515,5 +3577,36 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String organizeTokenLiveUsage(String tokens, int requests) {
     return '目前消耗 $tokens tokens · AI 請求 $requests 次';
+  }
+
+  @override
+  String get readerFontKai => '書卷楷體';
+
+  @override
+  String get readerFontRounded => '溫潤圓體';
+
+  @override
+  String get readerFontFangsong => '雅緻仿宋';
+
+  @override
+  String get readerFontHeiti => '渾厚黑體';
+
+  @override
+  String get readerFontSystem => '系統預設';
+
+  @override
+  String get readerFontImportButton => '匯入自訂字體';
+
+  @override
+  String get readerFontImportHint => '支援本機 .ttf / .otf 字體檔（如霞鶩文楷、思源宋體）';
+
+  @override
+  String readerFontImportedToast(String name) {
+    return '已匯入並套用字體：$name';
+  }
+
+  @override
+  String readerFontDeletedToast(String name) {
+    return '已移除自訂字體：$name';
   }
 }

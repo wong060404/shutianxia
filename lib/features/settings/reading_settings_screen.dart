@@ -9,6 +9,7 @@ import '../../domain/models/app_settings.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/locale_controller.dart';
 import '../../state/settings_controller.dart';
+import '../reader/reader_font_picker.dart';
 
 /// Dedicated full-page Reading & Page-Turn settings screen with a live paper
 /// typography preview card so users can tune reading defaults outside the reader.
@@ -295,38 +296,9 @@ class ReadingSettingsScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                   Text(l10n.readerFontLabel, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<ReaderFont>(
-                      showSelectedIcon: false,
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      segments: [
-                        ButtonSegment(
-                          value: ReaderFont.serif,
-                          label: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(l10n.readerFontSerif, maxLines: 1),
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: ReaderFont.sans,
-                          label: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(l10n.readerFontSans, maxLines: 1),
-                          ),
-                        ),
-                      ],
-                      selected: {settings.readerFont},
-                      onSelectionChanged: (values) {
-                        if (values.isNotEmpty) {
-                          controller.updateReaderSettings(
-                            readerFont: values.first,
-                          );
-                        }
-                      },
-                    ),
+                  const ReaderFontPicker(
+                    allowDeleteCustomFonts: true,
+                    showImportHint: true,
                   ),
                   const SizedBox(height: 14),
                   Text(

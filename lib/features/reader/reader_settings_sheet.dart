@@ -6,6 +6,7 @@ import '../../app/widgets/editorial_art.dart';
 import '../../domain/models/app_settings.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/settings_controller.dart';
+import 'reader_font_picker.dart';
 
 /// Modal bottom sheet adjusting reader paper theme (4 Eastern palettes),
 /// reading flow (paginated vs vertical scroll), font family, page margins,
@@ -284,45 +285,13 @@ class ReaderSettingsSheet extends StatelessWidget {
                       ),
                       const SizedBox(height: 14),
                     ],
-                    // 3. Font style (明體 / 黑體)
+                    // 3. Font style (7 curated CJK fonts + custom local .ttf/.otf import)
                     Text(
                       l10n.readerFontLabel,
                       style: theme.textTheme.titleSmall,
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<ReaderFont>(
-                        showSelectedIcon: false,
-                        style: const ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        segments: [
-                          ButtonSegment(
-                            value: ReaderFont.serif,
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(l10n.readerFontSerif, maxLines: 1),
-                            ),
-                          ),
-                          ButtonSegment(
-                            value: ReaderFont.sans,
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(l10n.readerFontSans, maxLines: 1),
-                            ),
-                          ),
-                        ],
-                        selected: {settings.readerFont},
-                        onSelectionChanged: (values) {
-                          if (values.isNotEmpty) {
-                            controller.updateReaderSettings(
-                              readerFont: values.first,
-                            );
-                          }
-                        },
-                      ),
-                    ),
+                    const ReaderFontPicker(),
                     const SizedBox(height: 14),
                     // 4. Page margin presets (窄 / 標準 / 寬)
                     Text(

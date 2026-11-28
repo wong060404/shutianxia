@@ -351,5 +351,14 @@
   "organizeModeSmartDesc": "优先本地移除重复水印与修复断行，仅将疑似广告或异常段落合并批次送交 AI 差异修补，干净章节 0 消耗。",
   "organizeModeDeepTitle": "全文深度精修（高耗 Token）",
   "organizeModeDeepDesc": "逐章将全文送交 AI 校对排版，仅建议于严重乱码或 OCR 损毁书籍时使用。",
-  "organizeTokenLiveUsage": "当前消耗 {tokens} tokens · AI 请求 {requests} 次"
+  "organizeTokenLiveUsage": "当前消耗 {tokens} tokens · AI 请求 {requests} 次",
+  "readerFontKai": "书卷楷体",
+  "readerFontRounded": "温润圆体",
+  "readerFontFangsong": "雅致仿宋",
+  "readerFontHeiti": "浑厚黑体",
+  "readerFontSystem": "系统默认",
+  "readerFontImportButton": "导入自定义字体",
+  "readerFontImportHint": "支持本地 .ttf / .otf 字体文件（如霞鹜文楷、思源宋体）",
+  "readerFontImportedToast": "已导入并应用字体：{name}",
+  "readerFontDeletedToast": "已移除自定义字体：{name}"
 }

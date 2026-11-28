@@ -136,6 +136,20 @@ void main() {
           container.settingsController.settings.readerPageTurnEffect,
           ReaderPageTurnEffect.fade,
         );
+        final kaiChip = find.text('書卷楷體');
+        await tester.scrollUntilVisible(
+          kaiChip,
+          180,
+          scrollable: readingScroll,
+        );
+        await tester.ensureVisible(kaiChip);
+        await tester.pumpAndSettle();
+        await tester.tap(kaiChip);
+        await tester.pumpAndSettle();
+        expect(
+          container.settingsController.settings.readerFont,
+          ReaderFont.kai,
+        );
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         expect(find.textContaining('淡入'), findsOneWidget);

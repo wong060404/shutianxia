@@ -1,18 +1,28 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/local/ai_key_store.dart';
+import '../data/local/custom_font_store.dart';
 import '../data/remote/ai_client.dart';
 import '../domain/models/app_settings.dart';
 
-/// Manages app appearance, reader typography, remote BYOK AI configuration,
-/// Apple 5.1.2(i) AI host consent, and onboarding completion.
+typedef FontRegistrar = Future<void> Function(
+  String familyName,
+  Uint8List bytes,
+);
+
+/// Manages app appearance, reader typography (built-in + custom imported fonts),
+/// remote BYOK AI configuration, Apple 5.1.2(i) AI host consent, and onboarding.
 class SettingsController extends ChangeNotifier {
   SettingsController({
     this._preferences,
     AiKeyStore? keyStore,
     this._aiStructurer,
-  }) : _keyStore = keyStore ?? SecureAiKeyStore();
+    this._customFontStore,
+    FontRegistrar? fontRegistrar,
+  }) : _keyStore = keyStore ?? SecureAiKeyStore(),
+       _fontRegistrar = fontRegistrar ?? _defaultRegisterFont;
 
   static const _kThemeMode = 'settings.themeMode';
   static const _kReaderTheme = 'settings.readerTheme';
@@ -20,6 +30,7 @@ class SettingsController extends ChangeNotifier {
   static const _kReaderLineHeight = 'settings.readerLineHeight';
   static const _kReaderLetterSpacing = 'settings.readerLetterSpacing';
   static const _kReaderFont = 'settings.readerFont';
+  static const _kCustomFontFamily = 'settings.customFontFamily';
   static const _kReaderFlowMode = 'settings.readerFlowMode';
   static const _kReaderPageTurnEffect = 'settings.readerPageTurnEffect';
   static const _kReaderTapTurnMode = 'settings.readerTapTurnMode';
@@ -41,8 +52,12 @@ class SettingsController extends ChangeNotifier {
   SharedPreferences? _preferences;
   final AiKeyStore _keyStore;
   final AiStructurer? _aiStructurer;
+  final CustomFontStore? _customFontStore;
+  final FontRegistrar _fontRegistrar;
 
   AppSettings _settings = AppSettings.defaults;
+  List<CustomReaderFont> _customFonts = const [];
+  final Set<String> _registeredFamilies = <String>{};
   bool _hasApiKey = false;
   bool _hasSearchApiKey = false;
   bool _initialized = false;
@@ -52,6 +67,7 @@ class SettingsController extends ChangeNotifier {
   String? _error;
 
   AppSettings get settings => _settings;
+  List<CustomReaderFont> get customFonts => List.unmodifiable(_customFonts);
   bool get hasApiKey => _hasApiKey;
   bool get hasSearchApiKey => _hasSearchApiKey;
   bool get aiReady => _settings.aiEnabled && _hasApiKey;
@@ -62,9 +78,44 @@ class SettingsController extends ChangeNotifier {
   String? get aiTestMessage => _aiTestMessage;
   String? get error => _error;
 
+  static Future<void> _defaultRegisterFont(
+    String familyName,
+    Uint8List bytes,
+  ) async {
+    final loader = FontLoader(familyName);
+    loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
+    await loader.load();
+  }
+
   Future<void> initialize() async {
     _preferences ??= await SharedPreferences.getInstance();
     final prefs = _preferences!;
+    var savedCustomFamily = _emptyToNull(prefs.getString(_kCustomFontFamily));
+
+    if (_customFontStore != null) {
+      final loadedFonts = await _customFontStore.listFonts();
+      final validFonts = <CustomReaderFont>[];
+      for (final font in loadedFonts) {
+        final bytes = await _customFontStore.readFontBytes(font);
+        if (bytes != null && bytes.isNotEmpty) {
+          try {
+            if (_registeredFamilies.add(font.familyName)) {
+              await _fontRegistrar(font.familyName, bytes);
+            }
+            validFonts.add(font);
+          } catch (_) {
+            _registeredFamilies.remove(font.familyName);
+          }
+        }
+      }
+      _customFonts = validFonts;
+      if (savedCustomFamily != null &&
+          !_customFonts.any((f) => f.familyName == savedCustomFamily)) {
+        savedCustomFamily = null;
+        await prefs.remove(_kCustomFontFamily);
+      }
+    }
+
     _settings = AppSettings(
       themeMode: AppThemeMode.fromName(prefs.getString(_kThemeMode)),
       readerTheme: ReaderTheme.fromName(prefs.getString(_kReaderTheme)),
@@ -79,6 +130,7 @@ class SettingsController extends ChangeNotifier {
       readerLetterSpacing: (prefs.getDouble(_kReaderLetterSpacing) ?? 0.4)
           .clamp(0.0, 3.0),
       readerFont: ReaderFont.fromName(prefs.getString(_kReaderFont)),
+      customFontFamily: savedCustomFamily,
       readerFlowMode: ReaderFlowMode.fromName(
         prefs.getString(_kReaderFlowMode),
       ),
@@ -127,6 +179,58 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Imports a user-provided `.ttf` / `.otf` / `.ttc` font file, registers it
+  /// dynamically with Flutter's font engine, and activates it immediately.
+  Future<CustomReaderFont?> importCustomFont({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    if (_customFontStore == null) {
+      _error = '目前環境不支援自訂字體儲存。';
+      notifyListeners();
+      return null;
+    }
+    try {
+      final created = await _customFontStore.saveFont(
+        originalFileName: fileName,
+        bytes: bytes,
+      );
+      await _fontRegistrar(created.familyName, bytes);
+      _registeredFamilies.add(created.familyName);
+      _customFonts = [..._customFonts, created];
+      _error = null;
+      await updateReaderSettings(customFontFamily: created.familyName);
+      return created;
+    } on FormatException catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      _error = '無法匯入此字體檔案，請確認格式為有效的 TTF 或 OTF 字體。';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Removes a previously imported custom font and falls back to the active
+  /// built-in [ReaderFont] if it was selected.
+  Future<void> deleteCustomFont(String fontId) async {
+    if (_customFontStore == null) return;
+    final idx = _customFonts.indexWhere((f) => f.id == fontId);
+    if (idx == -1) return;
+    final removed = _customFonts[idx];
+    await _customFontStore.deleteFont(fontId);
+    _customFonts = [
+      for (final f in _customFonts)
+        if (f.id != fontId) f,
+    ];
+    if (_settings.customFontFamily == removed.familyName) {
+      await updateReaderSettings(clearCustomFontFamily: true);
+    } else {
+      notifyListeners();
+    }
+  }
+
   void clearError() {
     if (_error != null) {
       _error = null;
@@ -155,6 +259,8 @@ class SettingsController extends ChangeNotifier {
     double? readerLineHeight,
     double? readerLetterSpacing,
     ReaderFont? readerFont,
+    String? customFontFamily,
+    bool clearCustomFontFamily = false,
     ReaderFlowMode? readerFlowMode,
     ReaderPageTurnEffect? readerPageTurnEffect,
     ReaderTapTurnMode? readerTapTurnMode,
@@ -164,12 +270,19 @@ class SettingsController extends ChangeNotifier {
     double? readerAutoReadSpeed,
     double? readerBrightnessDim,
   }) async {
+    // Selecting any built-in font automatically clears any active custom font
+    // unless `customFontFamily` was explicitly passed in the same call.
+    final shouldClearCustom =
+        clearCustomFontFamily ||
+        (readerFont != null && customFontFamily == null);
     _settings = _settings.copyWith(
       readerTheme: readerTheme,
       readerFontSize: readerFontSize,
       readerLineHeight: readerLineHeight,
       readerLetterSpacing: readerLetterSpacing,
       readerFont: readerFont,
+      customFontFamily: customFontFamily,
+      clearCustomFontFamily: shouldClearCustom,
       readerFlowMode: readerFlowMode,
       readerPageTurnEffect: readerPageTurnEffect,
       readerTapTurnMode: readerTapTurnMode,
@@ -186,6 +299,11 @@ class SettingsController extends ChangeNotifier {
     await prefs.setDouble(_kReaderLineHeight, _settings.readerLineHeight);
     await prefs.setDouble(_kReaderLetterSpacing, _settings.readerLetterSpacing);
     await prefs.setString(_kReaderFont, _settings.readerFont.name);
+    if (_settings.customFontFamily == null) {
+      await prefs.remove(_kCustomFontFamily);
+    } else {
+      await prefs.setString(_kCustomFontFamily, _settings.customFontFamily!);
+    }
     await prefs.setString(_kReaderFlowMode, _settings.readerFlowMode.name);
     await prefs.setString(
       _kReaderPageTurnEffect,

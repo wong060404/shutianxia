@@ -579,5 +579,24 @@
       "tokens": { "type": "String" },
       "requests": { "type": "int" }
     }
+  },
+  "readerFontKai": "書卷楷體",
+  "readerFontRounded": "溫潤圓體",
+  "readerFontFangsong": "雅緻仿宋",
+  "readerFontHeiti": "渾厚黑體",
+  "readerFontSystem": "系統預設",
+  "readerFontImportButton": "匯入自訂字體",
+  "readerFontImportHint": "支援本機 .ttf / .otf 字體檔（如霞鶩文楷、思源宋體）",
+  "readerFontImportedToast": "已匯入並套用字體：{name}",
+  "@readerFontImportedToast": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "readerFontDeletedToast": "已移除自訂字體：{name}",
+  "@readerFontDeletedToast": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
   }
 }

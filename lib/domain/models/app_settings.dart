@@ -32,13 +32,67 @@ enum ReaderTheme {
 
 enum ReaderFont {
   serif,
-  sans;
+  sans,
+  kai,
+  rounded,
+  fangsong,
+  heiti,
+  system;
 
   static ReaderFont fromName(String? value) {
     return switch (value) {
       'sans' => ReaderFont.sans,
+      'kai' => ReaderFont.kai,
+      'rounded' => ReaderFont.rounded,
+      'fangsong' => ReaderFont.fangsong,
+      'heiti' => ReaderFont.heiti,
+      'system' => ReaderFont.system,
       _ => ReaderFont.serif,
     };
+  }
+}
+
+/// Metadata for a user-imported local TrueType/OpenType reading font
+/// (`.ttf` / `.otf` / `.ttc`) stored in app documents and registered at
+/// runtime via Flutter's `FontLoader`.
+@immutable
+class CustomReaderFont {
+  const CustomReaderFont({
+    required this.id,
+    required this.displayName,
+    required this.familyName,
+    required this.fileName,
+  });
+
+  final String id;
+  final String displayName;
+  final String familyName;
+  final String fileName;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'displayName': displayName,
+    'familyName': familyName,
+    'fileName': fileName,
+  };
+
+  static CustomReaderFont? fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as String?)?.trim() ?? '';
+    final displayName = (json['displayName'] as String?)?.trim() ?? '';
+    final familyName = (json['familyName'] as String?)?.trim() ?? '';
+    final fileName = (json['fileName'] as String?)?.trim() ?? '';
+    if (id.isEmpty ||
+        displayName.isEmpty ||
+        familyName.isEmpty ||
+        fileName.isEmpty) {
+      return null;
+    }
+    return CustomReaderFont(
+      id: id,
+      displayName: displayName,
+      familyName: familyName,
+      fileName: fileName,
+    );
   }
 }
 
@@ -173,6 +227,7 @@ class AppSettings {
     this.readerLineHeight = 1.65,
     this.readerLetterSpacing = 0.4,
     this.readerFont = ReaderFont.serif,
+    this.customFontFamily,
     this.readerFlowMode = ReaderFlowMode.paginated,
     this.readerPageTurnEffect = ReaderPageTurnEffect.simulation,
     this.readerTapTurnMode = ReaderTapTurnMode.standard,
@@ -202,6 +257,10 @@ class AppSettings {
   final double readerLineHeight;
   final double readerLetterSpacing;
   final ReaderFont readerFont;
+
+  /// Registered `FontLoader` family name of an active user-imported `.ttf`/`.otf`
+  /// font; when non-null, overrides the built-in [readerFont].
+  final String? customFontFamily;
   final ReaderFlowMode readerFlowMode;
   final ReaderPageTurnEffect readerPageTurnEffect;
   final ReaderTapTurnMode readerTapTurnMode;
@@ -240,6 +299,8 @@ class AppSettings {
     double? readerLineHeight,
     double? readerLetterSpacing,
     ReaderFont? readerFont,
+    String? customFontFamily,
+    bool clearCustomFontFamily = false,
     ReaderFlowMode? readerFlowMode,
     ReaderPageTurnEffect? readerPageTurnEffect,
     ReaderTapTurnMode? readerTapTurnMode,
@@ -270,6 +331,9 @@ class AppSettings {
       readerLetterSpacing: (readerLetterSpacing ?? this.readerLetterSpacing)
           .clamp(0.0, 3.0),
       readerFont: readerFont ?? this.readerFont,
+      customFontFamily: clearCustomFontFamily
+          ? null
+          : (customFontFamily ?? this.customFontFamily),
       readerFlowMode: readerFlowMode ?? this.readerFlowMode,
       readerPageTurnEffect: readerPageTurnEffect ?? this.readerPageTurnEffect,
       readerTapTurnMode: readerTapTurnMode ?? this.readerTapTurnMode,

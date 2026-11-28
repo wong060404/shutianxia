@@ -325,12 +325,125 @@ Color highlightAccentFor(HighlightColor color, {required bool isNight}) {
   };
 }
 
+/// Resolves real CJK font families, fallbacks, and weights for each built-in
+/// [ReaderFont] preset (or a dynamically registered [customFontFamily]).
+///
+/// Explicitly prioritizes pre-installed iOS/macOS CJK families (`Songti TC`,
+/// `Hiragino Mincho ProN`, `PingFang TC`, `Kaiti TC`, `Hiragino Maru Gothic ProN`,
+/// `STFangsong`, `Heiti TC`) so every option renders visibly distinct Chinese
+/// typography on iPhone without bloating the app bundle.
+TextStyle readerFontPreviewStyleFor(
+  ReaderFont font, {
+  String? customFontFamily,
+  double? fontSize,
+  Color? color,
+}) {
+  if (customFontFamily != null && customFontFamily.trim().isNotEmpty) {
+    return TextStyle(
+      fontFamily: customFontFamily.trim(),
+      fontFamilyFallback: const [
+        'PingFang TC',
+        'PingFang SC',
+        'Noto Sans CJK TC',
+        'sans-serif',
+      ],
+      fontSize: fontSize,
+      color: color,
+    );
+  }
+
+  return switch (font) {
+    ReaderFont.serif => TextStyle(
+      fontFamily: 'Songti TC',
+      fontFamilyFallback: const [
+        'Songti SC',
+        'Hiragino Mincho ProN',
+        'STSong',
+        'Noto Serif CJK TC',
+        'Noto Serif CJK SC',
+        'Source Han Serif',
+        'serif',
+      ],
+      fontSize: fontSize,
+      color: color,
+    ),
+    ReaderFont.sans => TextStyle(
+      fontFamily: 'PingFang TC',
+      fontFamilyFallback: const [
+        'PingFang SC',
+        'Noto Sans CJK TC',
+        'Noto Sans CJK SC',
+        'sans-serif',
+      ],
+      fontSize: fontSize,
+      color: color,
+    ),
+    ReaderFont.kai => TextStyle(
+      fontFamily: 'Kaiti TC',
+      fontFamilyFallback: const [
+        'Kaiti SC',
+        'STKaiti',
+        'BiauKai',
+        'DFKai-SB',
+        'KaiTi',
+        'Hiragino Mincho ProN',
+        'serif',
+      ],
+      fontSize: fontSize,
+      color: color,
+    ),
+    ReaderFont.rounded => TextStyle(
+      fontFamily: 'Hiragino Maru Gothic ProN',
+      fontFamilyFallback: const [
+        'Yuanti TC',
+        'Yuanti SC',
+        'STYuanti',
+        'PingFang TC',
+        'PingFang SC',
+        'sans-serif',
+      ],
+      fontSize: fontSize,
+      color: color,
+    ),
+    ReaderFont.fangsong => TextStyle(
+      fontFamily: 'STFangsong',
+      fontFamilyFallback: const [
+        'FangSong',
+        'Songti TC',
+        'Songti SC',
+        'Hiragino Mincho ProN',
+        'serif',
+      ],
+      fontWeight: FontWeight.w300,
+      fontSize: fontSize,
+      color: color,
+    ),
+    ReaderFont.heiti => TextStyle(
+      fontFamily: 'Heiti TC',
+      fontFamilyFallback: const [
+        'Heiti SC',
+        'Hiragino Sans',
+        'PingFang TC',
+        'PingFang SC',
+        'sans-serif',
+      ],
+      fontWeight: FontWeight.w500,
+      fontSize: fontSize,
+      color: color,
+    ),
+    ReaderFont.system => TextStyle(fontSize: fontSize, color: color),
+  };
+}
+
 TextStyle readerTextStyleFor(AppSettings settings, ReaderPalette palette) {
-  return TextStyle(
+  final base = readerFontPreviewStyleFor(
+    settings.readerFont,
+    customFontFamily: settings.customFontFamily,
+  );
+  return base.copyWith(
     fontSize: settings.readerFontSize,
     height: settings.readerLineHeight,
     color: palette.text,
-    fontFamily: settings.readerFont == ReaderFont.serif ? 'serif' : null,
     letterSpacing: settings.readerLetterSpacing,
   );
 }

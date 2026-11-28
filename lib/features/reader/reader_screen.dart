@@ -293,7 +293,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         '${width.round()}x${height.round()}|'
         '${settings.readerFontSize}|${settings.readerLineHeight}|'
         '${settings.readerLetterSpacing}|${settings.readerFirstLineIndent}|'
-        '${settings.readerFont.name}|${settings.readerTheme.name}|'
+        '${settings.readerFont.name}|${settings.customFontFamily ?? ''}|${settings.readerTheme.name}|'
         '${settings.readerMarginPreset.name}';
     if (_cachedKey == key) {
       return;

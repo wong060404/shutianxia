@@ -59,6 +59,13 @@ class StoragePaths {
   Directory get userBooksDir =>
       Directory(p.join(documentsRoot.path, 'user_books'));
 
+  /// User-imported local TrueType/OpenType reading font files (`.ttf`/`.otf`/`.ttc`).
+  Directory get customFontsDir =>
+      Directory(p.join(documentsRoot.path, 'custom_fonts'));
+
+  File get customFontsManifestFile =>
+      File(p.join(documentsRoot.path, 'custom_fonts.json'));
+
   /// Re-downloadable Class A public-domain books (excluded from iOS iCloud backup).
   Directory get catalogBooksDir =>
       Directory(p.join(appSupportRoot.path, 'catalog_books'));
@@ -92,6 +99,7 @@ class StoragePaths {
   Future<void> ensureDirectories(BackupExclusionControl backupControl) async {
     await documentsRoot.create(recursive: true);
     await userBooksDir.create(recursive: true);
+    await customFontsDir.create(recursive: true);
     await catalogBooksDir.create(recursive: true);
     await packsCacheDir.create(recursive: true);
     await audioCacheDir.create(recursive: true);

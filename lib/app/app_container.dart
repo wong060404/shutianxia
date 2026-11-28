@@ -6,6 +6,7 @@ import '../data/booksource/book_source_client.dart';
 import '../data/booksource/book_source_repository.dart';
 import '../data/local/ai_key_store.dart';
 import '../data/local/annotation_store.dart';
+import '../data/local/custom_font_store.dart';
 import '../data/local/ios_backup_control.dart';
 import '../data/local/library_store.dart';
 import '../data/local/progress_store.dart';
@@ -101,11 +102,14 @@ class AppContainer {
     final annotationStore = AnnotationStore(paths: paths);
     final statsStore = ReadingStatsStore(paths: paths);
 
+    final customFontStore = CustomFontStore(paths: paths);
+
     final localeController = LocaleController(preferences: preferences);
     final settingsController = SettingsController(
       preferences: preferences,
       keyStore: keyStore,
       aiStructurer: sharedAi,
+      customFontStore: customFontStore,
     );
     final bookSourceController = BookSourceController(
       repository:

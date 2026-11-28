@@ -2214,6 +2214,60 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'目前消耗 {tokens} tokens · AI 請求 {requests} 次'**
   String organizeTokenLiveUsage(String tokens, int requests);
+
+  /// No description provided for @readerFontKai.
+  ///
+  /// In zh, this message translates to:
+  /// **'書卷楷體'**
+  String get readerFontKai;
+
+  /// No description provided for @readerFontRounded.
+  ///
+  /// In zh, this message translates to:
+  /// **'溫潤圓體'**
+  String get readerFontRounded;
+
+  /// No description provided for @readerFontFangsong.
+  ///
+  /// In zh, this message translates to:
+  /// **'雅緻仿宋'**
+  String get readerFontFangsong;
+
+  /// No description provided for @readerFontHeiti.
+  ///
+  /// In zh, this message translates to:
+  /// **'渾厚黑體'**
+  String get readerFontHeiti;
+
+  /// No description provided for @readerFontSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統預設'**
+  String get readerFontSystem;
+
+  /// No description provided for @readerFontImportButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入自訂字體'**
+  String get readerFontImportButton;
+
+  /// No description provided for @readerFontImportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'支援本機 .ttf / .otf 字體檔（如霞鶩文楷、思源宋體）'**
+  String get readerFontImportHint;
+
+  /// No description provided for @readerFontImportedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已匯入並套用字體：{name}'**
+  String readerFontImportedToast(String name);
+
+  /// No description provided for @readerFontDeletedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除自訂字體：{name}'**
+  String readerFontDeletedToast(String name);
 }
 
 class _AppLocalizationsDelegate
