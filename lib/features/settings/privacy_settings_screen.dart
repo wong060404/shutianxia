@@ -43,6 +43,31 @@ class PrivacySettingsScreen extends StatelessWidget {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  const AppBrandIcon(size: 60),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l10n.appTitle, style: theme.textTheme.titleLarge),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.settingsCatPrivacySubtitle,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

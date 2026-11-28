@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/art_assets.dart';
 import '../../app/design_tokens.dart';
 import '../../app/widgets/book_cover.dart';
 import '../../app/widgets/editorial_art.dart';
@@ -777,7 +778,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const BrandEmblem(size: 80),
+                    const EditorialIllustration(
+                      assetPath: ArtAssets.emptyDiscover,
+                      maxWidth: 210,
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       l10n.discoverEmptyPrompt,

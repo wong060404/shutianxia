@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/art_assets.dart';
 import '../../app/design_tokens.dart';
 import '../../app/widgets/book_cover.dart';
 import '../../app/widgets/editorial_art.dart';
@@ -83,18 +84,16 @@ class AudioTabScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(
-                      DesignTokens.radiusButton,
+                EditorialBannerArt(
+                  assetPath: ArtAssets.audioStageBanner,
+                  height: 112,
+                  dimInDarkMode: false,
+                  overlay: const Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: AudiobookWaveArt(height: 62),
                     ),
                   ),
-                  child: const AudiobookWaveArt(height: 68),
                 ),
                 const SizedBox(height: 12),
                 Text(

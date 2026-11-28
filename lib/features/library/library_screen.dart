@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/art_assets.dart';
 import '../../app/design_tokens.dart';
 import '../../app/widgets/book_cover.dart';
 import '../../app/widgets/editorial_art.dart';
@@ -222,7 +223,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const BrandEmblem(size: 120),
+                          const EditorialIllustration(
+                            assetPath: ArtAssets.emptyLibrary,
+                            maxWidth: 236,
+                          ),
                           const SizedBox(height: 20),
                           Text(
                             l10n.libraryEmptyTitle,

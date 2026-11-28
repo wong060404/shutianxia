@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/art_assets.dart';
 import '../../app/design_tokens.dart';
 import '../../app/theme.dart';
 import '../../core/locale_preference.dart';
@@ -828,12 +829,24 @@ class _ReaderScreenState extends State<ReaderScreen>
         .where((n) => n.chapterIndex == safeChapterIndex)
         .toList();
 
+    final paperTexture = ArtAssets.paperTextureFor(settings.readerTheme);
+
     return Scaffold(
       backgroundColor: palette.background,
       body: AnimatedContainer(
         duration: animDuration,
         curve: DesignTokens.motionCurve,
-        color: palette.background,
+        decoration: BoxDecoration(
+          color: palette.background,
+          image: paperTexture == null
+              ? null
+              : DecorationImage(
+                  image: AssetImage(paperTexture),
+                  repeat: ImageRepeat.repeat,
+                  opacity: 0.24,
+                  filterQuality: FilterQuality.low,
+                ),
+        ),
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {

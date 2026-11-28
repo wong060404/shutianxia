@@ -238,8 +238,8 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // Slide 1: BrandEmblem
-          expect(find.byType(BrandEmblem), findsOneWidget);
+          // Slide 1: EditorialIllustration
+          expect(find.byType(EditorialIllustration), findsOneWidget);
           expect(find.text('下一步'), findsOneWidget);
 
           // Slide 2: Stacked classic BookCover trio

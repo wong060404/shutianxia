@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app/art_assets.dart';
 import '../../app/design_tokens.dart';
 import '../../app/widgets/book_cover.dart';
 import '../../app/widgets/editorial_art.dart';
@@ -634,6 +635,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            const EditorialBannerArt(
+                              assetPath: ArtAssets.aiOrganizeBanner,
+                              height: 82,
+                            ),
+                            const SizedBox(height: 12),
                             Row(
                               children: [
                                 Icon(

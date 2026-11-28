@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/art_assets.dart';
 import '../../app/design_tokens.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/editorial_art.dart';
@@ -51,6 +52,8 @@ class ReadingSettingsScreen extends StatelessWidget {
         ? '\u3000\u3000$sampleBase'
         : sampleBase;
 
+    final paperTexture = ArtAssets.paperTextureFor(settings.readerTheme);
+
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsCatReadingTitle)),
       body: ListView(
@@ -60,6 +63,14 @@ class ReadingSettingsScreen extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: palette.background,
+              image: paperTexture == null
+                  ? null
+                  : DecorationImage(
+                      image: AssetImage(paperTexture),
+                      repeat: ImageRepeat.repeat,
+                      opacity: 0.26,
+                      filterQuality: FilterQuality.low,
+                    ),
               borderRadius: BorderRadius.circular(DesignTokens.radiusCard),
               border: Border.all(color: palette.border),
             ),

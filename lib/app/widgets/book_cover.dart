@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../art_assets.dart';
 import '../design_tokens.dart';
 
 /// Tactile Eastern cloth-bound hardcover book cover (`線裝／精裝題簽風`) with
-/// deterministic classical cloth palette, binding spine groove, ivory title
+/// deterministic woven cloth texture, binding spine groove, ivory title
 /// plaque, vermilion micro-seal, and optional `Hero` transition tag.
 class BookCover extends StatelessWidget {
   const BookCover({
@@ -26,6 +27,7 @@ class BookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = DesignTokens.clothPaletteForKey(bookKey);
+    final coverAsset = ArtAssets.clothCoverForKey(bookKey);
     final isLarge = width >= 92;
 
     final cover = Container(
@@ -46,6 +48,14 @@ class BookCover extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // Woven Eastern linen/silk bookbinding cover artwork
+          Image.asset(
+            coverAsset,
+            fit: BoxFit.cover,
+            cacheWidth: 320,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
           // Subtle diagonal cloth sheen gradient
           DecoratedBox(
             decoration: BoxDecoration(
@@ -53,7 +63,7 @@ class BookCover extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Colors.white.withValues(alpha: 0.10),
+                  Colors.white.withValues(alpha: 0.08),
                   Colors.transparent,
                   Colors.black.withValues(alpha: 0.14),
                 ],

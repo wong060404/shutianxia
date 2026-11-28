@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../art_assets.dart';
 import '../design_tokens.dart';
 
 /// Vector brand emblem echoing ShuTianXia's iOS App Icon (circular ink-wash
@@ -375,6 +376,168 @@ class VermilionSealDot extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(size * 0.24),
+      ),
+    );
+  }
+}
+
+/// Framed 4:3 editorial ink-and-watercolor spot illustration that adapts
+/// gracefully to both Light (宣紙) and Dark (松煙) surfaces and falls back
+/// safely to [BrandEmblem] if the asset cannot be decoded.
+class EditorialIllustration extends StatelessWidget {
+  const EditorialIllustration({
+    super.key,
+    required this.assetPath,
+    this.maxWidth = 260,
+    this.aspectRatio = 4 / 3,
+    this.borderRadius = DesignTokens.radiusCard,
+  });
+
+  final String assetPath;
+  final double maxWidth;
+  final double aspectRatio;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget artwork = Image.asset(
+      assetPath,
+      fit: BoxFit.cover,
+      cacheWidth: 640,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) =>
+          Center(child: BrandEmblem(size: maxWidth * 0.48)),
+    );
+
+    if (isDark) {
+      // Gently warm-dim paper-backed illustrations in dark mode so they sit
+      // like framed museum prints rather than glaring white rectangles.
+      artwork = ColorFiltered(
+        colorFilter: ColorFilter.mode(
+          DesignTokens.nightCanvas.withValues(alpha: 0.22),
+          BlendMode.darken,
+        ),
+        child: artwork,
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(
+                alpha: isDark ? 0.65 : 0.7,
+              ),
+              width: 0.9,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.06),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: artwork,
+        ),
+      ),
+    );
+  }
+}
+
+/// Wide editorial art banner (16:9) used for Audio Stage and AI Book
+/// Organization feature cards, supporting optional overlay widgets.
+class EditorialBannerArt extends StatelessWidget {
+  const EditorialBannerArt({
+    super.key,
+    required this.assetPath,
+    this.height = 108,
+    this.borderRadius = DesignTokens.radiusButton,
+    this.dimInDarkMode = true,
+    this.overlay,
+  });
+
+  final String assetPath;
+  final double height;
+  final double borderRadius;
+  final bool dimInDarkMode;
+  final Widget? overlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget img = Image.asset(
+      assetPath,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: height,
+      cacheWidth: 900,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) =>
+          ColoredBox(color: scheme.surfaceContainerHighest),
+    );
+
+    if (isDark && dimInDarkMode) {
+      img = ColorFiltered(
+        colorFilter: ColorFilter.mode(
+          DesignTokens.nightCanvas.withValues(alpha: 0.24),
+          BlendMode.darken,
+        ),
+        child: img,
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: Stack(fit: StackFit.expand, children: [img, ?overlay]),
+      ),
+    );
+  }
+}
+
+/// Crisp rounded-square rendering of ShuTianXia's App Icon artwork.
+class AppBrandIcon extends StatelessWidget {
+  const AppBrandIcon({super.key, this.size = 64});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.23),
+        border: Border.all(color: scheme.outlineVariant, width: 0.9),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.asset(
+        ArtAssets.appIcon,
+        fit: BoxFit.cover,
+        cacheWidth: 256,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => BrandEmblem(size: size),
       ),
     );
   }

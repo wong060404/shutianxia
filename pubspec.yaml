@@ -56,6 +56,11 @@ flutter:
   generate: true
   assets:
     - shuyuan
+    - assets/art/brand/
+    - assets/art/onboarding/
+    - assets/art/illustrations/
+    - assets/art/covers/
+    - assets/art/textures/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
