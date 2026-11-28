@@ -7,8 +7,8 @@ import '../../domain/models/parsed_book.dart';
 import '../../domain/services/chapterizer.dart';
 import 'safe_zip_reader.dart';
 
-/// Maximum allowed raw byte size for local or downloaded plain-text imports.
-const int maxPlainTextImportBytes = 50 * 1024 * 1024;
+/// Maximum allowed raw byte size for local or downloaded plain-text imports (200 MB).
+const int maxPlainTextImportBytes = 200 * 1024 * 1024;
 
 /// Synchronously parses plain-text book bytes into a [ParsedBook].
 ///

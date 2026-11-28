@@ -401,7 +401,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return;
     }
 
-    // Enforce the 50 MB memory safety ceiling BEFORE loading file bytes.
+    // Enforce the 200 MB memory safety ceiling BEFORE loading file bytes.
     int? knownLength;
     try {
       knownLength = picked.lengthSync() ?? await picked.length();

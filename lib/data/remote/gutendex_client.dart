@@ -345,7 +345,7 @@ class GutendexClient implements CatalogClient {
   ///   penalizing the host.
   Future<({Uint8List bytes, String url})> downloadFirstAvailable(
     List<String> candidateUrls, {
-    int maxBytes = 50 * 1024 * 1024,
+    int maxBytes = 200 * 1024 * 1024,
     Set<String>? failedHosts,
     void Function(int attemptIndex, int totalCandidates, Uri uri)? onAttempt,
   }) async {
@@ -439,7 +439,7 @@ class GutendexClient implements CatalogClient {
   @override
   Future<Uint8List> downloadBytes(
     String url, {
-    int maxBytes = 50 * 1024 * 1024,
+    int maxBytes = 200 * 1024 * 1024,
   }) async {
     final uri = _ensureSafeCatalogUri(Uri.parse(url));
     return _downloadWithRetry(

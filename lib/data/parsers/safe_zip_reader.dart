@@ -18,10 +18,10 @@ class ArchiveSecurityException implements Exception {
 /// malformed or malicious archives.
 class ZipSecurityLimits {
   const ZipSecurityLimits({
-    this.maxArchiveBytes = 50 * 1024 * 1024,
-    this.maxEntries = 2000,
-    this.maxSingleEntryBytes = 15 * 1024 * 1024,
-    this.maxTotalUncompressedBytes = 150 * 1024 * 1024,
+    this.maxArchiveBytes = 200 * 1024 * 1024,
+    this.maxEntries = 5000,
+    this.maxSingleEntryBytes = 50 * 1024 * 1024,
+    this.maxTotalUncompressedBytes = 500 * 1024 * 1024,
     this.maxCompressionRatio = 100.0,
     this.ratioCheckMinBytes = 10 * 1024 * 1024,
   });

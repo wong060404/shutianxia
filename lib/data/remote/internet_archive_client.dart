@@ -354,7 +354,7 @@ class InternetArchiveCatalogClient implements CatalogClient {
   @override
   Future<Uint8List> downloadBytes(
     String url, {
-    int maxBytes = 50 * 1024 * 1024,
+    int maxBytes = 200 * 1024 * 1024,
   }) async {
     final Uri uri;
     try {

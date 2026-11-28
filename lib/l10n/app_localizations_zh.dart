@@ -230,7 +230,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discoverImporting => '正在解析與匯入…';
 
   @override
-  String get discoverFileTooLarge => '所選檔案超過 50 MB 安全上限，已中止載入以保護裝置記憶體。';
+  String get discoverFileTooLarge => '所選檔案超過 200 MB 安全上限，已中止載入以保護裝置記憶體。';
 
   @override
   String get attestationTitle => '本地匯入權利聲明';
@@ -1192,7 +1192,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get discoverImporting => '正在解析与导入…';
 
   @override
-  String get discoverFileTooLarge => '所选文件超过 50 MB 安全上限，已中止加载以保护设备内存。';
+  String get discoverFileTooLarge => '所选文件超过 200 MB 安全上限，已中止加载以保护设备内存。';
 
   @override
   String get attestationTitle => '本地导入权利声明';
@@ -2154,7 +2154,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get discoverImporting => '正在解析與匯入…';
 
   @override
-  String get discoverFileTooLarge => '所選檔案超過 50 MB 安全上限，已中止載入以保護裝置記憶體。';
+  String get discoverFileTooLarge => '所選檔案超過 200 MB 安全上限，已中止載入以保護裝置記憶體。';
 
   @override
   String get attestationTitle => '本地匯入權利聲明';

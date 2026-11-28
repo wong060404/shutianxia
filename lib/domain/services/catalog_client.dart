@@ -25,7 +25,7 @@ abstract interface class CatalogClient {
   /// device memory.
   Future<Uint8List> downloadBytes(
     String url, {
-    int maxBytes = 50 * 1024 * 1024,
+    int maxBytes = 200 * 1024 * 1024,
   });
 
   void close();

@@ -509,7 +509,7 @@ abstract class AppLocalizations {
   /// No description provided for @discoverFileTooLarge.
   ///
   /// In zh, this message translates to:
-  /// **'所選檔案超過 50 MB 安全上限，已中止載入以保護裝置記憶體。'**
+  /// **'所選檔案超過 200 MB 安全上限，已中止載入以保護裝置記憶體。'**
   String get discoverFileTooLarge;
 
   /// No description provided for @attestationTitle.

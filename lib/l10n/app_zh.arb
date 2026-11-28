@@ -90,7 +90,7 @@
   "discoverLocalCardBody": "• 支援格式：無 DRM 的 EPUB（.epub）、純文字（.txt，自動辨識 UTF-8 / UTF-16 / 繁體 Big5 / 簡體 GBK）、以及書天下 BookPack（.wbook.zip）。\n• 安全防護：自動於背景執行緒解析，並具備檔案上限、Zip-Slip 與 Zip Bomb 防護。\n• 匯入前須先完成個人合法權利聲明。",
   "discoverPickLocalFile": "選擇本地檔案",
   "discoverImporting": "正在解析與匯入…",
-  "discoverFileTooLarge": "所選檔案超過 50 MB 安全上限，已中止載入以保護裝置記憶體。",
+  "discoverFileTooLarge": "所選檔案超過 200 MB 安全上限，已中止載入以保護裝置記憶體。",
   "attestationTitle": "本地匯入權利聲明",
   "attestationBody": "即將匯入「{fileName}」。\n\n請確認您對此檔案擁有合法閱讀與個人使用權利，且檔案不含 DRM 保護。本應用僅將檔案儲存在您的本機裝置上，不會上傳至開發者伺服器。",
   "@attestationBody": {

@@ -200,7 +200,7 @@ class LibraryController extends ChangeNotifier {
       return '下载书籍超时，请稍后重试或改选其他来源。';
     }
     if (error.message.contains('安全上限')) {
-      return '远程书籍文件大小超过安全上限（50 MB），已中止下载。';
+      return '远程书籍文件大小超过安全上限（200 MB），已中止下载。';
     }
     if (error.message.contains('HTTPS')) {
       return '基于安全规范，目录请求仅允许 HTTPS 连接。';

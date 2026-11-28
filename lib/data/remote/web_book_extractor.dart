@@ -59,7 +59,7 @@ typedef WebExtractionProgressCallback = void Function(
 /// - Zero WebView; outputs clean native [ParsedBook] chapters only.
 /// - Validates initial URL and every redirect hop with
 ///   [validateRemotePublicHttpsUri] (HTTPS-only, zero localhost/LAN SSRF).
-/// - Enforces a strict 50 MB streaming ceiling.
+/// - Enforces a strict 200 MB streaming ceiling.
 /// - Honestly detects and refuses CAPTCHA / Cloudflare Turnstile / anti-bot /
 ///   login walls by throwing [WebAccessRestrictedException].
 class WebBookExtractor {
@@ -67,7 +67,7 @@ class WebBookExtractor {
     http.Client? client,
     this.userAgent = 'ShuTianXia/0.1.0 (https://github.com/wong060404/shutianxia; local-first reader)',
     this.requestTimeout = const Duration(seconds: 25),
-    this.maxBytes = 50 * 1024 * 1024,
+    this.maxBytes = 200 * 1024 * 1024,
     this.maxRedirects = 5,
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null;
