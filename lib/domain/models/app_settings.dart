@@ -165,6 +165,35 @@ enum ReaderMarginPreset {
   }
 }
 
+/// Live, non-destructive Traditional ↔ Simplified Chinese reading conversion.
+/// Never mutates stored book files, keeping bookmarks & highlights aligned 1:1.
+enum ReaderScriptMode {
+  original,
+  traditional,
+  simplified;
+
+  static ReaderScriptMode fromName(String? value) {
+    return switch (value) {
+      'traditional' => ReaderScriptMode.traditional,
+      'simplified' => ReaderScriptMode.simplified,
+      _ => ReaderScriptMode.original,
+    };
+  }
+}
+
+/// Paragraph horizontal alignment in the reader canvas.
+enum ReaderTextAlign {
+  start,
+  justify;
+
+  static ReaderTextAlign fromName(String? value) {
+    return switch (value) {
+      'justify' => ReaderTextAlign.justify,
+      _ => ReaderTextAlign.start,
+    };
+  }
+}
+
 /// Bookshelf layout mode: detailed list cards vs classic hardcover cover grid.
 enum LibraryViewMode {
   list,
@@ -226,12 +255,15 @@ class AppSettings {
     this.readerFontSize = 18.0,
     this.readerLineHeight = 1.65,
     this.readerLetterSpacing = 0.4,
+    this.readerParagraphSpacing = 8.0,
     this.readerFont = ReaderFont.serif,
     this.customFontFamily,
     this.readerFlowMode = ReaderFlowMode.paginated,
     this.readerPageTurnEffect = ReaderPageTurnEffect.simulation,
     this.readerTapTurnMode = ReaderTapTurnMode.standard,
     this.readerMarginPreset = ReaderMarginPreset.standard,
+    this.readerScriptMode = ReaderScriptMode.original,
+    this.readerTextAlign = ReaderTextAlign.start,
     this.readerFirstLineIndent = false,
     this.readerShowStatusBar = true,
     this.readerAutoReadEnabled = false,
@@ -239,6 +271,7 @@ class AppSettings {
     this.readerBrightnessDim = 0.0,
     this.libraryViewMode = LibraryViewMode.list,
     this.librarySortOrder = LibrarySortOrder.recent,
+    this.pinnedBookIds = const <String>[],
     this.aiEnabled = false,
     this.aiBaseUrl = defaultAiBaseUrl,
     this.aiModel = defaultAiModel,
@@ -257,6 +290,10 @@ class AppSettings {
   final double readerFontSize;
   final double readerLineHeight;
   final double readerLetterSpacing;
+
+  /// Vertical breathing space (logical px, `0.0`–`24.0`) inserted between
+  /// paragraphs in both paginated and scrolled reading modes.
+  final double readerParagraphSpacing;
   final ReaderFont readerFont;
 
   /// Registered `FontLoader` family name of an active user-imported `.ttf`/`.otf`
@@ -266,6 +303,8 @@ class AppSettings {
   final ReaderPageTurnEffect readerPageTurnEffect;
   final ReaderTapTurnMode readerTapTurnMode;
   final ReaderMarginPreset readerMarginPreset;
+  final ReaderScriptMode readerScriptMode;
+  final ReaderTextAlign readerTextAlign;
   final bool readerFirstLineIndent;
   final bool readerShowStatusBar;
 
@@ -279,6 +318,9 @@ class AppSettings {
   final double readerBrightnessDim;
   final LibraryViewMode libraryViewMode;
   final LibrarySortOrder librarySortOrder;
+
+  /// Book IDs pinned to the top of the bookshelf by the user.
+  final List<String> pinnedBookIds;
 
   final bool aiEnabled;
   final String aiBaseUrl;
@@ -297,12 +339,15 @@ class AppSettings {
   final WebSearchProvider webSearchProvider;
   final bool onboardingDone;
 
+  bool isBookPinned(String bookId) => pinnedBookIds.contains(bookId);
+
   AppSettings copyWith({
     AppThemeMode? themeMode,
     ReaderTheme? readerTheme,
     double? readerFontSize,
     double? readerLineHeight,
     double? readerLetterSpacing,
+    double? readerParagraphSpacing,
     ReaderFont? readerFont,
     String? customFontFamily,
     bool clearCustomFontFamily = false,
@@ -310,6 +355,8 @@ class AppSettings {
     ReaderPageTurnEffect? readerPageTurnEffect,
     ReaderTapTurnMode? readerTapTurnMode,
     ReaderMarginPreset? readerMarginPreset,
+    ReaderScriptMode? readerScriptMode,
+    ReaderTextAlign? readerTextAlign,
     bool? readerFirstLineIndent,
     bool? readerShowStatusBar,
     bool? readerAutoReadEnabled,
@@ -317,6 +364,7 @@ class AppSettings {
     double? readerBrightnessDim,
     LibraryViewMode? libraryViewMode,
     LibrarySortOrder? librarySortOrder,
+    List<String>? pinnedBookIds,
     bool? aiEnabled,
     String? aiBaseUrl,
     String? aiModel,
@@ -336,6 +384,11 @@ class AppSettings {
       ),
       readerLetterSpacing: (readerLetterSpacing ?? this.readerLetterSpacing)
           .clamp(0.0, 3.0),
+      readerParagraphSpacing:
+          (readerParagraphSpacing ?? this.readerParagraphSpacing).clamp(
+            0.0,
+            24.0,
+          ),
       readerFont: readerFont ?? this.readerFont,
       customFontFamily: clearCustomFontFamily
           ? null
@@ -344,6 +397,8 @@ class AppSettings {
       readerPageTurnEffect: readerPageTurnEffect ?? this.readerPageTurnEffect,
       readerTapTurnMode: readerTapTurnMode ?? this.readerTapTurnMode,
       readerMarginPreset: readerMarginPreset ?? this.readerMarginPreset,
+      readerScriptMode: readerScriptMode ?? this.readerScriptMode,
+      readerTextAlign: readerTextAlign ?? this.readerTextAlign,
       readerFirstLineIndent:
           readerFirstLineIndent ?? this.readerFirstLineIndent,
       readerShowStatusBar: readerShowStatusBar ?? this.readerShowStatusBar,
@@ -355,6 +410,9 @@ class AppSettings {
           .clamp(0.0, 0.6),
       libraryViewMode: libraryViewMode ?? this.libraryViewMode,
       librarySortOrder: librarySortOrder ?? this.librarySortOrder,
+      pinnedBookIds: pinnedBookIds == null
+          ? this.pinnedBookIds
+          : List<String>.unmodifiable(pinnedBookIds),
       aiEnabled: aiEnabled ?? this.aiEnabled,
       aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
       aiModel: aiModel ?? this.aiModel,

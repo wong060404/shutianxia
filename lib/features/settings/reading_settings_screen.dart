@@ -7,6 +7,7 @@ import '../../app/theme.dart';
 import '../../app/widgets/editorial_art.dart';
 import '../../core/locale_preference.dart';
 import '../../domain/models/app_settings.dart';
+import '../../domain/services/chinese_script_converter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/locale_controller.dart';
 import '../../state/settings_controller.dart';
@@ -45,12 +46,29 @@ class ReadingSettingsScreen extends StatelessWidget {
         AppLocalePreference.zhHans;
     final controller = context.read<SettingsController>();
     final palette = readerPaletteFor(settings.readerTheme);
-    final sampleBase = preferTraditional
+    final rawPara1 = preferTraditional
         ? '滾滾長江東逝水，浪花淘盡英雄。是非成敗轉頭空，青山依舊在，幾度夕陽紅。'
         : '滚滚长江东逝水，浪花淘尽英雄。是非成败转头空，青山依旧在，几度夕阳红。';
-    final sampleText = settings.readerFirstLineIndent
-        ? '\u3000\u3000$sampleBase'
-        : sampleBase;
+    final rawPara2 = preferTraditional
+        ? '一壺濁酒喜相逢，古今多少事，都付笑談中。'
+        : '一壶浊酒喜相逢，古今多少事，都付笑谈中。';
+    final para1 = ChineseScriptConverter.convert(
+      rawPara1,
+      settings.readerScriptMode,
+    );
+    final para2 = ChineseScriptConverter.convert(
+      rawPara2,
+      settings.readerScriptMode,
+    );
+    final sample1 = settings.readerFirstLineIndent
+        ? '\u3000\u3000$para1'
+        : para1;
+    final sample2 = settings.readerFirstLineIndent
+        ? '\u3000\u3000$para2'
+        : para2;
+    final previewAlign = settings.readerTextAlign == ReaderTextAlign.justify
+        ? TextAlign.justify
+        : TextAlign.start;
 
     final paperTexture = ArtAssets.paperTextureFor(settings.readerTheme);
 
@@ -80,9 +98,21 @@ class ReadingSettingsScreen extends StatelessWidget {
             ),
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.0,
-              child: Text(
-                sampleText,
-                style: readerTextStyleFor(settings, palette),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    sample1,
+                    textAlign: previewAlign,
+                    style: readerTextStyleFor(settings, palette),
+                  ),
+                  SizedBox(height: settings.readerParagraphSpacing),
+                  Text(
+                    sample2,
+                    textAlign: previewAlign,
+                    style: readerTextStyleFor(settings, palette),
+                  ),
+                ],
               ),
             ),
           ),
@@ -358,6 +388,108 @@ class ReadingSettingsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  Text(
+                    l10n.readerScriptModeLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<ReaderScriptMode>(
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      segments: [
+                        ButtonSegment(
+                          value: ReaderScriptMode.original,
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(l10n.readerScriptOriginal, maxLines: 1),
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: ReaderScriptMode.traditional,
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              l10n.readerScriptTraditional,
+                              maxLines: 1,
+                            ),
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: ReaderScriptMode.simplified,
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              l10n.readerScriptSimplified,
+                              maxLines: 1,
+                            ),
+                          ),
+                        ),
+                      ],
+                      selected: {settings.readerScriptMode},
+                      onSelectionChanged: (values) {
+                        if (values.isNotEmpty) {
+                          controller.updateReaderSettings(
+                            readerScriptMode: values.first,
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    l10n.readerTextAlignLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<ReaderTextAlign>(
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      segments: [
+                        ButtonSegment(
+                          value: ReaderTextAlign.start,
+                          icon: const Icon(
+                            Icons.format_align_left_rounded,
+                            size: 16,
+                          ),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(l10n.readerTextAlignStart, maxLines: 1),
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: ReaderTextAlign.justify,
+                          icon: const Icon(
+                            Icons.format_align_justify_rounded,
+                            size: 16,
+                          ),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              l10n.readerTextAlignJustify,
+                              maxLines: 1,
+                            ),
+                          ),
+                        ),
+                      ],
+                      selected: {settings.readerTextAlign},
+                      onSelectionChanged: (values) {
+                        if (values.isNotEmpty) {
+                          controller.updateReaderSettings(
+                            readerTextAlign: values.first,
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   _SliderHeader(
                     label: l10n.readerFontSizeLabel,
                     valueText: '${settings.readerFontSize.round()} pt',
@@ -393,6 +525,19 @@ class ReadingSettingsScreen extends StatelessWidget {
                     divisions: 15,
                     onChanged: (v) =>
                         controller.updateReaderSettings(readerLetterSpacing: v),
+                  ),
+                  _SliderHeader(
+                    label: l10n.readerParagraphSpacingLabel,
+                    valueText: '${settings.readerParagraphSpacing.round()} pt',
+                  ),
+                  Slider(
+                    value: settings.readerParagraphSpacing,
+                    min: 0.0,
+                    max: 24.0,
+                    divisions: 12,
+                    onChanged: (v) => controller.updateReaderSettings(
+                      readerParagraphSpacing: v,
+                    ),
                   ),
                   _SliderHeader(
                     label: l10n.readerDimLabel,

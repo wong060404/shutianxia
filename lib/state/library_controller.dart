@@ -108,10 +108,13 @@ class LibraryController extends ChangeNotifier {
   }
 
   /// Returns bookshelf entries filtered by [query] (title or author) and
-  /// ordered by [sortOrder] for LibraryScreen list/grid views.
+  /// ordered by [sortOrder] for LibraryScreen list/grid views. Books whose IDs
+  /// appear in [pinnedBookIds] always float to the top while preserving the
+  /// active [sortOrder] within pinned and unpinned groups.
   List<BookSummary> sortedAndFilteredBooks({
     String query = '',
     LibrarySortOrder sortOrder = LibrarySortOrder.recent,
+    Set<String> pinnedBookIds = const <String>{},
   }) {
     final trimmed = query.trim().toLowerCase();
     final filtered = trimmed.isEmpty
@@ -121,24 +124,30 @@ class LibraryController extends ChangeNotifier {
                 b.author.toLowerCase().contains(trimmed);
           }).toList();
 
-    switch (sortOrder) {
-      case LibrarySortOrder.recent:
-        filtered.sort((a, b) {
-          final aTime = a.lastOpenedAt ?? a.importedAt;
-          final bTime = b.lastOpenedAt ?? b.importedAt;
-          return bTime.compareTo(aTime);
-        });
-      case LibrarySortOrder.title:
-        filtered.sort((a, b) => a.title.compareTo(b.title));
-      case LibrarySortOrder.progress:
-        filtered.sort((a, b) {
+    int compareByOrder(BookSummary a, BookSummary b) {
+      return switch (sortOrder) {
+        LibrarySortOrder.recent => (b.lastOpenedAt ?? b.importedAt).compareTo(
+          a.lastOpenedAt ?? a.importedAt,
+        ),
+        LibrarySortOrder.title => a.title.compareTo(b.title),
+        LibrarySortOrder.progress => () {
           final cmp = b.progress.compareTo(a.progress);
-          if (cmp != 0) return cmp;
-          return b.importedAt.compareTo(a.importedAt);
-        });
-      case LibrarySortOrder.added:
-        filtered.sort((a, b) => b.importedAt.compareTo(a.importedAt));
+          return cmp != 0 ? cmp : b.importedAt.compareTo(a.importedAt);
+        }(),
+        LibrarySortOrder.added => b.importedAt.compareTo(a.importedAt),
+      };
     }
+
+    filtered.sort((a, b) {
+      if (pinnedBookIds.isNotEmpty) {
+        final aPinned = pinnedBookIds.contains(a.id);
+        final bPinned = pinnedBookIds.contains(b.id);
+        if (aPinned != bPinned) {
+          return aPinned ? -1 : 1;
+        }
+      }
+      return compareByOrder(a, b);
+    });
     return List<BookSummary>.unmodifiable(filtered);
   }
 

@@ -17,12 +17,13 @@ import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
 import '../book/book_detail_screen.dart';
 import '../reader/reader_screen.dart';
+import 'reading_stats_sheet.dart';
 
 /// Flagship bookshelf showcasing:
-/// - Offline daily reading time & streak summary capsule
+/// - Interactive offline daily reading goal & 7-day activity capsule
 /// - Top "Continue Reading" hero card with estimated remaining reading minutes
-/// - Instant bookshelf search, sort selector, and List / Cover-Grid toggle
-/// - Tactile hardcover [BookCover] cards with Hero transitions & long-press quick menu
+/// - Instant bookshelf search, pin-to-top, sort selector, and List / Cover-Grid toggle
+/// - Tactile hardcover [BookCover] cards with Hero transitions & quick action menu
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, this.onGoDiscover});
 
@@ -84,6 +85,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  void _showReadingStatsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      isDismissible: true,
+      enableDrag: false,
+      builder: (_) => const ReadingStatsSheet(),
+    );
+  }
+
   Future<void> _confirmAndDelete(BookSummary summary) async {
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
@@ -110,17 +122,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final reader = context.read<ReaderSessionController>();
     final library = context.read<LibraryController>();
     final audio = context.read<AudioPlayerController>();
+    final settings = context.read<SettingsController>();
     if (reader.openBook?.id == summary.id) {
       await reader.closeBook();
     }
     await reader.deleteAnnotationsForBook(summary.id);
     audio.clearPreviewForBook(summary.id);
+    await settings.unpinBook(summary.id);
     await library.deleteBook(summary.id);
   }
 
   void _showQuickActions(BookSummary summary) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final settingsController = context.read<SettingsController>();
+    final isPinned = settingsController.settings.isBookPinned(summary.id);
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) {
@@ -134,6 +150,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   _openDirectReader(summary);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  color: isPinned ? scheme.primary : null,
+                ),
+                title: Text(
+                  isPinned
+                      ? l10n.libraryUnpinBookAction
+                      : l10n.libraryPinBookAction,
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  settingsController.togglePinBook(summary.id);
                 },
               ),
               ListTile(
@@ -261,9 +292,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       );
     }
 
+    final pinnedSet = settings.pinnedBookIds.toSet();
     final visibleBooks = library.sortedAndFilteredBooks(
       query: _searchQuery,
       sortOrder: settings.librarySortOrder,
+      pinnedBookIds: pinnedSet,
     );
     final heroBook = _searchQuery.trim().isEmpty ? allBooks.first : null;
     final now = DateTime.now();
@@ -300,45 +333,72 @@ class _LibraryScreenState extends State<LibraryScreen> {
               onDismiss: () => context.read<LibraryController>().clearStatus(),
             ),
           ),
-        // 1. Offline daily reading goal & streak pill
+        // 1. Interactive offline daily reading goal & streak pill
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                border: Border.all(color: scheme.outline),
+            child: Material(
+              color: scheme.surface,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(DesignTokens.radiusButton),
+                side: BorderSide(color: scheme.outline),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _showReadingStatsSheet,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const VermilionSealDot(size: 7),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.libraryStatsSummary(todayMinutes, streakDays),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w600,
+                      Row(
+                        children: [
+                          const VermilionSealDot(size: 7),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.libraryStatsSummary(
+                                todayMinutes,
+                                streakDays,
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurface,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
+                          const SizedBox(width: 6),
+                          Text(
+                            l10n.libraryStatsGoalHint(stats.dailyGoalMinutes),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: goalProgress,
+                          minHeight: 3.5,
+                          backgroundColor: scheme.surfaceContainerHighest,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: goalProgress,
-                      minHeight: 3.5,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -460,11 +520,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 childAspectRatio: gridChildAspect,
               ),
               itemBuilder: (context, index) {
+                final book = visibleBooks[index];
                 return _buildGridBookTile(
                   context: context,
                   l10n: l10n,
-                  book: visibleBooks[index],
+                  book: book,
                   index: index,
+                  isPinned: pinnedSet.contains(book.id),
                 );
               },
             ),
@@ -476,11 +538,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
               itemCount: visibleBooks.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
+                final book = visibleBooks[index];
                 return _buildListBookCard(
                   context: context,
                   l10n: l10n,
-                  book: visibleBooks[index],
+                  book: book,
                   index: index,
+                  isPinned: pinnedSet.contains(book.id),
                 );
               },
             ),
@@ -584,6 +648,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     required AppLocalizations l10n,
     required BookSummary book,
     required int index,
+    required bool isPinned,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -614,13 +679,42 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          book.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (isPinned) ...[
+                              Icon(
+                                Icons.push_pin_rounded,
+                                size: 14,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Expanded(
+                              child: Text(
+                                book.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                            SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                tooltip: l10n.libraryBookMoreTooltip,
+                                icon: Icon(
+                                  Icons.more_horiz_rounded,
+                                  size: 18,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                onPressed: () => _showQuickActions(book),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Text(
                           l10n.libraryBookMeta(
                             book.author,
@@ -682,6 +776,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     required AppLocalizations l10n,
     required BookSummary book,
     required int index,
+    required bool isPinned,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -699,13 +794,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (_, box) {
-                    return BookCover(
-                      bookKey: book.id,
-                      title: book.title,
-                      author: book.author,
-                      width: box.maxWidth,
-                      height: box.maxHeight,
-                      heroTag: 'book-cover-${book.id}',
+                    return Stack(
+                      children: [
+                        BookCover(
+                          bookKey: book.id,
+                          title: book.title,
+                          author: book.author,
+                          width: box.maxWidth,
+                          height: box.maxHeight,
+                          heroTag: 'book-cover-${book.id}',
+                        ),
+                        if (isPinned)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.push_pin_rounded,
+                                size: 11,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                      ],
                     );
                   },
                 ),

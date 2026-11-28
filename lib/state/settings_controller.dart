@@ -29,12 +29,15 @@ class SettingsController extends ChangeNotifier {
   static const _kReaderFontSize = 'settings.readerFontSize';
   static const _kReaderLineHeight = 'settings.readerLineHeight';
   static const _kReaderLetterSpacing = 'settings.readerLetterSpacing';
+  static const _kReaderParagraphSpacing = 'settings.readerParagraphSpacing';
   static const _kReaderFont = 'settings.readerFont';
   static const _kCustomFontFamily = 'settings.customFontFamily';
   static const _kReaderFlowMode = 'settings.readerFlowMode';
   static const _kReaderPageTurnEffect = 'settings.readerPageTurnEffect';
   static const _kReaderTapTurnMode = 'settings.readerTapTurnMode';
   static const _kReaderMarginPreset = 'settings.readerMarginPreset';
+  static const _kReaderScriptMode = 'settings.readerScriptMode';
+  static const _kReaderTextAlign = 'settings.readerTextAlign';
   static const _kReaderFirstLineIndent = 'settings.readerFirstLineIndent';
   static const _kReaderShowStatusBar = 'settings.readerShowStatusBar';
   static const _kReaderAutoReadEnabled = 'settings.readerAutoReadEnabled';
@@ -42,6 +45,7 @@ class SettingsController extends ChangeNotifier {
   static const _kReaderBrightnessDim = 'settings.readerBrightnessDim';
   static const _kLibraryViewMode = 'settings.libraryViewMode';
   static const _kLibrarySortOrder = 'settings.librarySortOrder';
+  static const _kPinnedBookIds = 'settings.pinnedBookIds';
   static const _kAiEnabled = 'settings.aiEnabled';
   static const _kAiBaseUrl = 'settings.aiBaseUrl';
   static const _kAiModel = 'settings.aiModel';
@@ -130,6 +134,8 @@ class SettingsController extends ChangeNotifier {
       ),
       readerLetterSpacing: (prefs.getDouble(_kReaderLetterSpacing) ?? 0.4)
           .clamp(0.0, 3.0),
+      readerParagraphSpacing: (prefs.getDouble(_kReaderParagraphSpacing) ?? 8.0)
+          .clamp(0.0, 24.0),
       readerFont: ReaderFont.fromName(prefs.getString(_kReaderFont)),
       customFontFamily: savedCustomFamily,
       readerFlowMode: ReaderFlowMode.fromName(
@@ -144,6 +150,12 @@ class SettingsController extends ChangeNotifier {
       readerMarginPreset: ReaderMarginPreset.fromName(
         prefs.getString(_kReaderMarginPreset),
       ),
+      readerScriptMode: ReaderScriptMode.fromName(
+        prefs.getString(_kReaderScriptMode),
+      ),
+      readerTextAlign: ReaderTextAlign.fromName(
+        prefs.getString(_kReaderTextAlign),
+      ),
       readerFirstLineIndent: prefs.getBool(_kReaderFirstLineIndent) ?? false,
       readerShowStatusBar: prefs.getBool(_kReaderShowStatusBar) ?? true,
       readerAutoReadEnabled: prefs.getBool(_kReaderAutoReadEnabled) ?? false,
@@ -156,6 +168,9 @@ class SettingsController extends ChangeNotifier {
       ),
       librarySortOrder: LibrarySortOrder.fromName(
         prefs.getString(_kLibrarySortOrder),
+      ),
+      pinnedBookIds: List<String>.unmodifiable(
+        prefs.getStringList(_kPinnedBookIds) ?? const <String>[],
       ),
       aiEnabled: prefs.getBool(_kAiEnabled) ?? false,
       aiBaseUrl: prefs.getString(_kAiBaseUrl) ?? AppSettings.defaultAiBaseUrl,
@@ -260,6 +275,7 @@ class SettingsController extends ChangeNotifier {
     double? readerFontSize,
     double? readerLineHeight,
     double? readerLetterSpacing,
+    double? readerParagraphSpacing,
     ReaderFont? readerFont,
     String? customFontFamily,
     bool clearCustomFontFamily = false,
@@ -267,6 +283,8 @@ class SettingsController extends ChangeNotifier {
     ReaderPageTurnEffect? readerPageTurnEffect,
     ReaderTapTurnMode? readerTapTurnMode,
     ReaderMarginPreset? readerMarginPreset,
+    ReaderScriptMode? readerScriptMode,
+    ReaderTextAlign? readerTextAlign,
     bool? readerFirstLineIndent,
     bool? readerShowStatusBar,
     bool? readerAutoReadEnabled,
@@ -283,6 +301,7 @@ class SettingsController extends ChangeNotifier {
       readerFontSize: readerFontSize,
       readerLineHeight: readerLineHeight,
       readerLetterSpacing: readerLetterSpacing,
+      readerParagraphSpacing: readerParagraphSpacing,
       readerFont: readerFont,
       customFontFamily: customFontFamily,
       clearCustomFontFamily: shouldClearCustom,
@@ -290,6 +309,8 @@ class SettingsController extends ChangeNotifier {
       readerPageTurnEffect: readerPageTurnEffect,
       readerTapTurnMode: readerTapTurnMode,
       readerMarginPreset: readerMarginPreset,
+      readerScriptMode: readerScriptMode,
+      readerTextAlign: readerTextAlign,
       readerFirstLineIndent: readerFirstLineIndent,
       readerShowStatusBar: readerShowStatusBar,
       readerAutoReadEnabled: readerAutoReadEnabled,
@@ -302,6 +323,10 @@ class SettingsController extends ChangeNotifier {
     await prefs.setDouble(_kReaderFontSize, _settings.readerFontSize);
     await prefs.setDouble(_kReaderLineHeight, _settings.readerLineHeight);
     await prefs.setDouble(_kReaderLetterSpacing, _settings.readerLetterSpacing);
+    await prefs.setDouble(
+      _kReaderParagraphSpacing,
+      _settings.readerParagraphSpacing,
+    );
     await prefs.setString(_kReaderFont, _settings.readerFont.name);
     if (_settings.customFontFamily == null) {
       await prefs.remove(_kCustomFontFamily);
@@ -321,6 +346,8 @@ class SettingsController extends ChangeNotifier {
       _kReaderMarginPreset,
       _settings.readerMarginPreset.name,
     );
+    await prefs.setString(_kReaderScriptMode, _settings.readerScriptMode.name);
+    await prefs.setString(_kReaderTextAlign, _settings.readerTextAlign.name);
     await prefs.setBool(
       _kReaderFirstLineIndent,
       _settings.readerFirstLineIndent,
@@ -346,6 +373,37 @@ class SettingsController extends ChangeNotifier {
     final prefs = await _prefs();
     await prefs.setString(_kLibraryViewMode, _settings.libraryViewMode.name);
     await prefs.setString(_kLibrarySortOrder, _settings.librarySortOrder.name);
+  }
+
+  /// Toggles whether [bookId] is pinned to the top of the bookshelf.
+  /// Returns `true` if now pinned, `false` if unpinned.
+  Future<bool> togglePinBook(String bookId) async {
+    final trimmed = bookId.trim();
+    if (trimmed.isEmpty) {
+      return false;
+    }
+    final next = List<String>.from(_settings.pinnedBookIds);
+    final isNowPinned = !next.remove(trimmed);
+    if (isNowPinned) {
+      next.insert(0, trimmed);
+    }
+    _settings = _settings.copyWith(pinnedBookIds: next);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setStringList(_kPinnedBookIds, _settings.pinnedBookIds);
+    return isNowPinned;
+  }
+
+  /// Removes [bookId] from pinned books (e.g., when the book is deleted).
+  Future<void> unpinBook(String bookId) async {
+    if (!_settings.pinnedBookIds.contains(bookId)) {
+      return;
+    }
+    final next = _settings.pinnedBookIds.where((id) => id != bookId).toList();
+    _settings = _settings.copyWith(pinnedBookIds: next);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setStringList(_kPinnedBookIds, _settings.pinnedBookIds);
   }
 
   /// Persists the BYOK AI master switch immediately so toggling it in Settings

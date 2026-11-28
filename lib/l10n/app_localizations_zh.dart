@@ -1212,6 +1212,99 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get readerAutoReadEnableSubtitle =>
       '預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。';
+
+  @override
+  String get readerScriptModeLabel => '正文繁簡轉換（不改動原書檔）';
+
+  @override
+  String get readerScriptOriginal => '原文';
+
+  @override
+  String get readerScriptTraditional => '轉繁體';
+
+  @override
+  String get readerScriptSimplified => '轉簡體';
+
+  @override
+  String get readerTextAlignLabel => '文字對齊';
+
+  @override
+  String get readerTextAlignStart => '靠左對齊';
+
+  @override
+  String get readerTextAlignJustify => '兩端對齊';
+
+  @override
+  String get readerParagraphSpacingLabel => '段落間距';
+
+  @override
+  String readerChapterRemainingMinutes(int minutes) {
+    return '本章約 $minutes 分鐘';
+  }
+
+  @override
+  String get readerChapterRemainingLessThanOne => '本章 < 1 分鐘';
+
+  @override
+  String get readerTocSortAscendingTooltip => '切換為倒序目錄';
+
+  @override
+  String get readerTocSortDescendingTooltip => '切換為正序目錄';
+
+  @override
+  String get libraryPinBookAction => '置頂書籍';
+
+  @override
+  String get libraryUnpinBookAction => '取消置頂';
+
+  @override
+  String get libraryPinnedBadge => '已置頂';
+
+  @override
+  String get libraryBookMoreTooltip => '更多操作';
+
+  @override
+  String libraryStatsGoalHint(int minutes) {
+    return '目標 $minutes 分鐘';
+  }
+
+  @override
+  String get readingStatsSheetTitle => '閱讀統計與每日目標';
+
+  @override
+  String get readingStatsTodayLabel => '今日閱讀';
+
+  @override
+  String get readingStatsStreakLabel => '連續閱讀';
+
+  @override
+  String get readingStatsTotalLabel => '累計時長';
+
+  @override
+  String get readingStatsLast7DaysTitle => '近 7 日閱讀紀錄';
+
+  @override
+  String get readingStatsDailyGoalTitle => '每日閱讀目標';
+
+  @override
+  String readingStatsGoalMinutesOption(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String readingStatsMinutesValue(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String readingStatsDaysValue(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String readingStatsGoalProgressLabel(int today, int goal) {
+    return '今日進度 $today / $goal 分鐘';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2421,6 +2514,99 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get readerAutoReadEnableSubtitle =>
       '默认关闭；主动开启后才会显示自动阅读按钮与速度设置，进入书籍时不会自动启动。';
+
+  @override
+  String get readerScriptModeLabel => '正文繁简转换（不改动原书文件）';
+
+  @override
+  String get readerScriptOriginal => '原文';
+
+  @override
+  String get readerScriptTraditional => '转繁体';
+
+  @override
+  String get readerScriptSimplified => '转简体';
+
+  @override
+  String get readerTextAlignLabel => '文字对齐';
+
+  @override
+  String get readerTextAlignStart => '靠左对齐';
+
+  @override
+  String get readerTextAlignJustify => '两端对齐';
+
+  @override
+  String get readerParagraphSpacingLabel => '段落间距';
+
+  @override
+  String readerChapterRemainingMinutes(int minutes) {
+    return '本章约 $minutes 分钟';
+  }
+
+  @override
+  String get readerChapterRemainingLessThanOne => '本章 < 1 分钟';
+
+  @override
+  String get readerTocSortAscendingTooltip => '切换为倒序目录';
+
+  @override
+  String get readerTocSortDescendingTooltip => '切换为正序目录';
+
+  @override
+  String get libraryPinBookAction => '置顶书籍';
+
+  @override
+  String get libraryUnpinBookAction => '取消置顶';
+
+  @override
+  String get libraryPinnedBadge => '已置顶';
+
+  @override
+  String get libraryBookMoreTooltip => '更多操作';
+
+  @override
+  String libraryStatsGoalHint(int minutes) {
+    return '目标 $minutes 分钟';
+  }
+
+  @override
+  String get readingStatsSheetTitle => '阅读统计与每日目标';
+
+  @override
+  String get readingStatsTodayLabel => '今日阅读';
+
+  @override
+  String get readingStatsStreakLabel => '连续阅读';
+
+  @override
+  String get readingStatsTotalLabel => '累计时长';
+
+  @override
+  String get readingStatsLast7DaysTitle => '近 7 日阅读记录';
+
+  @override
+  String get readingStatsDailyGoalTitle => '每日阅读目标';
+
+  @override
+  String readingStatsGoalMinutesOption(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String readingStatsMinutesValue(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String readingStatsDaysValue(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String readingStatsGoalProgressLabel(int today, int goal) {
+    return '今日进度 $today / $goal 分钟';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3630,4 +3816,97 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get readerAutoReadEnableSubtitle =>
       '預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。';
+
+  @override
+  String get readerScriptModeLabel => '正文繁簡轉換（不改動原書檔）';
+
+  @override
+  String get readerScriptOriginal => '原文';
+
+  @override
+  String get readerScriptTraditional => '轉繁體';
+
+  @override
+  String get readerScriptSimplified => '轉簡體';
+
+  @override
+  String get readerTextAlignLabel => '文字對齊';
+
+  @override
+  String get readerTextAlignStart => '靠左對齊';
+
+  @override
+  String get readerTextAlignJustify => '兩端對齊';
+
+  @override
+  String get readerParagraphSpacingLabel => '段落間距';
+
+  @override
+  String readerChapterRemainingMinutes(int minutes) {
+    return '本章約 $minutes 分鐘';
+  }
+
+  @override
+  String get readerChapterRemainingLessThanOne => '本章 < 1 分鐘';
+
+  @override
+  String get readerTocSortAscendingTooltip => '切換為倒序目錄';
+
+  @override
+  String get readerTocSortDescendingTooltip => '切換為正序目錄';
+
+  @override
+  String get libraryPinBookAction => '置頂書籍';
+
+  @override
+  String get libraryUnpinBookAction => '取消置頂';
+
+  @override
+  String get libraryPinnedBadge => '已置頂';
+
+  @override
+  String get libraryBookMoreTooltip => '更多操作';
+
+  @override
+  String libraryStatsGoalHint(int minutes) {
+    return '目標 $minutes 分鐘';
+  }
+
+  @override
+  String get readingStatsSheetTitle => '閱讀統計與每日目標';
+
+  @override
+  String get readingStatsTodayLabel => '今日閱讀';
+
+  @override
+  String get readingStatsStreakLabel => '連續閱讀';
+
+  @override
+  String get readingStatsTotalLabel => '累計時長';
+
+  @override
+  String get readingStatsLast7DaysTitle => '近 7 日閱讀紀錄';
+
+  @override
+  String get readingStatsDailyGoalTitle => '每日閱讀目標';
+
+  @override
+  String readingStatsGoalMinutesOption(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String readingStatsMinutesValue(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String readingStatsDaysValue(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String readingStatsGoalProgressLabel(int today, int goal) {
+    return '今日進度 $today / $goal 分鐘';
+  }
 }

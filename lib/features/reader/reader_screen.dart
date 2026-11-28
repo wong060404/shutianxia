@@ -11,6 +11,7 @@ import '../../domain/models/annotation.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/book.dart';
 import '../../domain/models/paginated_page.dart';
+import '../../domain/services/chinese_script_converter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/book_organize_controller.dart';
 import '../../state/locale_controller.dart';
@@ -112,6 +113,36 @@ class _ReaderScreenState extends State<ReaderScreen>
       }
     }
     return buffer.toString();
+  }
+
+  static String _displayText(String raw, ReaderScriptMode mode) =>
+      ChineseScriptConverter.convert(raw, mode);
+
+  static TextAlign _textAlignFor(ReaderTextAlign align) =>
+      align == ReaderTextAlign.justify ? TextAlign.justify : TextAlign.start;
+
+  static String _remainingChapterTimeLabel(
+    Chapter chapter,
+    double chapterFraction,
+    AppLocalizations l10n,
+  ) {
+    final totalChars = chapter.content.length;
+    if (totalChars <= 0) {
+      return '';
+    }
+    final remainingChars =
+        (totalChars * (1.0 - chapterFraction.clamp(0.0, 1.0))).round().clamp(
+          0,
+          totalChars,
+        );
+    if (remainingChars <= 0) {
+      return '';
+    }
+    if (remainingChars < 225) {
+      return l10n.readerChapterRemainingLessThanOne;
+    }
+    final minutes = (remainingChars / 450).ceil().clamp(1, 999);
+    return l10n.readerChapterRemainingMinutes(minutes);
   }
 
   @override
@@ -300,7 +331,9 @@ class _ReaderScreenState extends State<ReaderScreen>
         '${chapter.id}|${identityHashCode(chapter.content)}|${chapter.content.length}|'
         '${width.round()}x${height.round()}|'
         '${settings.readerFontSize}|${settings.readerLineHeight}|'
-        '${settings.readerLetterSpacing}|${settings.readerFirstLineIndent}|'
+        '${settings.readerLetterSpacing}|${settings.readerParagraphSpacing}|'
+        '${settings.readerFirstLineIndent}|${settings.readerScriptMode.name}|'
+        '${settings.readerTextAlign.name}|'
         '${settings.readerFont.name}|${settings.customFontFamily ?? ''}|${settings.readerTheme.name}|'
         '${settings.readerMarginPreset.name}';
     if (_cachedKey == key) {
@@ -310,14 +343,20 @@ class _ReaderScreenState extends State<ReaderScreen>
     var pages = _chapterPagesCache.remove(key);
     if (pages == null) {
       final style = readerTextStyleFor(settings, palette);
+      final converted = _displayText(
+        chapter.content,
+        settings.readerScriptMode,
+      );
       final sourceText = settings.readerFirstLineIndent
-          ? _applyFirstLineIndent(chapter.content)
-          : chapter.content;
+          ? _applyFirstLineIndent(converted)
+          : converted;
       pages = paginateChapterWithTextPainter(
         text: sourceText,
         width: width,
         height: height,
         style: style,
+        textAlign: _textAlignFor(settings.readerTextAlign),
+        paragraphSpacing: settings.readerParagraphSpacing,
       );
       if (_chapterPagesCache.length >= _maxCachedChapters) {
         _chapterPagesCache.remove(_chapterPagesCache.keys.first);
@@ -896,6 +935,15 @@ class _ReaderScreenState extends State<ReaderScreen>
                 0,
                 book.chapters.length - 1,
               );
+              final displayChapterTitle = _displayText(
+                chapter.title,
+                settings.readerScriptMode,
+              );
+              final remainingTimeLabel = _remainingChapterTimeLabel(
+                chapter,
+                chapterFraction,
+                l10n,
+              );
 
               return Stack(
                 children: [
@@ -918,14 +966,35 @@ class _ReaderScreenState extends State<ReaderScreen>
                                     ),
                                     child: Align(
                                       alignment: Alignment.bottomLeft,
-                                      child: Text(
-                                        chapter.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: palette.secondaryText,
-                                          fontSize: 11.5,
-                                        ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              displayChapterTitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: palette.secondaryText,
+                                                fontSize: 11.5,
+                                              ),
+                                            ),
+                                          ),
+                                          if (remainingTimeLabel
+                                              .isNotEmpty) ...[
+                                            const SizedBox(width: 12),
+                                            Text(
+                                              remainingTimeLabel,
+                                              maxLines: 1,
+                                              style: TextStyle(
+                                                color: palette.secondaryText,
+                                                fontSize: 11,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -1180,7 +1249,10 @@ class _ReaderScreenState extends State<ReaderScreen>
                             l10n.readerScrubberChapterPreview(
                               scrubbingChapterIdx + 1,
                               book.chapters.length,
-                              book.chapters[scrubbingChapterIdx].title,
+                              _displayText(
+                                book.chapters[scrubbingChapterIdx].title,
+                                settings.readerScriptMode,
+                              ),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1239,7 +1311,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                                     ),
                                     Expanded(
                                       child: Text(
-                                        chapter.title,
+                                        displayChapterTitle,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -1576,14 +1648,15 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   List<({String text, int startOffset})> _ensureScrollParagraphs(
     Chapter chapter,
+    ReaderScriptMode scriptMode,
   ) {
     final key =
-        '${chapter.id}|${identityHashCode(chapter.content)}|${chapter.content.length}';
+        '${chapter.id}|${identityHashCode(chapter.content)}|${chapter.content.length}|${scriptMode.name}';
     if (_scrollParagraphsKey == key) {
       return _scrollParagraphs;
     }
 
-    final content = chapter.content;
+    final content = _displayText(chapter.content, scriptMode);
     final items = <({String text, int startOffset})>[];
     var cursor = 0;
     final len = content.length;
@@ -1628,6 +1701,9 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
 
     final pageController = _pageController;
+    final textAlign = _textAlignFor(settings.readerTextAlign);
+    final paragraphSpacing = settings.readerParagraphSpacing;
+
     return NotificationListener<OverscrollNotification>(
       onNotification: (notification) {
         if (notification.metrics.axis == Axis.horizontal) {
@@ -1647,24 +1723,52 @@ class _ReaderScreenState extends State<ReaderScreen>
             onPageChanged: (index) => _onPageChanged(book, index),
             itemBuilder: (_, index) {
               final page = _cachedPages[index];
+              final Widget bodyWidget;
+              if (paragraphSpacing > 0 && page.text.contains('\n')) {
+                final paras = splitPageParagraphs(page.text);
+                bodyWidget = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < paras.length; i++)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: i == paras.length - 1 ? 0 : paragraphSpacing,
+                        ),
+                        child: Text.rich(
+                          _buildHighlightedTextSpan(
+                            text: paras[i].text,
+                            baseCharOffset:
+                                page.startCharOffset + paras[i].localOffset,
+                            chapterNotes: chapterNotes,
+                            baseStyle: textStyle,
+                            readerTheme: settings.readerTheme,
+                          ),
+                          textAlign: textAlign,
+                        ),
+                      ),
+                  ],
+                );
+              } else {
+                bodyWidget = Text.rich(
+                  _buildHighlightedTextSpan(
+                    text: page.text,
+                    baseCharOffset: page.startCharOffset,
+                    chapterNotes: chapterNotes,
+                    baseStyle: textStyle,
+                    readerTheme: settings.readerTheme,
+                  ),
+                  textAlign: textAlign,
+                );
+              }
+
               final pageContent = RepaintBoundary(
                 child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: horizontalMargin,
                     vertical: 12,
                   ),
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Text.rich(
-                      _buildHighlightedTextSpan(
-                        text: page.text,
-                        baseCharOffset: page.startCharOffset,
-                        chapterNotes: chapterNotes,
-                        baseStyle: textStyle,
-                        readerTheme: settings.readerTheme,
-                      ),
-                    ),
-                  ),
+                  child: Align(alignment: Alignment.topLeft, child: bodyWidget),
                 ),
               );
 
@@ -1707,7 +1811,12 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
 
     final hasNext = safeChapterIndex < book.chapters.length - 1;
-    final paragraphs = _ensureScrollParagraphs(chapter);
+    final paragraphs = _ensureScrollParagraphs(
+      chapter,
+      settings.readerScriptMode,
+    );
+    final textAlign = _textAlignFor(settings.readerTextAlign);
+    final displayTitle = _displayText(chapter.title, settings.readerScriptMode);
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -1752,7 +1861,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 18),
                   child: Text(
-                    chapter.title,
+                    displayTitle,
                     style: textStyle.copyWith(
                       fontSize: settings.readerFontSize + 3,
                       fontWeight: FontWeight.w700,
@@ -1776,7 +1885,10 @@ class _ReaderScreenState extends State<ReaderScreen>
                                 icon: const Icon(Icons.arrow_forward, size: 18),
                                 label: Text(
                                   l10n.readerScrolledNextChapter(
-                                    book.chapters[safeChapterIndex + 1].title,
+                                    _displayText(
+                                      book.chapters[safeChapterIndex + 1].title,
+                                      settings.readerScriptMode,
+                                    ),
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -1800,7 +1912,9 @@ class _ReaderScreenState extends State<ReaderScreen>
                   ? _applyFirstLineIndent(para.text)
                   : para.text;
               return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: EdgeInsets.only(
+                  bottom: settings.readerParagraphSpacing,
+                ),
                 child: Text.rich(
                   _buildHighlightedTextSpan(
                     text: paraText,
@@ -1809,6 +1923,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                     baseStyle: textStyle,
                     readerTheme: settings.readerTheme,
                   ),
+                  textAlign: textAlign,
                 ),
               );
             },

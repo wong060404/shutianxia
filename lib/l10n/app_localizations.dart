@@ -2280,6 +2280,168 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。'**
   String get readerAutoReadEnableSubtitle;
+
+  /// No description provided for @readerScriptModeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'正文繁簡轉換（不改動原書檔）'**
+  String get readerScriptModeLabel;
+
+  /// No description provided for @readerScriptOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'原文'**
+  String get readerScriptOriginal;
+
+  /// No description provided for @readerScriptTraditional.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉繁體'**
+  String get readerScriptTraditional;
+
+  /// No description provided for @readerScriptSimplified.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉簡體'**
+  String get readerScriptSimplified;
+
+  /// No description provided for @readerTextAlignLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字對齊'**
+  String get readerTextAlignLabel;
+
+  /// No description provided for @readerTextAlignStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'靠左對齊'**
+  String get readerTextAlignStart;
+
+  /// No description provided for @readerTextAlignJustify.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩端對齊'**
+  String get readerTextAlignJustify;
+
+  /// No description provided for @readerParagraphSpacingLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'段落間距'**
+  String get readerParagraphSpacingLabel;
+
+  /// No description provided for @readerChapterRemainingMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'本章約 {minutes} 分鐘'**
+  String readerChapterRemainingMinutes(int minutes);
+
+  /// No description provided for @readerChapterRemainingLessThanOne.
+  ///
+  /// In zh, this message translates to:
+  /// **'本章 < 1 分鐘'**
+  String get readerChapterRemainingLessThanOne;
+
+  /// No description provided for @readerTocSortAscendingTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換為倒序目錄'**
+  String get readerTocSortAscendingTooltip;
+
+  /// No description provided for @readerTocSortDescendingTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換為正序目錄'**
+  String get readerTocSortDescendingTooltip;
+
+  /// No description provided for @libraryPinBookAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'置頂書籍'**
+  String get libraryPinBookAction;
+
+  /// No description provided for @libraryUnpinBookAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消置頂'**
+  String get libraryUnpinBookAction;
+
+  /// No description provided for @libraryPinnedBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'已置頂'**
+  String get libraryPinnedBadge;
+
+  /// No description provided for @libraryBookMoreTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多操作'**
+  String get libraryBookMoreTooltip;
+
+  /// No description provided for @libraryStatsGoalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'目標 {minutes} 分鐘'**
+  String libraryStatsGoalHint(int minutes);
+
+  /// No description provided for @readingStatsSheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'閱讀統計與每日目標'**
+  String get readingStatsSheetTitle;
+
+  /// No description provided for @readingStatsTodayLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日閱讀'**
+  String get readingStatsTodayLabel;
+
+  /// No description provided for @readingStatsStreakLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'連續閱讀'**
+  String get readingStatsStreakLabel;
+
+  /// No description provided for @readingStatsTotalLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'累計時長'**
+  String get readingStatsTotalLabel;
+
+  /// No description provided for @readingStatsLast7DaysTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'近 7 日閱讀紀錄'**
+  String get readingStatsLast7DaysTitle;
+
+  /// No description provided for @readingStatsDailyGoalTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每日閱讀目標'**
+  String get readingStatsDailyGoalTitle;
+
+  /// No description provided for @readingStatsGoalMinutesOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘'**
+  String readingStatsGoalMinutesOption(int minutes);
+
+  /// No description provided for @readingStatsMinutesValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘'**
+  String readingStatsMinutesValue(int minutes);
+
+  /// No description provided for @readingStatsDaysValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天'**
+  String readingStatsDaysValue(int days);
+
+  /// No description provided for @readingStatsGoalProgressLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日進度 {today} / {goal} 分鐘'**
+  String readingStatsGoalProgressLabel(int today, int goal);
 }
 
 class _AppLocalizationsDelegate

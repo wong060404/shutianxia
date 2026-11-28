@@ -600,5 +600,63 @@
     }
   },
   "readerAutoReadEnableTitle": "啟用自動閱讀功能",
-  "readerAutoReadEnableSubtitle": "預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。"
+  "readerAutoReadEnableSubtitle": "預設關閉；主動開啟後才會顯示自動閱讀按鈕與速度設定，進入書籍時不會自動啟動。",
+  "readerScriptModeLabel": "正文繁簡轉換（不改動原書檔）",
+  "readerScriptOriginal": "原文",
+  "readerScriptTraditional": "轉繁體",
+  "readerScriptSimplified": "轉簡體",
+  "readerTextAlignLabel": "文字對齊",
+  "readerTextAlignStart": "靠左對齊",
+  "readerTextAlignJustify": "兩端對齊",
+  "readerParagraphSpacingLabel": "段落間距",
+  "readerChapterRemainingMinutes": "本章約 {minutes} 分鐘",
+  "@readerChapterRemainingMinutes": {
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "readerChapterRemainingLessThanOne": "本章 < 1 分鐘",
+  "readerTocSortAscendingTooltip": "切換為倒序目錄",
+  "readerTocSortDescendingTooltip": "切換為正序目錄",
+  "libraryPinBookAction": "置頂書籍",
+  "libraryUnpinBookAction": "取消置頂",
+  "libraryPinnedBadge": "已置頂",
+  "libraryBookMoreTooltip": "更多操作",
+  "libraryStatsGoalHint": "目標 {minutes} 分鐘",
+  "@libraryStatsGoalHint": {
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "readingStatsSheetTitle": "閱讀統計與每日目標",
+  "readingStatsTodayLabel": "今日閱讀",
+  "readingStatsStreakLabel": "連續閱讀",
+  "readingStatsTotalLabel": "累計時長",
+  "readingStatsLast7DaysTitle": "近 7 日閱讀紀錄",
+  "readingStatsDailyGoalTitle": "每日閱讀目標",
+  "readingStatsGoalMinutesOption": "{minutes} 分鐘",
+  "@readingStatsGoalMinutesOption": {
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "readingStatsMinutesValue": "{minutes} 分鐘",
+  "@readingStatsMinutesValue": {
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "readingStatsDaysValue": "{days} 天",
+  "@readingStatsDaysValue": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "readingStatsGoalProgressLabel": "今日進度 {today} / {goal} 分鐘",
+  "@readingStatsGoalProgressLabel": {
+    "placeholders": {
+      "today": { "type": "int" },
+      "goal": { "type": "int" }
+    }
+  }
 }

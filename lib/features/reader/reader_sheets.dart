@@ -7,11 +7,14 @@ import '../../app/theme.dart';
 import '../../app/widgets/editorial_art.dart';
 import '../../core/locale_preference.dart';
 import '../../domain/models/annotation.dart';
+import '../../domain/models/app_settings.dart';
 import '../../domain/models/book.dart';
 import '../../domain/services/book_search_engine.dart';
+import '../../domain/services/chinese_script_converter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/locale_controller.dart';
 import '../../state/reader_session_controller.dart';
+import '../../state/settings_controller.dart';
 
 /// 3-tab reader navigation sheet: searchable Table of Contents, Bookmarks,
 /// and Highlights & Notes with one-tap Markdown export.
@@ -39,6 +42,7 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
   final TextEditingController _tocFilterController = TextEditingController();
   final ScrollController _tocScrollController = ScrollController();
   String _tocFilter = '';
+  bool _tocReversed = false;
 
   @override
   void initState() {
@@ -64,8 +68,9 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
       return;
     }
     final safeIdx = widget.currentChapterIndex.clamp(0, total - 1);
+    final visualIdx = _tocReversed ? (total - 1 - safeIdx) : safeIdx;
     final viewport = _tocScrollController.position.viewportDimension;
-    final rawTarget = safeIdx * _tocItemExtent - (viewport * 0.32);
+    final rawTarget = visualIdx * _tocItemExtent - (viewport * 0.32);
     final clamped = rawTarget.clamp(
       0.0,
       _tocScrollController.position.maxScrollExtent,
@@ -118,13 +123,21 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
         .select<ReaderSessionController, BookAnnotations>(
           (c) => c.annotationsFor(widget.book.id),
         );
+    final scriptMode = context.select<SettingsController, ReaderScriptMode>(
+      (c) => c.settings.readerScriptMode,
+    );
 
-    final filteredChapters = <(int index, Chapter chapter)>[];
+    final filteredChapters = <(int index, String displayTitle)>[];
     final lowerFilter = _tocFilter.trim().toLowerCase();
-    for (var i = 0; i < widget.book.chapters.length; i++) {
+    final total = widget.book.chapters.length;
+    for (var step = 0; step < total; step++) {
+      final i = _tocReversed ? (total - 1 - step) : step;
       final ch = widget.book.chapters[i];
-      if (lowerFilter.isEmpty || ch.title.toLowerCase().contains(lowerFilter)) {
-        filteredChapters.add((i, ch));
+      final displayTitle = ChineseScriptConverter.convert(ch.title, scriptMode);
+      if (lowerFilter.isEmpty ||
+          ch.title.toLowerCase().contains(lowerFilter) ||
+          displayTitle.toLowerCase().contains(lowerFilter)) {
+        filteredChapters.add((i, displayTitle));
       }
     }
 
@@ -178,9 +191,35 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 4),
+                          if (widget.book.chapters.length > 1)
+                            IconButton(
+                              tooltip: _tocReversed
+                                  ? l10n.readerTocSortDescendingTooltip
+                                  : l10n.readerTocSortAscendingTooltip,
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.swap_vert_rounded,
+                                size: 20,
+                                color: _tocReversed
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              onPressed: () {
+                                setState(() => _tocReversed = !_tocReversed);
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
+                                  if (_tocScrollController.hasClients) {
+                                    _tocScrollController.jumpTo(0);
+                                  }
+                                });
+                              },
+                            ),
                           IconButton(
-                            tooltip: widget.book.chapters[safeCurrent].title,
+                            tooltip: ChineseScriptConverter.convert(
+                              widget.book.chapters[safeCurrent].title,
+                              scriptMode,
+                            ),
                             visualDensity: VisualDensity.compact,
                             icon: Icon(
                               Icons.my_location_rounded,
@@ -277,7 +316,7 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
                                 itemBuilder: (_, idx) {
                                   final entry = filteredChapters[idx];
                                   final chapterIndex = entry.$1;
-                                  final chapter = entry.$2;
+                                  final displayTitle = entry.$2;
                                   final selected = chapterIndex == safeCurrent;
                                   return Material(
                                     color: selected
@@ -327,7 +366,7 @@ class _ReaderNavigationSheetState extends State<ReaderNavigationSheet> {
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
-                                              chapter.title,
+                                              displayTitle,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: theme.textTheme.bodyMedium

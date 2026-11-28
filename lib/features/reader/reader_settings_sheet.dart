@@ -351,6 +351,116 @@ class ReaderSettingsSheet extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 14),
+                    // 4b. Live non-destructive Traditional ↔ Simplified conversion
+                    Text(
+                      l10n.readerScriptModeLabel,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<ReaderScriptMode>(
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        segments: [
+                          ButtonSegment(
+                            value: ReaderScriptMode.original,
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                l10n.readerScriptOriginal,
+                                maxLines: 1,
+                              ),
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: ReaderScriptMode.traditional,
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                l10n.readerScriptTraditional,
+                                maxLines: 1,
+                              ),
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: ReaderScriptMode.simplified,
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                l10n.readerScriptSimplified,
+                                maxLines: 1,
+                              ),
+                            ),
+                          ),
+                        ],
+                        selected: {settings.readerScriptMode},
+                        onSelectionChanged: (values) {
+                          if (values.isNotEmpty) {
+                            controller.updateReaderSettings(
+                              readerScriptMode: values.first,
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // 4c. Text alignment (靠左 / 兩端對齊)
+                    Text(
+                      l10n.readerTextAlignLabel,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<ReaderTextAlign>(
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        segments: [
+                          ButtonSegment(
+                            value: ReaderTextAlign.start,
+                            icon: const Icon(
+                              Icons.format_align_left_rounded,
+                              size: 16,
+                            ),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                l10n.readerTextAlignStart,
+                                maxLines: 1,
+                              ),
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: ReaderTextAlign.justify,
+                            icon: const Icon(
+                              Icons.format_align_justify_rounded,
+                              size: 16,
+                            ),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                l10n.readerTextAlignJustify,
+                                maxLines: 1,
+                              ),
+                            ),
+                          ),
+                        ],
+                        selected: {settings.readerTextAlign},
+                        onSelectionChanged: (values) {
+                          if (values.isNotEmpty) {
+                            controller.updateReaderSettings(
+                              readerTextAlign: values.first,
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     // 5. Font size
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -439,6 +549,37 @@ class ReaderSettingsSheet extends StatelessWidget {
                       onChanged: (value) {
                         controller.updateReaderSettings(
                           readerLetterSpacing: value,
+                        );
+                      },
+                    ),
+                    // 6c. Paragraph spacing
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.readerParagraphSpacingLabel,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ),
+                        Text(
+                          '${settings.readerParagraphSpacing.round()} pt',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: settings.readerParagraphSpacing,
+                      min: 0.0,
+                      max: 24.0,
+                      divisions: 12,
+                      label: '${settings.readerParagraphSpacing.round()}',
+                      onChanged: (value) {
+                        controller.updateReaderSettings(
+                          readerParagraphSpacing: value,
                         );
                       },
                     ),

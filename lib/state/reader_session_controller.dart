@@ -197,6 +197,24 @@ class ReaderSessionController extends ChangeNotifier {
     }
   }
 
+  /// Updates the user's daily reading goal (5–240 minutes) and persists it
+  /// locally right away.
+  Future<void> updateDailyGoalMinutes(int minutes) async {
+    if (_disposed) {
+      return;
+    }
+    final next = _readingStats.withDailyGoalMinutes(minutes);
+    if (next.dailyGoalMinutes == _readingStats.dailyGoalMinutes) {
+      return;
+    }
+    _readingStats = next;
+    _safeNotify();
+    if (_statsStore != null) {
+      _hasPendingStatsFlush = false;
+      await _statsStore.save(_readingStats);
+    }
+  }
+
   /// Flushes any pending debounced progress & reading stats immediately to disk.
   Future<void> flushProgress() async {
     _debounceTimer?.cancel();
