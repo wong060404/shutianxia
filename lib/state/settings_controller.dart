@@ -20,6 +20,8 @@ class SettingsController extends ChangeNotifier {
   static const _kAiBaseUrl = 'settings.aiBaseUrl';
   static const _kAiModel = 'settings.aiModel';
   static const _kAiConsentedHost = 'settings.aiConsentedHost';
+  static const _kAiDeepCleaningEnabled = 'settings.aiDeepCleaningEnabled';
+  static const _kWebSearchProvider = 'settings.webSearchProvider';
   static const _kOnboardingDone = 'settings.onboardingDone';
 
   SharedPreferences? _preferences;
@@ -27,11 +29,13 @@ class SettingsController extends ChangeNotifier {
 
   AppSettings _settings = AppSettings.defaults;
   bool _hasApiKey = false;
+  bool _hasSearchApiKey = false;
   bool _initialized = false;
   String? _error;
 
   AppSettings get settings => _settings;
   bool get hasApiKey => _hasApiKey;
+  bool get hasSearchApiKey => _hasSearchApiKey;
   bool get isInitialized => _initialized;
   String? get error => _error;
 
@@ -54,9 +58,14 @@ class SettingsController extends ChangeNotifier {
       aiBaseUrl: prefs.getString(_kAiBaseUrl) ?? AppSettings.defaultAiBaseUrl,
       aiModel: prefs.getString(_kAiModel) ?? AppSettings.defaultAiModel,
       aiConsentedHost: _emptyToNull(prefs.getString(_kAiConsentedHost)),
+      aiDeepCleaningEnabled: prefs.getBool(_kAiDeepCleaningEnabled) ?? false,
+      webSearchProvider: WebSearchProvider.fromName(
+        prefs.getString(_kWebSearchProvider),
+      ),
       onboardingDone: prefs.getBool(_kOnboardingDone) ?? false,
     );
     _hasApiKey = await _keyStore.hasApiKey();
+    _hasSearchApiKey = await _keyStore.hasSearchApiKey();
     _initialized = true;
     notifyListeners();
   }
@@ -95,6 +104,20 @@ class SettingsController extends ChangeNotifier {
     await prefs.setString(_kReaderFont, _settings.readerFont.name);
   }
 
+  Future<void> updateAiDeepCleaning(bool enabled) async {
+    _settings = _settings.copyWith(aiDeepCleaningEnabled: enabled);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setBool(_kAiDeepCleaningEnabled, enabled);
+  }
+
+  Future<void> updateWebSearchProvider(WebSearchProvider provider) async {
+    _settings = _settings.copyWith(webSearchProvider: provider);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setString(_kWebSearchProvider, provider.name);
+  }
+
   /// Validates remote HTTPS-only AI config and persists settings.
   ///
   /// Automatically invalidates [AppSettings.aiConsentedHost] whenever the
@@ -104,6 +127,9 @@ class SettingsController extends ChangeNotifier {
     required String baseUrl,
     required String model,
     String? newApiKey,
+    bool? aiDeepCleaningEnabled,
+    WebSearchProvider? webSearchProvider,
+    String? newSearchApiKey,
   }) async {
     _error = null;
     final rawUrl = baseUrl.trim();
@@ -141,6 +167,10 @@ class SettingsController extends ChangeNotifier {
       await _keyStore.saveApiKey(newApiKey.trim());
       _hasApiKey = true;
     }
+    if (newSearchApiKey != null && newSearchApiKey.trim().isNotEmpty) {
+      await _keyStore.saveSearchApiKey(newSearchApiKey.trim());
+      _hasSearchApiKey = true;
+    }
 
     _settings = _settings.copyWith(
       aiEnabled: enabled,
@@ -148,6 +178,8 @@ class SettingsController extends ChangeNotifier {
       aiModel: trimmedModel,
       aiConsentedHost: nextConsentedHost,
       clearAiConsentedHost: nextConsentedHost == null,
+      aiDeepCleaningEnabled: aiDeepCleaningEnabled,
+      webSearchProvider: webSearchProvider,
     );
     notifyListeners();
 
@@ -155,6 +187,14 @@ class SettingsController extends ChangeNotifier {
     await prefs.setBool(_kAiEnabled, _settings.aiEnabled);
     await prefs.setString(_kAiBaseUrl, _settings.aiBaseUrl);
     await prefs.setString(_kAiModel, _settings.aiModel);
+    await prefs.setBool(
+      _kAiDeepCleaningEnabled,
+      _settings.aiDeepCleaningEnabled,
+    );
+    await prefs.setString(
+      _kWebSearchProvider,
+      _settings.webSearchProvider.name,
+    );
     if (nextConsentedHost == null) {
       await prefs.remove(_kAiConsentedHost);
     } else {
@@ -183,6 +223,20 @@ class SettingsController extends ChangeNotifier {
   Future<void> clearApiKey() async {
     await _keyStore.clearApiKey();
     _hasApiKey = false;
+    notifyListeners();
+  }
+
+  Future<String?> readSearchApiKey() => _keyStore.readSearchApiKey();
+
+  Future<void> saveSearchApiKey(String apiKey) async {
+    await _keyStore.saveSearchApiKey(apiKey);
+    _hasSearchApiKey = await _keyStore.hasSearchApiKey();
+    notifyListeners();
+  }
+
+  Future<void> clearSearchApiKey() async {
+    await _keyStore.clearSearchApiKey();
+    _hasSearchApiKey = false;
     notifyListeners();
   }
 

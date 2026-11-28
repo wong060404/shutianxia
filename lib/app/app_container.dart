@@ -10,6 +10,10 @@ import '../data/local/storage_paths.dart';
 import '../data/remote/ai_client.dart';
 import '../data/remote/catalog_registry.dart';
 import '../data/remote/gutendex_client.dart';
+import '../data/remote/internet_archive_client.dart';
+import '../data/remote/web_book_extractor.dart';
+import '../data/remote/web_search_client.dart';
+import '../data/remote/wikisource_client.dart';
 import '../domain/services/audiobook_interfaces.dart';
 import '../state/audio_player_controller.dart';
 import '../state/library_controller.dart';
@@ -29,6 +33,9 @@ class AppContainer {
     required this.readerSessionController,
     required this.audioPlayerController,
     required this.catalogRegistry,
+    this._ownedAiStructurer,
+    this._ownedWebBookExtractor,
+    this._ownedWebSearchClient,
   });
 
   final LocaleController localeController;
@@ -38,6 +45,9 @@ class AppContainer {
   final ReaderSessionController readerSessionController;
   final AudioPlayerController audioPlayerController;
   final CatalogRegistry catalogRegistry;
+  final AiStructurer? _ownedAiStructurer;
+  final WebBookExtractor? _ownedWebBookExtractor;
+  final WebSearchApiClient? _ownedWebSearchClient;
 
   static Future<AppContainer> create({
     StoragePaths? storagePaths,
@@ -46,11 +56,27 @@ class AppContainer {
     AiKeyStore? keyStore,
     CatalogRegistry? catalogRegistry,
     AiStructurer? aiStructurer,
+    WebBookExtractor? webBookExtractor,
+    WebSearchApiClient? webSearchClient,
     VoiceScriptAnalyzer? scriptAnalyzer,
     Duration progressDebounce = const Duration(milliseconds: 500),
   }) async {
     final paths = storagePaths ?? await StoragePaths.resolvePlatform();
-    final registry = catalogRegistry ?? CatalogRegistry([GutendexClient()]);
+    final registry =
+        catalogRegistry ??
+        CatalogRegistry([
+          WikisourceCatalogClient(),
+          InternetArchiveCatalogClient(),
+          GutendexClient(),
+        ]);
+
+    final ownsAi = aiStructurer == null;
+    final sharedAi = aiStructurer ?? AiStructurer();
+    final ownsExtractor = webBookExtractor == null;
+    final sharedExtractor = webBookExtractor ?? WebBookExtractor();
+    final ownsWebSearch = webSearchClient == null;
+    final sharedWebSearch = webSearchClient ?? WebSearchApiClient();
+
     final libraryStore = LibraryStore(
       paths: paths,
       backupControl: backupControl,
@@ -66,11 +92,17 @@ class AppContainer {
       libraryStore: libraryStore,
       progressStore: progressStore,
       catalogRegistry: registry,
+      webBookExtractor: sharedExtractor,
+      aiStructurer: sharedAi,
     );
-    final searchController = CatalogSearchController(registry: registry);
+    final searchController = CatalogSearchController(
+      registry: registry,
+      aiStructurer: sharedAi,
+      webSearchClient: sharedWebSearch,
+    );
     final readerSessionController = ReaderSessionController(
       libraryController: libraryController,
-      aiStructurer: aiStructurer,
+      aiStructurer: sharedAi,
       progressDebounce: progressDebounce,
     );
     final audioPlayerController = AudioPlayerController(
@@ -89,6 +121,9 @@ class AppContainer {
       readerSessionController: readerSessionController,
       audioPlayerController: audioPlayerController,
       catalogRegistry: registry,
+      ownedAiStructurer: ownsAi ? sharedAi : null,
+      ownedWebBookExtractor: ownsExtractor ? sharedExtractor : null,
+      ownedWebSearchClient: ownsWebSearch ? sharedWebSearch : null,
     );
   }
 
@@ -115,5 +150,8 @@ class AppContainer {
     settingsController.dispose();
     localeController.dispose();
     catalogRegistry.closeAll();
+    _ownedAiStructurer?.close();
+    _ownedWebBookExtractor?.close();
+    _ownedWebSearchClient?.close();
   }
 }

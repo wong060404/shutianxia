@@ -8,13 +8,19 @@ import '../data/local/progress_store.dart';
 import '../data/parsers/epub_parser.dart';
 import '../data/parsers/safe_zip_reader.dart';
 import '../data/parsers/text_file_parser.dart';
+import '../data/remote/ai_client.dart';
 import '../data/remote/catalog_registry.dart';
+import '../data/remote/internet_archive_client.dart';
+import '../data/remote/web_book_extractor.dart';
+import '../data/remote/wikisource_client.dart';
 import '../domain/models/book.dart';
 import '../domain/models/catalog_book.dart';
 import '../domain/models/parsed_book.dart';
 import '../domain/services/book_factory.dart';
 import '../domain/services/catalog_client.dart';
 import '../domain/services/license_gate.dart';
+import '../domain/services/web_book_cleaning.dart';
+import 'settings_controller.dart';
 
 /// Outcome of an import attempt so UI can cleanly handle success, duplicate
 /// detection prompts, or BookPack integrity warnings.
@@ -36,7 +42,7 @@ class BookImportOutcome {
 }
 
 /// Manages the local library index (`library.json`), reading progress map,
-/// catalog/local/BookPack imports, exports, and book deletions.
+/// catalog/local/web/BookPack imports, exports, and book deletions.
 class LibraryController extends ChangeNotifier {
   LibraryController({
     required this._libraryStore,
@@ -44,20 +50,29 @@ class LibraryController extends ChangeNotifier {
     required this._catalogRegistry,
     LicenseGate? licenseGate,
     BookFactory? bookFactory,
+    WebBookExtractor? webBookExtractor,
+    this._aiStructurer,
   }) : _licenseGate = licenseGate ?? const LicenseGate(),
-       _bookFactory = bookFactory ?? BookFactory();
+       _bookFactory = bookFactory ?? BookFactory(),
+       _webBookExtractor = webBookExtractor ?? WebBookExtractor(),
+       _ownsWebBookExtractor = webBookExtractor == null;
 
   final LibraryStore _libraryStore;
   final ProgressStore _progressStore;
   final CatalogRegistry _catalogRegistry;
   final LicenseGate _licenseGate;
   final BookFactory _bookFactory;
+  final WebBookExtractor _webBookExtractor;
+  final bool _ownsWebBookExtractor;
+  final AiStructurer? _aiStructurer;
 
   List<BookSummary> _books = const [];
   Map<String, ReadingProgress> _progress = <String, ReadingProgress>{};
   bool _initialized = false;
   bool _isImporting = false;
   bool _isExporting = false;
+  String? _importProgressLabel;
+  double? _importProgress;
   String? _error;
   String? _statusMessage;
   bool _disposed = false;
@@ -66,6 +81,8 @@ class LibraryController extends ChangeNotifier {
   bool get isInitialized => _initialized;
   bool get isImporting => _isImporting;
   bool get isExporting => _isExporting;
+  String? get importProgressLabel => _importProgressLabel;
+  double? get importProgress => _importProgress;
   String? get error => _error;
   String? get statusMessage => _statusMessage;
 
@@ -86,29 +103,37 @@ class LibraryController extends ChangeNotifier {
     _progress = await _progressStore.load();
     _sortBooks();
     _initialized = true;
-    notifyListeners();
+    _safeNotify();
   }
 
   void clearError() {
     if (_error != null) {
       _error = null;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   void clearStatus() {
     if (_statusMessage != null) {
       _statusMessage = null;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
+  void _setImportProgress(String? label, double? progress) {
+    _importProgressLabel = label;
+    _importProgress = progress?.clamp(0.0, 1.0);
+    _safeNotify();
+  }
+
   /// Imports a public-domain [CatalogBook] through deterministic [LicenseGate]
-  /// BEFORE downloading any bytes, parses in a background Isolate, checks for
-  /// duplicates, and persists to the backup-excluded catalog partition.
+  /// BEFORE downloading any bytes, supports Wikisource / Internet Archive /
+  /// Project Gutenberg, checks for duplicates, and persists to the
+  /// backup-excluded catalog partition.
   Future<BookImportOutcome> importCatalogBook(
     CatalogBook candidate, {
     bool allowDuplicate = false,
+    bool preferTraditional = true,
   }) async {
     if (_isImporting) {
       return const BookImportOutcome(errorMessage: '正在匯入其他書籍，請稍候。');
@@ -117,7 +142,9 @@ class LibraryController extends ChangeNotifier {
     _isImporting = true;
     _error = null;
     _statusMessage = null;
-    notifyListeners();
+    _importProgressLabel = '正在驗證公版來源…';
+    _importProgress = null;
+    _safeNotify();
 
     try {
       // 1. Deterministic gate BEFORE any network download.
@@ -144,41 +171,75 @@ class LibraryController extends ChangeNotifier {
         return const BookImportOutcome(errorMessage: msg);
       }
 
-      // 2. Download EPUB (preferred) or fallback to plain text.
+      // 2. Fetch & parse according to catalog type.
       ParsedBook? parsed;
-      Object? epubError;
-      if (candidate.epubUrl != null) {
-        try {
-          final bytes = await client.downloadBytes(candidate.epubUrl!);
-          parsed = await parseEpubInIsolate(
+      BookSource bookSource = BookSource.gutenberg;
+
+      if (client is WikisourceCatalogClient) {
+        bookSource = BookSource.wikisource;
+        _setImportProgress('正在從維基文庫組裝章節…', null);
+        parsed = await client.fetchParsedBook(
+          candidate,
+          preferTraditional: preferTraditional,
+          onProgress: (done, total) {
+            final ratio = total > 0 ? done / total : null;
+            _setImportProgress('正在整理維基文庫章節（$done/$total）…', ratio);
+          },
+        );
+      } else {
+        var epubUrl = candidate.epubUrl;
+        var textUrl = candidate.textUrl;
+        if (client is InternetArchiveCatalogClient) {
+          bookSource = BookSource.internetArchive;
+          if (epubUrl == null && textUrl == null) {
+            _setImportProgress('正在查詢 Internet Archive 檔案清單…', null);
+            final links = await client.resolveDownloadUrls(
+              candidate.externalId,
+            );
+            epubUrl = links.epubUrl;
+            textUrl = links.textUrl;
+          }
+        }
+
+        Object? epubError;
+        if (epubUrl != null) {
+          try {
+            _setImportProgress('正在下載 EPUB 公版書…', null);
+            final bytes = await client.downloadBytes(epubUrl);
+            _setImportProgress('正在解析 EPUB 章節…', 0.85);
+            parsed = await parseEpubInIsolate(
+              bytes,
+              fallbackTitle: candidate.title,
+              extractGutenbergNotice: candidate.catalogId == 'gutenberg',
+            );
+          } catch (err) {
+            epubError = err;
+          }
+        }
+
+        if (parsed == null && textUrl != null) {
+          _setImportProgress('正在下載純文字公版書…', null);
+          final bytes = await client.downloadBytes(textUrl);
+          _setImportProgress('正在解析文字章節…', 0.85);
+          parsed = await parseTextInIsolate(
             bytes,
             fallbackTitle: candidate.title,
+            author: candidate.displayAuthor,
+            language: candidate.languages.isEmpty
+                ? (preferTraditional ? 'zh-Hant' : 'zh-Hans')
+                : candidate.languages.first,
+            preferTraditional: preferTraditional,
             extractGutenbergNotice: candidate.catalogId == 'gutenberg',
           );
-        } catch (err) {
-          epubError = err;
         }
-      }
 
-      if (parsed == null && candidate.textUrl != null) {
-        final bytes = await client.downloadBytes(candidate.textUrl!);
-        parsed = await parseTextInIsolate(
-          bytes,
-          fallbackTitle: candidate.title,
-          author: candidate.displayAuthor,
-          language: candidate.languages.isEmpty
-              ? 'zh'
-              : candidate.languages.first,
-          extractGutenbergNotice: candidate.catalogId == 'gutenberg',
-        );
-      }
-
-      if (parsed == null) {
-        final msg = epubError != null
-            ? '下載或解析公版書失敗：$epubError'
-            : '此書籍目前沒有可供下載的 EPUB 或純文字格式。';
-        _error = msg;
-        return BookImportOutcome(errorMessage: msg);
+        if (parsed == null) {
+          final msg = epubError != null
+              ? '下載或解析公版書失敗：$epubError'
+              : '此書籍目前沒有可供下載的 EPUB 或純文字格式。';
+          _error = msg;
+          return BookImportOutcome(errorMessage: msg);
+        }
       }
 
       final normalizedParsed = ParsedBook(
@@ -189,7 +250,9 @@ class LibraryController extends ChangeNotifier {
         language: candidate.languages.isEmpty
             ? parsed.language
             : candidate.languages.first,
-        description: parsed.description,
+        description: parsed.description.isEmpty
+            ? candidate.description
+            : parsed.description,
         chapters: parsed.chapters,
         licenseNotice: parsed.licenseNotice,
       );
@@ -197,7 +260,7 @@ class LibraryController extends ChangeNotifier {
       final book = _bookFactory.create(
         parsed: normalizedParsed,
         decision: decision,
-        source: BookSource.gutenberg,
+        source: bookSource,
         sourceName: candidate.sourceName,
         sourceUrl: candidate.sourceUrl,
         sourceKey: candidate.sourceKey,
@@ -236,8 +299,223 @@ class LibraryController extends ChangeNotifier {
       return BookImportOutcome(errorMessage: _error);
     } finally {
       _isImporting = false;
-      notifyListeners();
+      _importProgressLabel = null;
+      _importProgress = null;
+      _safeNotify();
     }
+  }
+
+  /// Imports a public HTTPS web reading resource through [LicenseGate] Class B
+  /// rights attestation, extracts pure reading text (zero WebView), and
+  /// optionally runs extractive AI ad-paragraph pruning when enabled in
+  /// Settings and consented by the user.
+  Future<BookImportOutcome> importPublicWebBook({
+    required CatalogBook candidate,
+    required bool attested,
+    bool preferTraditional = true,
+    SettingsController? settingsController,
+    bool allowDuplicate = false,
+  }) async {
+    if (_isImporting) {
+      return const BookImportOutcome(errorMessage: '正在匯入其他書籍，請稍候。');
+    }
+
+    _isImporting = true;
+    _error = null;
+    _statusMessage = null;
+    _importProgressLabel = '正在驗證網址與授權確認…';
+    _importProgress = null;
+    _safeNotify();
+
+    try {
+      // 1. Deterministic Class B gate BEFORE any network access.
+      final decision = _licenseGate.evaluatePublicWebUrl(attested: attested);
+      if (!decision.canImportFullText) {
+        _error = decision.reason;
+        return BookImportOutcome(errorMessage: decision.reason);
+      }
+
+      final targetUrl =
+          candidate.epubUrl ??
+          candidate.textUrl ??
+          candidate.webUrl ??
+          candidate.sourceUrl;
+      if (targetUrl.trim().isEmpty) {
+        const msg = '此項目缺少有效的公開 HTTPS 網址。';
+        _error = msg;
+        return const BookImportOutcome(errorMessage: msg);
+      }
+
+      if (!allowDuplicate) {
+        final dup = LibraryStore.findDuplicate(
+          _books,
+          sourceKey: candidate.sourceKey,
+        );
+        if (dup != null) {
+          return BookImportOutcome(duplicateOf: dup);
+        }
+      }
+
+      final attestedAt = DateTime.now().toUtc();
+      var parsed = await _webBookExtractor.extractFromUrl(
+        targetUrl,
+        fallbackTitle: candidate.title,
+        fallbackAuthor: candidate.authors.isEmpty
+            ? null
+            : candidate.displayAuthor,
+        preferTraditional: preferTraditional,
+        onProgress: (done, total, stage) {
+          final ratio = total > 0 ? done / total : null;
+          final label = switch (stage) {
+            'chapter' => '正在提取純文字章節（$done/$total）…',
+            'parse' => '正在排版整理章節…',
+            _ => '正在擷取公開網頁內容…',
+          };
+          _setImportProgress(label, ratio);
+        },
+      );
+
+      // 2. Optional extractive AI deep ad cleaning (OFF by default, consent-gated).
+      parsed = await _maybeRunExtractiveAiCleaning(
+        parsed: parsed,
+        settingsController: settingsController,
+      );
+
+      final book = _bookFactory.create(
+        parsed: parsed,
+        decision: decision,
+        source: BookSource.webImport,
+        sourceName: candidate.sourceName.isEmpty
+            ? '公開網頁匯入'
+            : candidate.sourceName,
+        sourceUrl: targetUrl,
+        sourceKey: candidate.sourceKey,
+        attestedAt: attestedAt,
+      );
+
+      if (!allowDuplicate) {
+        final contentDup = LibraryStore.findDuplicate(
+          _books,
+          contentHash: book.contentHash,
+        );
+        if (contentDup != null) {
+          return BookImportOutcome(duplicateOf: contentDup);
+        }
+      }
+
+      await _persistNewBook(book);
+      _statusMessage = '已匯入《${book.title}》';
+      return BookImportOutcome(importedBook: book);
+    } on LicenseException catch (e) {
+      _error = e.message;
+      return BookImportOutcome(errorMessage: e.message);
+    } on WebAccessRestrictedException catch (e) {
+      _error = e.message;
+      return BookImportOutcome(errorMessage: e.message);
+    } on WebBookExtractionException catch (e) {
+      _error = e.message;
+      return BookImportOutcome(errorMessage: e.message);
+    } on DrmProtectedException catch (e) {
+      _error = e.message;
+      return BookImportOutcome(errorMessage: e.message);
+    } on ArchiveSecurityException catch (e) {
+      _error = e.message;
+      return BookImportOutcome(errorMessage: e.message);
+    } on FormatException catch (e) {
+      _error = '網頁內容解析失敗：${e.message}';
+      return BookImportOutcome(errorMessage: _error);
+    } catch (e) {
+      _error = '匯入公開網頁失敗：$e';
+      return BookImportOutcome(errorMessage: _error);
+    } finally {
+      _isImporting = false;
+      _importProgressLabel = null;
+      _importProgress = null;
+      _safeNotify();
+    }
+  }
+
+  Future<ParsedBook> _maybeRunExtractiveAiCleaning({
+    required ParsedBook parsed,
+    required SettingsController? settingsController,
+  }) async {
+    if (settingsController == null || _aiStructurer == null) {
+      return parsed;
+    }
+    final settings = settingsController.settings;
+    if (!settings.aiDeepCleaningEnabled ||
+        !settings.aiEnabled ||
+        !settingsController.hasApiKey) {
+      return parsed;
+    }
+
+    final apiKey = await settingsController.readApiKey();
+    if (apiKey == null || apiKey.trim().isEmpty) {
+      return parsed;
+    }
+
+    // Only run AI cleaning when user already consented to this host.
+    Uri baseUri;
+    try {
+      baseUri = validateRemoteAiBaseUrl(settings.aiBaseUrl);
+    } on AiException {
+      return parsed;
+    }
+    if (settings.aiConsentedHost?.trim().toLowerCase() !=
+        baseUri.host.toLowerCase()) {
+      return parsed;
+    }
+
+    const maxChaptersToClean = 20;
+    final cleanCount = parsed.chapters.length < maxChaptersToClean
+        ? parsed.chapters.length
+        : maxChaptersToClean;
+
+    final updatedChapters = List<Chapter>.from(parsed.chapters);
+    for (var i = 0; i < cleanCount; i++) {
+      _setImportProgress(
+        '正在執行深度 AI 去廣告清洗（${i + 1}/$cleanCount）…',
+        (i + 1) / cleanCount,
+      );
+      final chapter = updatedChapters[i];
+      final paragraphs = WebBookCleaning.splitParagraphs(chapter.content);
+      if (paragraphs.length < 3) {
+        continue;
+      }
+      try {
+        final dropIndices = await _aiStructurer.identifyAdParagraphIndices(
+          baseUrl: settings.aiBaseUrl,
+          apiKey: apiKey,
+          model: settings.aiModel,
+          consentedHost: settings.aiConsentedHost,
+          paragraphs: paragraphs,
+        );
+        if (dropIndices.isNotEmpty) {
+          final cleanedContent = WebBookCleaning.applyExtractiveDropIndices(
+            paragraphs,
+            dropIndices,
+          );
+          updatedChapters[i] = Chapter(
+            id: chapter.id,
+            title: chapter.title,
+            originalTitle: chapter.originalTitle,
+            content: cleanedContent,
+          );
+        }
+      } catch (_) {
+        // Never abort book import if an optional AI cleaning pass fails.
+        break;
+      }
+    }
+
+    return ParsedBook(
+      title: parsed.title,
+      author: parsed.author,
+      language: parsed.language,
+      description: parsed.description,
+      chapters: updatedChapters,
+      licenseNotice: parsed.licenseNotice,
+    );
   }
 
   /// Imports a user-provided local `.epub`, `.txt`, or `.wbook.zip` file.
@@ -495,9 +773,18 @@ class LibraryController extends ChangeNotifier {
     return base;
   }
 
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    if (_ownsWebBookExtractor) {
+      _webBookExtractor.close();
+    }
     super.dispose();
   }
 }
