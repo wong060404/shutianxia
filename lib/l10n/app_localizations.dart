@@ -245,7 +245,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingBody3.
   ///
   /// In zh, this message translates to:
-  /// **'可選接入您的遠端 HTTPS AI API Key 整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。'**
+  /// **'可選接入您的遠端 HTTPS AI API Key 進行智慧找書與整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。'**
   String get onboardingBody3;
 
   /// No description provided for @onboardingSampleBook1.
@@ -275,7 +275,7 @@ abstract class AppLocalizations {
   /// No description provided for @libraryEmptySubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'可透過公版書目錄搜尋經典文學，或匯入您擁有閱讀權利的本地 EPUB / TXT 檔案。'**
+  /// **'可透過 AI 找書與公版書庫搜尋經典文學，或匯入您擁有閱讀權利的本地 EPUB / TXT 檔案。'**
   String get libraryEmptySubtitle;
 
   /// No description provided for @libraryBookMeta.
@@ -293,7 +293,7 @@ abstract class AppLocalizations {
   /// No description provided for @discoverTabCatalog.
   ///
   /// In zh, this message translates to:
-  /// **'公版書目錄'**
+  /// **'AI 找書'**
   String get discoverTabCatalog;
 
   /// No description provided for @discoverTabLocal.
@@ -305,7 +305,7 @@ abstract class AppLocalizations {
   /// No description provided for @discoverSearchHint.
   ///
   /// In zh, this message translates to:
-  /// **'搜尋書名或作者（例如：三國、紅樓夢、Austen）'**
+  /// **'書名、自然語言描述，或貼上公開 https:// 網址'**
   String get discoverSearchHint;
 
   /// No description provided for @discoverSearchButton.
@@ -326,16 +326,94 @@ abstract class AppLocalizations {
   /// **'全部語言'**
   String get discoverFilterAllLanguages;
 
+  /// No description provided for @discoverSourceAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部來源'**
+  String get discoverSourceAll;
+
+  /// No description provided for @discoverSourceWikisource.
+  ///
+  /// In zh, this message translates to:
+  /// **'維基文庫'**
+  String get discoverSourceWikisource;
+
+  /// No description provided for @discoverSourceArchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'公版典藏'**
+  String get discoverSourceArchive;
+
+  /// No description provided for @discoverSourceWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'網路公開'**
+  String get discoverSourceWeb;
+
+  /// No description provided for @discoverQuickPicksTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'精選公版經典 · 點擊即搜'**
+  String get discoverQuickPicksTitle;
+
+  /// No description provided for @discoverQuickPick1.
+  ///
+  /// In zh, this message translates to:
+  /// **'三國演義'**
+  String get discoverQuickPick1;
+
+  /// No description provided for @discoverQuickPick2.
+  ///
+  /// In zh, this message translates to:
+  /// **'紅樓夢'**
+  String get discoverQuickPick2;
+
+  /// No description provided for @discoverQuickPick3.
+  ///
+  /// In zh, this message translates to:
+  /// **'西遊記'**
+  String get discoverQuickPick3;
+
+  /// No description provided for @discoverQuickPick4.
+  ///
+  /// In zh, this message translates to:
+  /// **'史記'**
+  String get discoverQuickPick4;
+
+  /// No description provided for @discoverQuickPick5.
+  ///
+  /// In zh, this message translates to:
+  /// **'詩經'**
+  String get discoverQuickPick5;
+
+  /// No description provided for @discoverAiBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 推薦'**
+  String get discoverAiBadge;
+
+  /// No description provided for @discoverAiSearchActiveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 智慧找書已就緒（將並行檢索公版書庫並協助展開搜尋）'**
+  String get discoverAiSearchActiveHint;
+
+  /// No description provided for @discoverAiSearchSetupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示：在「設定」接入您的 AI API Key 即可啟用自然語言 AI 找書與深度清洗。'**
+  String get discoverAiSearchSetupHint;
+
   /// No description provided for @discoverRegionDisclaimer.
   ///
   /// In zh, this message translates to:
-  /// **'法域提示：目前公版目錄依美國版權法（Project Gutenberg）判定；若您位於其他地區，請自行確認當地版權法規。'**
+  /// **'來源說明：預設即時並行檢索維基文庫、Internet Archive 與 Project Gutenberg 公開典藏；匯入任意公開網頁前須經您確認合法閱讀權利。'**
   String get discoverRegionDisclaimer;
 
   /// No description provided for @discoverEmptyPrompt.
   ///
   /// In zh, this message translates to:
-  /// **'輸入關鍵字搜尋合法公版經典，或直接點「搜尋」瀏覽熱門中文公版書。'**
+  /// **'輸入書名、自然語言（如「三國謀略經典」），或直接貼上公開 HTTPS 網頁連結；也可直接點「搜尋」瀏覽精選中文經典。'**
   String get discoverEmptyPrompt;
 
   /// No description provided for @discoverLoadMore.
@@ -356,6 +434,12 @@ abstract class AppLocalizations {
   /// **'匯入'**
   String get discoverImportAction;
 
+  /// No description provided for @discoverImportWebAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'純文字匯入'**
+  String get discoverImportWebAction;
+
   /// No description provided for @discoverRestrictedAction.
   ///
   /// In zh, this message translates to:
@@ -367,6 +451,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'（未確認公版，僅供參考）'**
   String get discoverUnverifiedSuffix;
+
+  /// No description provided for @discoverWebAttestationTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'公開網頁匯入權利聲明'**
+  String get discoverWebAttestationTitle;
+
+  /// No description provided for @discoverWebAttestationBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'即將從以下公開網頁提取純文字並儲存至您的本機書架：\n{url}\n\n請確認您對此內容擁有合法閱讀權限（例如公有領域、開放授權或作者公開發布）。本應用僅進行標準純文字排版，不繞過任何付費牆、登入限制或人機驗證。'**
+  String discoverWebAttestationBody(String url);
+
+  /// No description provided for @discoverWebAttestationConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認合法並提取純文字'**
+  String get discoverWebAttestationConfirm;
+
+  /// No description provided for @aiSearchConsentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'第三方 AI 找書外傳同意'**
+  String get aiSearchConsentTitle;
+
+  /// No description provided for @aiSearchConsentBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'您即將使用 BYOK AI 找書功能。\n\n• 傳送範圍：僅傳送您本次輸入的搜尋關鍵字與簡繁偏好。\n• 接收對象：{host}（由您自行設定之遠端 API 服務）。\n• 隱私保護：絕不傳送您的本地書架清單或閱讀紀錄。\n\n是否同意將查詢傳送至 {host}？'**
+  String aiSearchConsentBody(String host);
 
   /// No description provided for @discoverLocalCardTitle.
   ///
@@ -850,14 +964,26 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAiNotice.
   ///
   /// In zh, this message translates to:
-  /// **'僅預留遠端 HTTPS API Key 接入，不連線本地網路模型；傳送任何章節片段前皆須經您明確同意。'**
+  /// **'支援任何 OpenAI 相容之遠端 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。'**
   String get settingsAiNotice;
 
   /// No description provided for @settingsAiEnableSwitch.
   ///
   /// In zh, this message translates to:
-  /// **'啟用 BYOK AI 章節標題建議'**
+  /// **'啟用 BYOK AI（智慧找書與標題整理）'**
   String get settingsAiEnableSwitch;
+
+  /// No description provided for @settingsAiDeepCleanSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'深度 AI 網頁去廣告清洗'**
+  String get settingsAiDeepCleanSwitch;
+
+  /// No description provided for @settingsAiDeepCleanSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅標記並移除網頁廣告／導覽殘留段落，絕不改寫正文（會略微增加 API 用量）。'**
+  String get settingsAiDeepCleanSubtitle;
 
   /// No description provided for @settingsAiBaseUrlLabel.
   ///
@@ -882,6 +1008,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'輸入您的 API Key'**
   String get settingsAiKeyInputLabel;
+
+  /// No description provided for @settingsWebSearchSectionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'選配聯網搜尋 API（供無內建聯網之模型發現公開網頁）'**
+  String get settingsWebSearchSectionLabel;
+
+  /// No description provided for @settingsWebSearchNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用'**
+  String get settingsWebSearchNone;
+
+  /// No description provided for @settingsWebSearchTavily.
+  ///
+  /// In zh, this message translates to:
+  /// **'Tavily'**
+  String get settingsWebSearchTavily;
+
+  /// No description provided for @settingsWebSearchBrave.
+  ///
+  /// In zh, this message translates to:
+  /// **'Brave'**
+  String get settingsWebSearchBrave;
+
+  /// No description provided for @settingsWebSearchKeySavedLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'聯網搜尋 API Key（已安全儲存，輸入新值可覆蓋）'**
+  String get settingsWebSearchKeySavedLabel;
+
+  /// No description provided for @settingsWebSearchKeyInputLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入 {provider} API Key'**
+  String settingsWebSearchKeyInputLabel(String provider);
+
+  /// No description provided for @settingsWebSearchClearKeyButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除搜尋 Key'**
+  String get settingsWebSearchClearKeyButton;
 
   /// No description provided for @settingsAiSaveButton.
   ///
@@ -922,7 +1090,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDataDisclosure.
   ///
   /// In zh, this message translates to:
-  /// **'外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至對應公版書目錄（預設 gutendex.com）。\n2. 僅當您手動啟用並點擊 AI 章節標題功能、且明確同意目標主機後，才會傳送前 24 章開頭片段至您指定的遠端 HTTPS 服務。\n3. 公版書狀態依來源法域（美國法）判定，請依您所在地之版權法規使用。'**
+  /// **'外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之 Tavily / Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。'**
   String get settingsDataDisclosure;
 
   /// No description provided for @settingsPrivacyPolicyButton.

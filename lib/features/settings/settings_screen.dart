@@ -21,7 +21,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _baseUrlController;
   late final TextEditingController _modelController;
   final TextEditingController _apiKeyController = TextEditingController();
+  final TextEditingController _searchApiKeyController = TextEditingController();
   bool _aiEnabled = false;
+  bool _aiDeepCleaningEnabled = false;
+  WebSearchProvider _webSearchProvider = WebSearchProvider.none;
   bool _syncedInitial = false;
 
   @override
@@ -37,6 +40,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!_syncedInitial) {
       final s = context.read<SettingsController>().settings;
       _aiEnabled = s.aiEnabled;
+      _aiDeepCleaningEnabled = s.aiDeepCleaningEnabled;
+      _webSearchProvider = s.webSearchProvider;
       _baseUrlController.text = s.aiBaseUrl;
       _modelController.text = s.aiModel;
       _syncedInitial = true;
@@ -48,6 +53,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _baseUrlController.dispose();
     _modelController.dispose();
     _apiKeyController.dispose();
+    _searchApiKeyController.dispose();
     super.dispose();
   }
 
@@ -58,10 +64,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       baseUrl: _baseUrlController.text,
       model: _modelController.text,
       newApiKey: _apiKeyController.text,
+      aiDeepCleaningEnabled: _aiDeepCleaningEnabled,
+      webSearchProvider: _webSearchProvider,
+      newSearchApiKey: _searchApiKeyController.text,
     );
     if (!mounted) return;
     if (ok) {
       _apiKeyController.clear();
+      _searchApiKeyController.clear();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l10n.settingsAiSavedToast)));
     }
@@ -101,6 +111,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  String _webSearchProviderLabel(
+    AppLocalizations l10n,
+    WebSearchProvider provider,
+  ) {
+    return switch (provider) {
+      WebSearchProvider.tavily => l10n.settingsWebSearchTavily,
+      WebSearchProvider.brave => l10n.settingsWebSearchBrave,
+      WebSearchProvider.none => l10n.settingsWebSearchNone,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -113,6 +134,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     final hasApiKey = context.select<SettingsController, bool>(
       (c) => c.hasApiKey,
+    );
+    final hasSearchApiKey = context.select<SettingsController, bool>(
+      (c) => c.hasSearchApiKey,
     );
     final error = context.select<SettingsController, String?>((c) => c.error);
 
@@ -227,7 +251,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        // Card 2: Remote BYOK AI
+        // Card 2: Remote BYOK AI + Deep Cleaning + Optional Web Search API
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -270,6 +294,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : l10n.settingsAiKeyInputLabel,
                   ),
                 ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.settingsAiDeepCleanSwitch),
+                  subtitle: Text(
+                    l10n.settingsAiDeepCleanSubtitle,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  value: _aiDeepCleaningEnabled,
+                  onChanged: (value) {
+                    setState(() => _aiDeepCleaningEnabled = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l10n.settingsWebSearchSectionLabel,
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<WebSearchProvider>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    segments: [
+                      ButtonSegment(
+                        value: WebSearchProvider.none,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.settingsWebSearchNone, maxLines: 1),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: WebSearchProvider.tavily,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            l10n.settingsWebSearchTavily,
+                            maxLines: 1,
+                          ),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: WebSearchProvider.brave,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(l10n.settingsWebSearchBrave, maxLines: 1),
+                        ),
+                      ),
+                    ],
+                    selected: {_webSearchProvider},
+                    onSelectionChanged: (values) {
+                      if (values.isNotEmpty) {
+                        setState(() => _webSearchProvider = values.first);
+                      }
+                    },
+                  ),
+                ),
+                if (_webSearchProvider != WebSearchProvider.none) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _searchApiKeyController,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: hasSearchApiKey
+                          ? l10n.settingsWebSearchKeySavedLabel
+                          : l10n.settingsWebSearchKeyInputLabel(
+                              _webSearchProviderLabel(l10n, _webSearchProvider),
+                            ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 8,
@@ -287,6 +385,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               .clearApiKey();
                         },
                         child: Text(l10n.settingsAiClearKeyButton),
+                      ),
+                    if (hasSearchApiKey)
+                      OutlinedButton(
+                        onPressed: () async {
+                          await context
+                              .read<SettingsController>()
+                              .clearSearchApiKey();
+                        },
+                        child: Text(l10n.settingsWebSearchClearKeyButton),
                       ),
                     if (settings.aiConsentedHost != null)
                       OutlinedButton(

@@ -85,7 +85,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onboardingBody3 =>
-      '可選接入您的遠端 HTTPS AI API Key 整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。';
+      '可選接入您的遠端 HTTPS AI API Key 進行智慧找書與整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。';
 
   @override
   String get onboardingSampleBook1 => '三國演義';
@@ -101,7 +101,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryEmptySubtitle =>
-      '可透過公版書目錄搜尋經典文學，或匯入您擁有閱讀權利的本地 EPUB / TXT 檔案。';
+      '可透過 AI 找書與公版書庫搜尋經典文學，或匯入您擁有閱讀權利的本地 EPUB / TXT 檔案。';
 
   @override
   String libraryBookMeta(String author, int chapters, int words) {
@@ -114,13 +114,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get discoverTabCatalog => '公版書目錄';
+  String get discoverTabCatalog => 'AI 找書';
 
   @override
   String get discoverTabLocal => '匯入本地檔案';
 
   @override
-  String get discoverSearchHint => '搜尋書名或作者（例如：三國、紅樓夢、Austen）';
+  String get discoverSearchHint => '書名、自然語言描述，或貼上公開 https:// 網址';
 
   @override
   String get discoverSearchButton => '搜尋';
@@ -132,11 +132,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discoverFilterAllLanguages => '全部語言';
 
   @override
-  String get discoverRegionDisclaimer =>
-      '法域提示：目前公版目錄依美國版權法（Project Gutenberg）判定；若您位於其他地區，請自行確認當地版權法規。';
+  String get discoverSourceAll => '全部來源';
 
   @override
-  String get discoverEmptyPrompt => '輸入關鍵字搜尋合法公版經典，或直接點「搜尋」瀏覽熱門中文公版書。';
+  String get discoverSourceWikisource => '維基文庫';
+
+  @override
+  String get discoverSourceArchive => '公版典藏';
+
+  @override
+  String get discoverSourceWeb => '網路公開';
+
+  @override
+  String get discoverQuickPicksTitle => '精選公版經典 · 點擊即搜';
+
+  @override
+  String get discoverQuickPick1 => '三國演義';
+
+  @override
+  String get discoverQuickPick2 => '紅樓夢';
+
+  @override
+  String get discoverQuickPick3 => '西遊記';
+
+  @override
+  String get discoverQuickPick4 => '史記';
+
+  @override
+  String get discoverQuickPick5 => '詩經';
+
+  @override
+  String get discoverAiBadge => 'AI 推薦';
+
+  @override
+  String get discoverAiSearchActiveHint => 'AI 智慧找書已就緒（將並行檢索公版書庫並協助展開搜尋）';
+
+  @override
+  String get discoverAiSearchSetupHint =>
+      '提示：在「設定」接入您的 AI API Key 即可啟用自然語言 AI 找書與深度清洗。';
+
+  @override
+  String get discoverRegionDisclaimer =>
+      '來源說明：預設即時並行檢索維基文庫、Internet Archive 與 Project Gutenberg 公開典藏；匯入任意公開網頁前須經您確認合法閱讀權利。';
+
+  @override
+  String get discoverEmptyPrompt =>
+      '輸入書名、自然語言（如「三國謀略經典」），或直接貼上公開 HTTPS 網頁連結；也可直接點「搜尋」瀏覽精選中文經典。';
 
   @override
   String get discoverLoadMore => '載入更多結果';
@@ -148,10 +189,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discoverImportAction => '匯入';
 
   @override
+  String get discoverImportWebAction => '純文字匯入';
+
+  @override
   String get discoverRestrictedAction => '受限';
 
   @override
   String get discoverUnverifiedSuffix => '（未確認公版，僅供參考）';
+
+  @override
+  String get discoverWebAttestationTitle => '公開網頁匯入權利聲明';
+
+  @override
+  String discoverWebAttestationBody(String url) {
+    return '即將從以下公開網頁提取純文字並儲存至您的本機書架：\n$url\n\n請確認您對此內容擁有合法閱讀權限（例如公有領域、開放授權或作者公開發布）。本應用僅進行標準純文字排版，不繞過任何付費牆、登入限制或人機驗證。';
+  }
+
+  @override
+  String get discoverWebAttestationConfirm => '確認合法並提取純文字';
+
+  @override
+  String get aiSearchConsentTitle => '第三方 AI 找書外傳同意';
+
+  @override
+  String aiSearchConsentBody(String host) {
+    return '您即將使用 BYOK AI 找書功能。\n\n• 傳送範圍：僅傳送您本次輸入的搜尋關鍵字與簡繁偏好。\n• 接收對象：$host（由您自行設定之遠端 API 服務）。\n• 隱私保護：絕不傳送您的本地書架清單或閱讀紀錄。\n\n是否同意將查詢傳送至 $host？';
+  }
 
   @override
   String get discoverLocalCardTitle => '匯入您裝置上的電子書';
@@ -428,10 +491,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAiNotice =>
-      '僅預留遠端 HTTPS API Key 接入，不連線本地網路模型；傳送任何章節片段前皆須經您明確同意。';
+      '支援任何 OpenAI 相容之遠端 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。';
 
   @override
-  String get settingsAiEnableSwitch => '啟用 BYOK AI 章節標題建議';
+  String get settingsAiEnableSwitch => '啟用 BYOK AI（智慧找書與標題整理）';
+
+  @override
+  String get settingsAiDeepCleanSwitch => '深度 AI 網頁去廣告清洗';
+
+  @override
+  String get settingsAiDeepCleanSubtitle =>
+      '僅標記並移除網頁廣告／導覽殘留段落，絕不改寫正文（會略微增加 API 用量）。';
 
   @override
   String get settingsAiBaseUrlLabel => '遠端 HTTPS API Base URL';
@@ -444,6 +514,29 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAiKeyInputLabel => '輸入您的 API Key';
+
+  @override
+  String get settingsWebSearchSectionLabel => '選配聯網搜尋 API（供無內建聯網之模型發現公開網頁）';
+
+  @override
+  String get settingsWebSearchNone => '停用';
+
+  @override
+  String get settingsWebSearchTavily => 'Tavily';
+
+  @override
+  String get settingsWebSearchBrave => 'Brave';
+
+  @override
+  String get settingsWebSearchKeySavedLabel => '聯網搜尋 API Key（已安全儲存，輸入新值可覆蓋）';
+
+  @override
+  String settingsWebSearchKeyInputLabel(String provider) {
+    return '輸入 $provider API Key';
+  }
+
+  @override
+  String get settingsWebSearchClearKeyButton => '清除搜尋 Key';
 
   @override
   String get settingsAiSaveButton => '儲存 AI 設定';
@@ -468,7 +561,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsDataDisclosure =>
-      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至對應公版書目錄（預設 gutendex.com）。\n2. 僅當您手動啟用並點擊 AI 章節標題功能、且明確同意目標主機後，才會傳送前 24 章開頭片段至您指定的遠端 HTTPS 服務。\n3. 公版書狀態依來源法域（美國法）判定，請依您所在地之版權法規使用。';
+      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之 Tavily / Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。';
 
   @override
   String get settingsPrivacyPolicyButton => '檢視隱私權政策';
@@ -562,7 +655,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get onboardingBody3 =>
-      '可选接入您的远程 HTTPS AI API Key 整理章节标题（不碰正文、发送前必经明确同意）；底层也已预留多角色有声听书架构。';
+      '可选接入您的远程 HTTPS AI API Key 进行智能找书与整理章节标题（不碰正文、发送前必经明确同意）；底层也已预留多角色有声听书架构。';
 
   @override
   String get onboardingSampleBook1 => '三国演义';
@@ -578,7 +671,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get libraryEmptySubtitle =>
-      '可通过公版书目录搜索经典文学，或导入您拥有阅读权利的本地 EPUB / TXT 文件。';
+      '可通过 AI 找书与公版书库搜索经典文学，或导入您拥有阅读权利的本地 EPUB / TXT 文件。';
 
   @override
   String libraryBookMeta(String author, int chapters, int words) {
@@ -591,13 +684,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get discoverTabCatalog => '公版书目录';
+  String get discoverTabCatalog => 'AI 找书';
 
   @override
   String get discoverTabLocal => '导入本地文件';
 
   @override
-  String get discoverSearchHint => '搜索书名或作者（例如：三国、红楼梦、Austen）';
+  String get discoverSearchHint => '书名、自然语言描述，或粘贴公开 https:// 网址';
 
   @override
   String get discoverSearchButton => '搜索';
@@ -609,11 +702,52 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get discoverFilterAllLanguages => '全部语言';
 
   @override
-  String get discoverRegionDisclaimer =>
-      '法域提示：当前公版目录依美国版权法（Project Gutenberg）判定；若您位于其他地区，请自行确认当地版权法规。';
+  String get discoverSourceAll => '全部来源';
 
   @override
-  String get discoverEmptyPrompt => '输入关键词搜索合法公版经典，或直接点击“搜索”浏览热门中文公版书。';
+  String get discoverSourceWikisource => '维基文库';
+
+  @override
+  String get discoverSourceArchive => '公版典藏';
+
+  @override
+  String get discoverSourceWeb => '网络公开';
+
+  @override
+  String get discoverQuickPicksTitle => '精选公版经典 · 点击即搜';
+
+  @override
+  String get discoverQuickPick1 => '三国演义';
+
+  @override
+  String get discoverQuickPick2 => '红楼梦';
+
+  @override
+  String get discoverQuickPick3 => '西游记';
+
+  @override
+  String get discoverQuickPick4 => '史记';
+
+  @override
+  String get discoverQuickPick5 => '诗经';
+
+  @override
+  String get discoverAiBadge => 'AI 推荐';
+
+  @override
+  String get discoverAiSearchActiveHint => 'AI 智能找书已就绪（将并行检索公版书库并协助展开搜索）';
+
+  @override
+  String get discoverAiSearchSetupHint =>
+      '提示：在“设置”接入您的 AI API Key 即可启用自然语言 AI 找书与深度清洗。';
+
+  @override
+  String get discoverRegionDisclaimer =>
+      '来源说明：默认即时并行检索维基文库、Internet Archive 与 Project Gutenberg 公开典藏；导入任意公开网页前须经您确认合法阅读权利。';
+
+  @override
+  String get discoverEmptyPrompt =>
+      '输入书名、自然语言（如“三国谋略经典”），或直接粘贴公开 HTTPS 网页链接；也可直接点击“搜索”浏览精选中文经典。';
 
   @override
   String get discoverLoadMore => '加载更多结果';
@@ -625,10 +759,32 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get discoverImportAction => '导入';
 
   @override
+  String get discoverImportWebAction => '纯文本导入';
+
+  @override
   String get discoverRestrictedAction => '受限';
 
   @override
   String get discoverUnverifiedSuffix => '（未确认公版，仅供参考）';
+
+  @override
+  String get discoverWebAttestationTitle => '公开网页导入权利声明';
+
+  @override
+  String discoverWebAttestationBody(String url) {
+    return '即将从以下公开网页提取纯文本并存储至您的本机书架：\n$url\n\n请确认您对此内容拥有合法阅读权限（例如公有领域、开放授权或作者公开发布）。本应用仅进行标准纯文本排版，不绕过任何付费墙、登录限制或人机验证。';
+  }
+
+  @override
+  String get discoverWebAttestationConfirm => '确认合法并提取纯文本';
+
+  @override
+  String get aiSearchConsentTitle => '第三方 AI 找书外传同意';
+
+  @override
+  String aiSearchConsentBody(String host) {
+    return '您即将使用 BYOK AI 找书功能。\n\n• 发送范围：仅发送您本次输入的搜索关键词与简繁偏好。\n• 接收对象：$host（由您自行设置的远程 API 服务）。\n• 隐私保护：绝不发送您的本地书架清单或阅读记录。\n\n是否同意将查询发送至 $host？';
+  }
 
   @override
   String get discoverLocalCardTitle => '导入您设备上的电子书';
@@ -905,10 +1061,17 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsAiNotice =>
-      '仅预留远程 HTTPS API Key 接入，不连接本地网络模型；发送任何章节片段前均须经您明确同意。';
+      '支持任何 OpenAI 兼容之远程 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用于 AI 找书、章节标题整理与可选去广告清洗；外传前必经明确同意。';
 
   @override
-  String get settingsAiEnableSwitch => '启用 BYOK AI 章节标题建议';
+  String get settingsAiEnableSwitch => '启用 BYOK AI（智能找书与标题整理）';
+
+  @override
+  String get settingsAiDeepCleanSwitch => '深度 AI 网页去广告清洗';
+
+  @override
+  String get settingsAiDeepCleanSubtitle =>
+      '仅标记并移除网页广告／导航残留段落，绝不改写正文（会略微增加 API 用量）。';
 
   @override
   String get settingsAiBaseUrlLabel => '远程 HTTPS API Base URL';
@@ -921,6 +1084,29 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsAiKeyInputLabel => '输入您的 API Key';
+
+  @override
+  String get settingsWebSearchSectionLabel => '选配联网搜索 API（供无内置联网之模型发现公开网页）';
+
+  @override
+  String get settingsWebSearchNone => '停用';
+
+  @override
+  String get settingsWebSearchTavily => 'Tavily';
+
+  @override
+  String get settingsWebSearchBrave => 'Brave';
+
+  @override
+  String get settingsWebSearchKeySavedLabel => '联网搜索 API Key（已安全存储，输入新值可覆盖）';
+
+  @override
+  String settingsWebSearchKeyInputLabel(String provider) {
+    return '输入 $provider API Key';
+  }
+
+  @override
+  String get settingsWebSearchClearKeyButton => '清除搜索 Key';
 
   @override
   String get settingsAiSaveButton => '保存 AI 设置';
@@ -945,7 +1131,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsDataDisclosure =>
-      '外部请求披露：\n1. 搜索公版书时，会将搜索关键词发送至对应公版书目录（默认 gutendex.com）。\n2. 仅当您手动启用并点击 AI 章节标题功能、且明确同意目标主机后，才会发送前 24 章开头片段至您指定的远程 HTTPS 服务。\n3. 公版书状态依来源法域（美国法）判定，请依您所在地的版权法规使用。';
+      '外部请求披露：\n1. 搜索公版书时，会将搜索关键词发送至公开典藏目录（维基文库 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 仅当您手动启用 BYOK AI 并明确同意目标主机后，才会将找书查询、章节开头或待检段落送至您自行设置之远程 HTTPS API（以及您选配之 Tavily / Brave 搜索 API）。\n3. 导入公开网页前须经您确认合法阅读权限；所有公版书状态请依您所在地的版权法规使用。';
 
   @override
   String get settingsPrivacyPolicyButton => '查看隐私权政策';
@@ -1039,7 +1225,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get onboardingBody3 =>
-      '可選接入您的遠端 HTTPS AI API Key 整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。';
+      '可選接入您的遠端 HTTPS AI API Key 進行智慧找書與整理章節標題（不碰正文、傳送前必經明確同意）；底層亦已預留多角色有聲聽書架構。';
 
   @override
   String get onboardingSampleBook1 => '三國演義';
@@ -1055,7 +1241,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get libraryEmptySubtitle =>
-      '可透過公版書目錄搜尋經典文學，或匯入您擁有閱讀權利的本地 EPUB / TXT 檔案。';
+      '可透過 AI 找書與公版書庫搜尋經典文學，或匯入您擁有閱讀權利的本地 EPUB / TXT 檔案。';
 
   @override
   String libraryBookMeta(String author, int chapters, int words) {
@@ -1068,13 +1254,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get discoverTabCatalog => '公版書目錄';
+  String get discoverTabCatalog => 'AI 找書';
 
   @override
   String get discoverTabLocal => '匯入本地檔案';
 
   @override
-  String get discoverSearchHint => '搜尋書名或作者（例如：三國、紅樓夢、Austen）';
+  String get discoverSearchHint => '書名、自然語言描述，或貼上公開 https:// 網址';
 
   @override
   String get discoverSearchButton => '搜尋';
@@ -1086,11 +1272,52 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get discoverFilterAllLanguages => '全部語言';
 
   @override
-  String get discoverRegionDisclaimer =>
-      '法域提示：目前公版目錄依美國版權法（Project Gutenberg）判定；若您位於其他地區，請自行確認當地版權法規。';
+  String get discoverSourceAll => '全部來源';
 
   @override
-  String get discoverEmptyPrompt => '輸入關鍵字搜尋合法公版經典，或直接點「搜尋」瀏覽熱門中文公版書。';
+  String get discoverSourceWikisource => '維基文庫';
+
+  @override
+  String get discoverSourceArchive => '公版典藏';
+
+  @override
+  String get discoverSourceWeb => '網路公開';
+
+  @override
+  String get discoverQuickPicksTitle => '精選公版經典 · 點擊即搜';
+
+  @override
+  String get discoverQuickPick1 => '三國演義';
+
+  @override
+  String get discoverQuickPick2 => '紅樓夢';
+
+  @override
+  String get discoverQuickPick3 => '西遊記';
+
+  @override
+  String get discoverQuickPick4 => '史記';
+
+  @override
+  String get discoverQuickPick5 => '詩經';
+
+  @override
+  String get discoverAiBadge => 'AI 推薦';
+
+  @override
+  String get discoverAiSearchActiveHint => 'AI 智慧找書已就緒（將並行檢索公版書庫並協助展開搜尋）';
+
+  @override
+  String get discoverAiSearchSetupHint =>
+      '提示：在「設定」接入您的 AI API Key 即可啟用自然語言 AI 找書與深度清洗。';
+
+  @override
+  String get discoverRegionDisclaimer =>
+      '來源說明：預設即時並行檢索維基文庫、Internet Archive 與 Project Gutenberg 公開典藏；匯入任意公開網頁前須經您確認合法閱讀權利。';
+
+  @override
+  String get discoverEmptyPrompt =>
+      '輸入書名、自然語言（如「三國謀略經典」），或直接貼上公開 HTTPS 網頁連結；也可直接點「搜尋」瀏覽精選中文經典。';
 
   @override
   String get discoverLoadMore => '載入更多結果';
@@ -1102,10 +1329,32 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get discoverImportAction => '匯入';
 
   @override
+  String get discoverImportWebAction => '純文字匯入';
+
+  @override
   String get discoverRestrictedAction => '受限';
 
   @override
   String get discoverUnverifiedSuffix => '（未確認公版，僅供參考）';
+
+  @override
+  String get discoverWebAttestationTitle => '公開網頁匯入權利聲明';
+
+  @override
+  String discoverWebAttestationBody(String url) {
+    return '即將從以下公開網頁提取純文字並儲存至您的本機書架：\n$url\n\n請確認您對此內容擁有合法閱讀權限（例如公有領域、開放授權或作者公開發布）。本應用僅進行標準純文字排版，不繞過任何付費牆、登入限制或人機驗證。';
+  }
+
+  @override
+  String get discoverWebAttestationConfirm => '確認合法並提取純文字';
+
+  @override
+  String get aiSearchConsentTitle => '第三方 AI 找書外傳同意';
+
+  @override
+  String aiSearchConsentBody(String host) {
+    return '您即將使用 BYOK AI 找書功能。\n\n• 傳送範圍：僅傳送您本次輸入的搜尋關鍵字與簡繁偏好。\n• 接收對象：$host（由您自行設定之遠端 API 服務）。\n• 隱私保護：絕不傳送您的本地書架清單或閱讀紀錄。\n\n是否同意將查詢傳送至 $host？';
+  }
 
   @override
   String get discoverLocalCardTitle => '匯入您裝置上的電子書';
@@ -1382,10 +1631,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsAiNotice =>
-      '僅預留遠端 HTTPS API Key 接入，不連線本地網路模型；傳送任何章節片段前皆須經您明確同意。';
+      '支援任何 OpenAI 相容之遠端 HTTPS API（如 OpenAI、DeepSeek、OpenRouter、Perplexity），用於 AI 找書、章節標題整理與可選去廣告清洗；外傳前必經明確同意。';
 
   @override
-  String get settingsAiEnableSwitch => '啟用 BYOK AI 章節標題建議';
+  String get settingsAiEnableSwitch => '啟用 BYOK AI（智慧找書與標題整理）';
+
+  @override
+  String get settingsAiDeepCleanSwitch => '深度 AI 網頁去廣告清洗';
+
+  @override
+  String get settingsAiDeepCleanSubtitle =>
+      '僅標記並移除網頁廣告／導覽殘留段落，絕不改寫正文（會略微增加 API 用量）。';
 
   @override
   String get settingsAiBaseUrlLabel => '遠端 HTTPS API Base URL';
@@ -1398,6 +1654,29 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsAiKeyInputLabel => '輸入您的 API Key';
+
+  @override
+  String get settingsWebSearchSectionLabel => '選配聯網搜尋 API（供無內建聯網之模型發現公開網頁）';
+
+  @override
+  String get settingsWebSearchNone => '停用';
+
+  @override
+  String get settingsWebSearchTavily => 'Tavily';
+
+  @override
+  String get settingsWebSearchBrave => 'Brave';
+
+  @override
+  String get settingsWebSearchKeySavedLabel => '聯網搜尋 API Key（已安全儲存，輸入新值可覆蓋）';
+
+  @override
+  String settingsWebSearchKeyInputLabel(String provider) {
+    return '輸入 $provider API Key';
+  }
+
+  @override
+  String get settingsWebSearchClearKeyButton => '清除搜尋 Key';
 
   @override
   String get settingsAiSaveButton => '儲存 AI 設定';
@@ -1422,7 +1701,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsDataDisclosure =>
-      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至對應公版書目錄（預設 gutendex.com）。\n2. 僅當您手動啟用並點擊 AI 章節標題功能、且明確同意目標主機後，才會傳送前 24 章開頭片段至您指定的遠端 HTTPS 服務。\n3. 公版書狀態依來源法域（美國法）判定，請依您所在地之版權法規使用。';
+      '外部請求揭露：\n1. 搜尋公版書時，會將搜尋關鍵字傳送至公開典藏目錄（維基文庫 zh.wikisource.org、Internet Archive、Project Gutenberg）。\n2. 僅當您手動啟用 BYOK AI 並明確同意目標主機後，才會將找書查詢、章節開頭或待檢段落送至您自行設定之遠端 HTTPS API（以及您選配之 Tavily / Brave 搜尋 API）。\n3. 匯入公開網頁前須經您確認合法閱讀權限；所有公版書狀態請依您所在地之版權法規使用。';
 
   @override
   String get settingsPrivacyPolicyButton => '檢視隱私權政策';

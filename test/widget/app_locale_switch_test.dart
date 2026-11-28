@@ -64,7 +64,7 @@ void main() {
       // Verify Discover tab also renders 100% Simplified Chinese.
       await tester.tap(find.text('找书'));
       await tester.pumpAndSettle();
-      expect(find.text('公版书目录'), findsOneWidget);
+      expect(find.text('AI 找书'), findsOneWidget);
       expect(find.text('导入本地文件'), findsOneWidget);
 
       // Switch back to Settings and toggle back to Traditional Chinese.

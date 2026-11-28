@@ -17,9 +17,11 @@ import '../../l10n/app_localizations.dart';
 import '../../state/library_controller.dart';
 import '../../state/locale_controller.dart';
 import '../../state/search_controller.dart';
+import '../../state/settings_controller.dart';
 import '../book/book_detail_screen.dart';
 
-/// Polished Discover & Local Import screen in ShuTianXia's cohesive visual style.
+/// Polished AI Discovery, Multi-Catalog & Local Import screen in ShuTianXia's
+/// cohesive 「宣紙墨韻 · 現代東方書房」 visual style (zero WebView).
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key, this.onImported});
 
@@ -39,6 +41,73 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     super.dispose();
   }
 
+  bool _preferTraditional(BuildContext context) {
+    final localePref = context.read<LocaleController>().preference;
+    return localePref != AppLocalePreference.zhHans;
+  }
+
+  Future<void> _runSearch(String rawQuery) async {
+    final search = context.read<CatalogSearchController>();
+    final settings = context.read<SettingsController>();
+    final preferTraditional = _preferTraditional(context);
+
+    await search.searchWithAi(
+      query: rawQuery,
+      settingsController: settings,
+      preferTraditional: preferTraditional,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    final host = search.aiConsentRequiredHost;
+    if (host != null) {
+      final approved = await _confirmAiSearchConsent(host);
+      if (!mounted) {
+        return;
+      }
+      if (approved) {
+        await settings.grantAiConsentForHost(host);
+        if (!mounted) {
+          return;
+        }
+        await search.searchWithAi(
+          query: rawQuery,
+          settingsController: settings,
+          preferTraditional: preferTraditional,
+        );
+      } else {
+        search.clearAiConsentPrompt();
+      }
+    }
+  }
+
+  Future<bool> _confirmAiSearchConsent(String host) async {
+    final l10n = AppLocalizations.of(context);
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(l10n.aiSearchConsentTitle),
+          content: SingleChildScrollView(
+            child: Text(l10n.aiSearchConsentBody(host)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.actionCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.aiConsentApprove),
+            ),
+          ],
+        );
+      },
+    );
+    return approved == true;
+  }
+
   Future<bool> _confirmAttestation(String fileName) async {
     final l10n = AppLocalizations.of(context);
     final result = await showDialog<bool>(
@@ -46,7 +115,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       builder: (dialogContext) {
         return AlertDialog(
           title: Text(l10n.attestationTitle),
-          content: Text(l10n.attestationBody(fileName)),
+          content: SingleChildScrollView(
+            child: Text(l10n.attestationBody(fileName)),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -55,6 +126,32 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(l10n.attestationConfirm),
+            ),
+          ],
+        );
+      },
+    );
+    return result == true;
+  }
+
+  Future<bool> _confirmPublicWebAttestation(String url) async {
+    final l10n = AppLocalizations.of(context);
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(l10n.discoverWebAttestationTitle),
+          content: SingleChildScrollView(
+            child: Text(l10n.discoverWebAttestationBody(url)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.actionCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.discoverWebAttestationConfirm),
             ),
           ],
         );
@@ -92,7 +189,54 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Future<void> _handleCatalogImport(CatalogBook candidate) async {
     final library = context.read<LibraryController>();
-    var outcome = await library.importCatalogBook(candidate);
+    final preferTraditional = _preferTraditional(context);
+
+    if (candidate.isWebDiscovery) {
+      final url = candidate.webUrl ?? candidate.sourceUrl;
+      final attested = await _confirmPublicWebAttestation(url);
+      if (!mounted || !attested) {
+        return;
+      }
+      final settings = context.read<SettingsController>();
+      var outcome = await library.importPublicWebBook(
+        candidate: candidate,
+        attested: true,
+        preferTraditional: preferTraditional,
+        settingsController: settings,
+      );
+      if (!mounted) return;
+
+      if (outcome.isDuplicate) {
+        final dup = outcome.duplicateOf!;
+        final importCopy = await _askDuplicateAction(dup.title, dup.id);
+        if (!mounted || importCopy == null) return;
+        if (!importCopy) {
+          await Navigator.of(context).push(
+            FadeSlidePageRoute<void>(
+              builder: (_) => BookDetailScreen(bookId: dup.id),
+            ),
+          );
+          return;
+        }
+        outcome = await library.importPublicWebBook(
+          candidate: candidate,
+          attested: true,
+          preferTraditional: preferTraditional,
+          settingsController: settings,
+          allowDuplicate: true,
+        );
+      }
+
+      if (mounted && outcome.isSuccess) {
+        widget.onImported?.call();
+      }
+      return;
+    }
+
+    var outcome = await library.importCatalogBook(
+      candidate,
+      preferTraditional: preferTraditional,
+    );
     if (!mounted) return;
 
     if (outcome.isDuplicate) {
@@ -110,6 +254,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       outcome = await library.importCatalogBook(
         candidate,
         allowDuplicate: true,
+        preferTraditional: preferTraditional,
       );
     }
 
@@ -171,8 +316,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return;
     }
 
-    final localePref = context.read<LocaleController>().preference;
-    final preferTraditional = localePref != AppLocalePreference.zhHans;
+    final preferTraditional = _preferTraditional(context);
     final library = context.read<LibraryController>();
 
     var outcome = await library.importLocalBytes(
@@ -219,7 +363,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           TabBar(
             tabs: [
               Tab(
-                icon: const Icon(Icons.public, size: 19),
+                icon: const Icon(Icons.auto_awesome_outlined, size: 19),
                 text: l10n.discoverTabCatalog,
               ),
               Tab(
@@ -231,7 +375,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           Expanded(
             child: TabBarView(
               children: [
-                _buildCatalogTab(context, l10n),
+                _buildDiscoveryTab(context, l10n),
                 _buildLocalImportTab(context, l10n),
               ],
             ),
@@ -241,52 +385,62 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  Widget _buildCatalogTab(BuildContext context, AppLocalizations l10n) {
+  Widget _buildDiscoveryTab(BuildContext context, AppLocalizations l10n) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final search = context.watch<CatalogSearchController>();
+    final settings = context.watch<SettingsController>();
     final isImporting = context.select<LibraryController, bool>(
       (c) => c.isImporting,
+    );
+    final importProgressLabel = context.select<LibraryController, String?>(
+      (c) => c.importProgressLabel,
+    );
+    final importProgress = context.select<LibraryController, double?>(
+      (c) => c.importProgress,
     );
     final libraryError = context.select<LibraryController, String?>(
       (c) => c.error,
     );
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _queryController,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: l10n.discoverSearchHint,
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                  ),
-                  onSubmitted: (value) {
-                    context.read<CatalogSearchController>().search(value);
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: search.isSearching
-                    ? null
-                    : () => context.read<CatalogSearchController>().search(
-                        _queryController.text,
+    final aiReady = settings.settings.aiEnabled && settings.hasApiKey;
+    final visibleResults = search.filteredResults;
+
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _queryController,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: l10n.discoverSearchHint,
+                      prefixIcon: Icon(
+                        aiReady ? Icons.auto_awesome : Icons.search,
+                        size: 20,
                       ),
-                child: Text(l10n.discoverSearchButton),
-              ),
-            ],
+                    ),
+                    onSubmitted: _runSearch,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: search.isSearching
+                      ? null
+                      : () => _runSearch(_queryController.text),
+                  child: Text(l10n.discoverSearchButton),
+                ),
+              ],
+            ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -305,156 +459,333 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       .read<CatalogSearchController>()
                       .setLanguageFilter(null),
                 ),
+                if (search.results.isNotEmpty) ...[
+                  ChoiceChip(
+                    label: Text(l10n.discoverSourceAll),
+                    selected: search.sourceFilter == null,
+                    onSelected: (_) => context
+                        .read<CatalogSearchController>()
+                        .setSourceFilter(null),
+                  ),
+                  ChoiceChip(
+                    label: Text(l10n.discoverSourceWikisource),
+                    selected: search.sourceFilter == 'wikisource',
+                    onSelected: (_) => context
+                        .read<CatalogSearchController>()
+                        .setSourceFilter('wikisource'),
+                  ),
+                  ChoiceChip(
+                    label: Text(l10n.discoverSourceArchive),
+                    selected: search.sourceFilter == 'archive_group',
+                    onSelected: (_) => context
+                        .read<CatalogSearchController>()
+                        .setSourceFilter('archive_group'),
+                  ),
+                  if (search.results.any((b) => b.isWebDiscovery))
+                    ChoiceChip(
+                      label: Text(l10n.discoverSourceWeb),
+                      selected: search.sourceFilter == 'web_discovery',
+                      onSelected: (_) => context
+                          .read<CatalogSearchController>()
+                          .setSourceFilter('web_discovery'),
+                    ),
+                ],
               ],
             ),
           ),
         ),
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(DesignTokens.radiusButton),
-          ),
-          child: Text(
-            l10n.discoverRegionDisclaimer,
-            style: theme.textTheme.bodySmall,
+        SliverToBoxAdapter(
+          child: Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(DesignTokens.radiusButton),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: VermilionSealDot(size: aiReady ? 7 : 5),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        search.aiSummaryHint ??
+                            (aiReady
+                                ? l10n.discoverAiSearchActiveHint
+                                : l10n.discoverAiSearchSetupHint),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.discoverRegionDisclaimer,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         if (search.error != null)
-          StateBanner(
-            message: search.error!,
-            isError: true,
-            onDismiss: () =>
-                context.read<CatalogSearchController>().clearError(),
+          SliverToBoxAdapter(
+            child: StateBanner(
+              message: search.error!,
+              isError: true,
+              onDismiss: () =>
+                  context.read<CatalogSearchController>().clearError(),
+            ),
+          ),
+        if (search.error == null && search.partialWarning != null)
+          SliverToBoxAdapter(
+            child: StateBanner(
+              message: search.partialWarning!,
+              isError: false,
+              onDismiss: () =>
+                  context.read<CatalogSearchController>().clearError(),
+            ),
           ),
         if (libraryError != null)
-          StateBanner(
-            message: libraryError,
-            isError: true,
-            onDismiss: () => context.read<LibraryController>().clearError(),
+          SliverToBoxAdapter(
+            child: StateBanner(
+              message: libraryError,
+              isError: true,
+              onDismiss: () => context.read<LibraryController>().clearError(),
+            ),
           ),
-        if (search.isSearching || isImporting) const LinearProgressIndicator(),
-        Expanded(
-          child: search.results.isEmpty
-              ? LayoutBuilder(
-                  builder: (context, constraints) {
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: (constraints.maxHeight - 48).clamp(
-                            0.0,
-                            double.infinity,
+        if (search.isSearching || isImporting)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LinearProgressIndicator(
+                    value: isImporting ? importProgress : null,
+                  ),
+                  if (isImporting && importProgressLabel != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      importProgressLabel,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        if (visibleResults.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const BrandEmblem(size: 80),
+                    const SizedBox(height: 16),
+                    Text(
+                      l10n.discoverEmptyPrompt,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      l10n.discoverQuickPicksTitle,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        for (final title in [
+                          l10n.discoverQuickPick1,
+                          l10n.discoverQuickPick2,
+                          l10n.discoverQuickPick3,
+                          l10n.discoverQuickPick4,
+                          l10n.discoverQuickPick5,
+                        ])
+                          ActionChip(
+                            label: Text(title),
+                            onPressed: search.isSearching
+                                ? null
+                                : () {
+                                    _queryController.text = title;
+                                    _runSearch(title);
+                                  },
                           ),
-                        ),
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const BrandEmblem(size: 88),
-                              const SizedBox(height: 16),
-                              Text(
-                                l10n.discoverEmptyPrompt,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+            sliver: SliverList.separated(
+              itemCount: visibleResults.length + (search.hasMore ? 1 : 0),
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                if (index == visibleResults.length) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: OutlinedButton(
+                        onPressed: search.isLoadingMore
+                            ? null
+                            : () => context
+                                  .read<CatalogSearchController>()
+                                  .loadMore(),
+                        child: Text(
+                          search.isLoadingMore
+                              ? l10n.discoverLoadingMore
+                              : l10n.discoverLoadMore,
                         ),
                       ),
-                    );
-                  },
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                  itemCount: search.results.length + (search.hasMore ? 1 : 0),
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    if (index == search.results.length) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Center(
-                          child: OutlinedButton(
-                            onPressed: search.isLoadingMore
-                                ? null
-                                : () => context
-                                      .read<CatalogSearchController>()
-                                      .loadMore(),
+                    ),
+                  );
+                }
+
+                final book = visibleResults[index];
+                return _buildResultCard(
+                  context: context,
+                  l10n: l10n,
+                  book: book,
+                  index: index,
+                  isImporting: isImporting,
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildResultCard({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required CatalogBook book,
+    required int index,
+    required bool isImporting,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isWeb = book.isWebDiscovery;
+    final decision = isWeb ? null : _gate.evaluateCatalogBook(book);
+    final canDownload = isWeb
+        ? book.hasDownloadableFormat
+        : (decision!.canImportFullText && book.hasDownloadableFormat);
+
+    final actionLabel = !canDownload
+        ? l10n.discoverRestrictedAction
+        : (isWeb ? l10n.discoverImportWebAction : l10n.discoverImportAction);
+
+    return StaggeredEntrance(
+      index: index,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              BookCover(
+                bookKey: book.sourceKey,
+                title: book.title,
+                width: 48,
+                height: 68,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      book.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${book.displayAuthor} · ${book.sourceName}'
+                      '${(!isWeb && !decision!.canImportFullText) ? l10n.discoverUnverifiedSuffix : ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (book.description.trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        book.description.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (book.discoveredByAi)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(
+                                DesignTokens.radiusPill,
+                              ),
+                            ),
                             child: Text(
-                              search.isLoadingMore
-                                  ? l10n.discoverLoadingMore
-                                  : l10n.discoverLoadMore,
+                              l10n.discoverAiBadge,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSecondaryContainer,
+                              ),
                             ),
                           ),
+                        FilledButton.tonal(
+                          onPressed: (!canDownload || isImporting)
+                              ? null
+                              : () => _handleCatalogImport(book),
+                          child: Text(actionLabel),
                         ),
-                      );
-                    }
-
-                    final book = search.results[index];
-                    final decision = _gate.evaluateCatalogBook(book);
-                    final canDownload =
-                        decision.canImportFullText &&
-                        book.hasDownloadableFormat;
-
-                    return StaggeredEntrance(
-                      index: index,
-                      child: Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              BookCover(
-                                bookKey: book.sourceKey,
-                                title: book.title,
-                                width: 48,
-                                height: 68,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      book.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleMedium,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${book.displayAuthor} · ${book.sourceName}'
-                                      '${decision.canImportFullText ? '' : l10n.discoverUnverifiedSuffix}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton.tonal(
-                                onPressed: (!canDownload || isImporting)
-                                    ? null
-                                    : () => _handleCatalogImport(book),
-                                child: Text(
-                                  canDownload
-                                      ? l10n.discoverImportAction
-                                      : l10n.discoverRestrictedAction,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                      ],
+                    ),
+                  ],
                 ),
+              ),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 
