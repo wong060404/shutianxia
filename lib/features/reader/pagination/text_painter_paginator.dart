@@ -11,26 +11,29 @@ class TextPainterMeasurer implements TextMeasurer {
     required this.maxHeight,
     required this.style,
     this.textDirection = TextDirection.ltr,
-  });
+  }) : _painter = TextPainter(
+         textDirection: textDirection,
+         textScaler: TextScaler.noScaling,
+       );
 
   final double maxWidth;
   final double maxHeight;
   final TextStyle style;
   final TextDirection textDirection;
+  final TextPainter _painter;
 
   @override
   bool fits(String candidate) {
     if (maxWidth <= 0 || maxHeight <= 0) {
       return false;
     }
-    final painter = TextPainter(
-      text: TextSpan(text: candidate, style: style),
-      textDirection: textDirection,
-      textScaler: TextScaler.noScaling,
-    )..layout(maxWidth: maxWidth);
-    final result = painter.height <= maxHeight;
-    painter.dispose();
-    return result;
+    _painter.text = TextSpan(text: candidate, style: style);
+    _painter.layout(maxWidth: maxWidth);
+    return _painter.height <= maxHeight;
+  }
+
+  void dispose() {
+    _painter.dispose();
   }
 }
 
@@ -49,5 +52,9 @@ List<PaginatedPage> paginateChapterWithTextPainter({
     maxHeight: height,
     style: style,
   );
-  return PaginationPlanner.paginate(text, measurer: measurer);
+  try {
+    return PaginationPlanner.paginate(text, measurer: measurer);
+  } finally {
+    measurer.dispose();
+  }
 }

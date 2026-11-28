@@ -14,6 +14,7 @@ import 'package:shutianxia/domain/models/book.dart';
 import 'package:shutianxia/domain/models/catalog_book.dart';
 import 'package:shutianxia/domain/services/catalog_client.dart';
 import 'package:shutianxia/domain/services/chapterizer.dart';
+import 'package:shutianxia/domain/services/pagination_planner.dart';
 
 class _IdleCatalog implements CatalogClient {
   @override
@@ -144,4 +145,50 @@ void main() {
     expect(opened, isNotNull);
     expect(opened!.chapters.length, 80);
   });
+
+  test('PaginationPlanner galloping search never measures full huge chapter remainders and covers text losslessly', () {
+    final largeChapter = List.generate(
+      400,
+      (i) => '第$i段江南煙雨落花時節，長安古道春風十里，書聲琅琅不絕於耳。',
+    ).join('\n\n');
+    expect(largeChapter.length, greaterThan(12000));
+
+    var maxCandidateMeasured = 0;
+    var probeCalls = 0;
+    final measurer = _BoundedCountingMeasurer(
+      maxCharsPerPage: 420,
+      onFits: (len) {
+        probeCalls++;
+        if (len > maxCandidateMeasured) {
+          maxCandidateMeasured = len;
+        }
+      },
+    );
+
+    final pages = PaginationPlanner.paginate(largeChapter, measurer: measurer);
+    expect(pages.length, greaterThanOrEqualTo(25));
+    // Must NEVER measure the full 12,000+ character remainder!
+    expect(maxCandidateMeasured, lessThan(2000));
+    // Average probes per page stays tiny (~4–6 instead of 15+).
+    expect(probeCalls / pages.length, lessThan(12));
+    // Exact lossless coverage from start to end of chapter.
+    expect(pages.first.startCharOffset, 0);
+    expect(pages.last.endCharOffset, largeChapter.length);
+  });
+}
+
+class _BoundedCountingMeasurer implements TextMeasurer {
+  _BoundedCountingMeasurer({
+    required this.maxCharsPerPage,
+    required this.onFits,
+  });
+
+  final int maxCharsPerPage;
+  final void Function(int length) onFits;
+
+  @override
+  bool fits(String candidate) {
+    onFits(candidate.length);
+    return candidate.length <= maxCharsPerPage;
+  }
 }

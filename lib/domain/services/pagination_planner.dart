@@ -50,6 +50,7 @@ class PaginationPlanner {
     final pages = <PaginatedPage>[];
     var offset = 0;
     final totalLength = text.length;
+    var estimatedPageLen = 320;
 
     while (offset < totalLength) {
       // Skip leading blank newlines at the top of subsequent pages.
@@ -60,7 +61,12 @@ class PaginationPlanner {
         break;
       }
 
-      final maxFitEnd = _findMaxFittingEnd(text, offset, measurer);
+      final maxFitEnd = _findMaxFittingEnd(
+        text,
+        offset,
+        measurer,
+        estimatedPageLen: estimatedPageLen,
+      );
       final pageEnd = maxFitEnd == totalLength
           ? totalLength
           : _refineBoundary(text, offset, maxFitEnd);
@@ -73,22 +79,105 @@ class PaginationPlanner {
           endCharOffset: pageEnd,
         ),
       );
+      if (maxFitEnd < totalLength) {
+        final measuredLen = maxFitEnd - offset;
+        if (measuredLen > 16) {
+          estimatedPageLen = measuredLen;
+        }
+      }
       offset = pageEnd;
     }
 
     return pages;
   }
 
-  static int _findMaxFittingEnd(String text, int start, TextMeasurer measurer) {
+  /// Finds the exact largest end offset that fits in the viewport using
+  /// adaptive galloping search seeded by [estimatedPageLen], avoiding measuring
+  /// multi-thousand-character remainders on every page.
+  static int _findMaxFittingEnd(
+    String text,
+    int start,
+    TextMeasurer measurer, {
+    required int estimatedPageLen,
+  }) {
     final total = text.length;
-    if (measurer.fits(text.substring(start, total))) {
+    final remaining = total - start;
+    if (remaining <= 1) {
       return total;
     }
 
-    var low = _nextSafeCharEnd(text, start);
-    var high = total;
-    var best = low;
+    // Fast path when remaining text is reasonably close to a single page.
+    final quickLimit = (estimatedPageLen * 2).clamp(64, 4096);
+    if (remaining <= quickLimit &&
+        measurer.fits(text.substring(start, total))) {
+      return total;
+    }
 
+    final probeLen = remaining <= 16
+        ? remaining
+        : estimatedPageLen.clamp(16, remaining);
+    var probeEnd = _adjustSurrogateBoundary(text, start, start + probeLen);
+    if (probeEnd <= start) {
+      probeEnd = _nextSafeCharEnd(text, start);
+    }
+
+    int low;
+    int high;
+    int best;
+
+    if (measurer.fits(text.substring(start, probeEnd))) {
+      best = probeEnd;
+      low = _nextSafeCharEnd(text, probeEnd);
+      if (probeEnd >= total) {
+        return total;
+      }
+      // Gallop upward until we find an upper bound that overflows.
+      var step = (probeLen >> 2).clamp(16, 512);
+      high = total;
+      while (true) {
+        final nextEnd = _adjustSurrogateBoundary(
+          text,
+          start,
+          (best + step).clamp(low, total),
+        );
+        if (nextEnd <= best) {
+          high = total;
+          break;
+        }
+        if (measurer.fits(text.substring(start, nextEnd))) {
+          best = nextEnd;
+          low = _nextSafeCharEnd(text, nextEnd);
+          if (nextEnd >= total) {
+            return total;
+          }
+          step <<= 1;
+        } else {
+          high = _prevSafeCharEnd(text, nextEnd);
+          break;
+        }
+      }
+    } else {
+      // Gallop downward until we find a lower bound that fits.
+      high = _prevSafeCharEnd(text, probeEnd);
+      best = _nextSafeCharEnd(text, start);
+      low = best;
+      var curLen = probeLen >> 1;
+      while (curLen >= 8) {
+        final nextEnd = _adjustSurrogateBoundary(text, start, start + curLen);
+        if (nextEnd <= start) {
+          break;
+        }
+        if (measurer.fits(text.substring(start, nextEnd))) {
+          best = nextEnd;
+          low = _nextSafeCharEnd(text, nextEnd);
+          break;
+        }
+        high = _prevSafeCharEnd(text, nextEnd);
+        curLen >>= 1;
+      }
+    }
+
+    // Tight binary search inside the small bracket [low, high].
     while (low <= high) {
       final mid = _adjustSurrogateBoundary(text, start, (low + high) >> 1);
       if (mid <= start) {

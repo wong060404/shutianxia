@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/models/book.dart';
 import '../../domain/models/schema_version.dart';
+import '../../domain/services/chapterizer.dart';
 import 'atomic_json_file.dart';
 import 'ios_backup_control.dart';
 import 'storage_paths.dart';
@@ -145,7 +146,33 @@ class LibraryStore {
           }
           final decoded = jsonDecode(raw);
           if (decoded is Map<String, dynamic>) {
-            final book = Book.fromJson(decoded);
+            var book = Book.fromJson(decoded);
+            if (book.chapters.any((c) => c.content.length > 60000)) {
+              final normalized = <Chapter>[];
+              for (final ch in book.chapters) {
+                if (ch.content.length <= 60000) {
+                  normalized.add(ch);
+                } else {
+                  final sub = Chapterizer.split(
+                    ch.content,
+                    fallbackTitle: ch.title,
+                    chunkSize: 15000,
+                  );
+                  for (var i = 0; i < sub.length; i++) {
+                    normalized.add(
+                      Chapter(
+                        id: '${ch.id}_p${i + 1}',
+                        title: sub.length == 1
+                            ? ch.title
+                            : '${ch.title} (${i + 1})',
+                        content: sub[i].content,
+                      ),
+                    );
+                  }
+                }
+              }
+              book = book.copyWith(chapters: normalized);
+            }
             // Warm cached wordCount inside the background isolate.
             book.wordCount;
             return book;

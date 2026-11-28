@@ -61,6 +61,12 @@ class _ReaderScreenState extends State<ReaderScreen>
   final ScrollController _verticalScrollController = ScrollController();
   String? _cachedKey;
   List<PaginatedPage> _cachedPages = const [];
+  final Map<String, List<PaginatedPage>> _chapterPagesCache =
+      <String, List<PaginatedPage>>{};
+  static const int _maxCachedChapters = 8;
+
+  String? _scrollParagraphsKey;
+  List<({String text, int startOffset})> _scrollParagraphs = const [];
 
   Timer? _readingTimer;
   DateTime _lastTickAt = DateTime.now();
@@ -139,7 +145,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     required ReaderPalette palette,
   }) {
     final key =
-        '${chapter.id}|${chapter.content.hashCode}|${width.round()}x${height.round()}|'
+        '${chapter.id}|${identityHashCode(chapter.content)}|${chapter.content.length}|'
+        '${width.round()}x${height.round()}|'
         '${settings.readerFontSize}|${settings.readerLineHeight}|'
         '${settings.readerFont.name}|${settings.readerTheme.name}|'
         '${settings.readerMarginPreset.name}';
@@ -147,13 +154,20 @@ class _ReaderScreenState extends State<ReaderScreen>
       return;
     }
 
-    final style = readerTextStyleFor(settings, palette);
-    final pages = paginateChapterWithTextPainter(
-      text: chapter.content,
-      width: width,
-      height: height,
-      style: style,
-    );
+    var pages = _chapterPagesCache.remove(key);
+    if (pages == null) {
+      final style = readerTextStyleFor(settings, palette);
+      pages = paginateChapterWithTextPainter(
+        text: chapter.content,
+        width: width,
+        height: height,
+        style: style,
+      );
+      if (_chapterPagesCache.length >= _maxCachedChapters) {
+        _chapterPagesCache.remove(_chapterPagesCache.keys.first);
+      }
+    }
+    _chapterPagesCache[key] = pages;
 
     _cachedKey = key;
     _cachedPages = pages;
@@ -770,108 +784,111 @@ class _ReaderScreenState extends State<ReaderScreen>
                     top: 0,
                     left: 0,
                     right: 0,
-                    child: IgnorePointer(
-                      ignoring: !_chromeVisible,
-                      child: AnimatedSlide(
-                        offset: _chromeVisible
-                            ? Offset.zero
-                            : const Offset(0, -1),
-                        duration: animDuration,
-                        curve: DesignTokens.motionCurve,
-                        child: AnimatedOpacity(
-                          opacity: _chromeVisible ? 1.0 : 0.0,
+                    child: RepaintBoundary(
+                      child: IgnorePointer(
+                        ignoring: !_chromeVisible,
+                        child: AnimatedSlide(
+                          offset: _chromeVisible
+                              ? Offset.zero
+                              : const Offset(0, -1),
                           duration: animDuration,
-                          child: MediaQuery.withClampedTextScaling(
-                            maxScaleFactor: 1.3,
-                            child: Container(
-                              height: _topChromeHeight,
-                              decoration: BoxDecoration(
-                                color: palette.surface,
-                                border: Border(
-                                  bottom: BorderSide(color: palette.border),
-                                ),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              child: Row(
-                                children: [
-                                  IconButton(
-                                    tooltip: MaterialLocalizations.of(context)
-                                        .backButtonTooltip,
-                                    icon: Icon(
-                                      Icons.arrow_back_ios_new,
-                                      size: 18,
-                                      color: palette.text,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.of(context).pop(),
+                          curve: DesignTokens.motionCurve,
+                          child: AnimatedOpacity(
+                            opacity: _chromeVisible ? 1.0 : 0.0,
+                            duration: animDuration,
+                            child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.3,
+                              child: Container(
+                                height: _topChromeHeight,
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  border: Border(
+                                    bottom: BorderSide(color: palette.border),
                                   ),
-                                  Expanded(
-                                    child: Text(
-                                      chapter.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      tooltip: MaterialLocalizations.of(context)
+                                          .backButtonTooltip,
+                                      icon: Icon(
+                                        Icons.arrow_back_ios_new,
+                                        size: 18,
                                         color: palette.text,
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      onPressed: () =>
+                                          Navigator.of(context).pop(),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        chapter.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.text,
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  IconButton(
-                                    tooltip: l10n.readerSearchTooltip,
-                                    icon: Icon(
-                                      Icons.search,
-                                      size: 21,
-                                      color: palette.text,
+                                    IconButton(
+                                      tooltip: l10n.readerSearchTooltip,
+                                      icon: Icon(
+                                        Icons.search,
+                                        size: 21,
+                                        color: palette.text,
+                                      ),
+                                      onPressed: () => _showSearchSheet(book),
                                     ),
-                                    onPressed: () => _showSearchSheet(book),
-                                  ),
-                                  IconButton(
-                                    tooltip: isBookmarked
-                                        ? l10n.readerBookmarkRemoveTooltip
-                                        : l10n.readerBookmarkAddTooltip,
-                                    icon: Icon(
-                                      isBookmarked
-                                          ? Icons.bookmark
-                                          : Icons.bookmark_border,
-                                      size: 21,
-                                      color: isBookmarked
-                                          ? palette.accent
-                                          : palette.text,
+                                    IconButton(
+                                      tooltip: isBookmarked
+                                          ? l10n.readerBookmarkRemoveTooltip
+                                          : l10n.readerBookmarkAddTooltip,
+                                      icon: Icon(
+                                        isBookmarked
+                                            ? Icons.bookmark
+                                            : Icons.bookmark_border,
+                                        size: 21,
+                                        color: isBookmarked
+                                            ? palette.accent
+                                            : palette.text,
+                                      ),
+                                      onPressed: () => _handleToggleBookmark(
+                                        chapter,
+                                        settings.readerFlowMode,
+                                      ),
                                     ),
-                                    onPressed: () => _handleToggleBookmark(
-                                      chapter,
-                                      settings.readerFlowMode,
+                                    IconButton(
+                                      tooltip:
+                                          l10n.readerOrganizeChapterTooltip,
+                                      icon: Icon(
+                                        Icons.auto_fix_high_outlined,
+                                        size: 20,
+                                        color: palette.text,
+                                      ),
+                                      onPressed: () =>
+                                          _handleOrganizeCurrentChapter(
+                                            book,
+                                            safeChapterIndex,
+                                          ),
                                     ),
-                                  ),
-                                  IconButton(
-                                    tooltip: l10n.readerOrganizeChapterTooltip,
-                                    icon: Icon(
-                                      Icons.auto_fix_high_outlined,
-                                      size: 20,
-                                      color: palette.text,
+                                    IconButton(
+                                      tooltip: l10n.readerNoteTooltip,
+                                      icon: Icon(
+                                        Icons.edit_note_outlined,
+                                        size: 22,
+                                        color: palette.text,
+                                      ),
+                                      onPressed: () => _handleAddNote(
+                                        chapter,
+                                        settings.readerFlowMode,
+                                      ),
                                     ),
-                                    onPressed: () =>
-                                        _handleOrganizeCurrentChapter(
-                                          book,
-                                          safeChapterIndex,
-                                        ),
-                                  ),
-                                  IconButton(
-                                    tooltip: l10n.readerNoteTooltip,
-                                    icon: Icon(
-                                      Icons.edit_note_outlined,
-                                      size: 22,
-                                      color: palette.text,
-                                    ),
-                                    onPressed: () => _handleAddNote(
-                                      chapter,
-                                      settings.readerFlowMode,
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -885,208 +902,227 @@ class _ReaderScreenState extends State<ReaderScreen>
                     bottom: 0,
                     left: 0,
                     right: 0,
-                    child: IgnorePointer(
-                      ignoring: !_chromeVisible,
-                      child: AnimatedSlide(
-                        offset: _chromeVisible
-                            ? Offset.zero
-                            : const Offset(0, 1),
-                        duration: animDuration,
-                        curve: DesignTokens.motionCurve,
-                        child: AnimatedOpacity(
-                          opacity: _chromeVisible ? 1.0 : 0.0,
+                    child: RepaintBoundary(
+                      child: IgnorePointer(
+                        ignoring: !_chromeVisible,
+                        child: AnimatedSlide(
+                          offset: _chromeVisible
+                              ? Offset.zero
+                              : const Offset(0, 1),
                           duration: animDuration,
-                          child: MediaQuery.withClampedTextScaling(
-                            maxScaleFactor: 1.2,
-                            child: Container(
-                              height: _bottomChromeHeight,
-                              decoration: BoxDecoration(
-                                color: palette.surface,
-                                border: Border(
-                                  top: BorderSide(color: palette.border),
+                          curve: DesignTokens.motionCurve,
+                          child: AnimatedOpacity(
+                            opacity: _chromeVisible ? 1.0 : 0.0,
+                            duration: animDuration,
+                            child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.2,
+                              child: Container(
+                                height: _bottomChromeHeight,
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  border: Border(
+                                    top: BorderSide(color: palette.border),
+                                  ),
                                 ),
-                              ),
-                              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-                              child: Column(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  // Row 1: Prev Chapter | Scrubber/Status | Next Chapter
-                                  SizedBox(
-                                    height: 40,
-                                    child: Row(
-                                      children: [
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                            ),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                          ),
-                                          onPressed: safeChapterIndex > 0
-                                              ? () => _jumpToLocation(
-                                                  book,
-                                                  safeChapterIndex - 1,
-                                                )
-                                              : null,
-                                          child: Text(l10n.readerPrevChapter),
-                                        ),
-                                        Expanded(
-                                          child: book.chapters.length > 1
-                                              ? SliderTheme(
-                                                  data: SliderTheme.of(context).copyWith(
-                                                    trackHeight: 2.5,
-                                                    thumbShape:
-                                                        const RoundSliderThumbShape(
-                                                          enabledThumbRadius: 6,
-                                                        ),
-                                                    overlayShape:
-                                                        const RoundSliderOverlayShape(
-                                                          overlayRadius: 14,
-                                                        ),
+                                padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                                child: Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    // Row 1: Prev Chapter | Scrubber/Status | Next Chapter
+                                    SizedBox(
+                                      height: 40,
+                                      child: Row(
+                                        children: [
+                                          TextButton(
+                                            style: TextButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
                                                   ),
-                                                  child: Slider(
-                                                    value:
-                                                        (_scrubberChapterValue ??
-                                                                safeChapterIndex
-                                                                    .toDouble())
-                                                            .clamp(
-                                                              0.0,
-                                                              (book.chapters.length -
-                                                                      1)
-                                                                  .toDouble(),
-                                                            ),
-                                                    min: 0,
-                                                    max:
-                                                        (book.chapters.length -
-                                                                1)
-                                                            .toDouble(),
-                                                    divisions:
-                                                        book.chapters.length -
-                                                        1,
-                                                    activeColor: palette.accent,
-                                                    inactiveColor:
-                                                        palette.border,
-                                                    onChanged: (val) {
-                                                      setState(
-                                                        () =>
-                                                            _scrubberChapterValue =
-                                                                val,
-                                                      );
-                                                    },
-                                                    onChangeEnd: (val) {
-                                                      final target = val
-                                                          .round()
-                                                          .clamp(
-                                                            0,
-                                                            book
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            onPressed: safeChapterIndex > 0
+                                                ? () => _jumpToLocation(
+                                                    book,
+                                                    safeChapterIndex - 1,
+                                                  )
+                                                : null,
+                                            child: Text(l10n.readerPrevChapter),
+                                          ),
+                                          Expanded(
+                                            child: book.chapters.length > 1
+                                                ? SliderTheme(
+                                                    data: SliderTheme.of(context).copyWith(
+                                                      trackHeight: 2.5,
+                                                      thumbShape:
+                                                          const RoundSliderThumbShape(
+                                                            enabledThumbRadius:
+                                                                6,
+                                                          ),
+                                                      overlayShape:
+                                                          const RoundSliderOverlayShape(
+                                                            overlayRadius: 14,
+                                                          ),
+                                                    ),
+                                                    child: Slider(
+                                                      value:
+                                                          (_scrubberChapterValue ??
+                                                                  safeChapterIndex
+                                                                      .toDouble())
+                                                              .clamp(
+                                                                0.0,
+                                                                (book.chapters.length -
+                                                                        1)
+                                                                    .toDouble(),
+                                                              ),
+                                                      min: 0,
+                                                      max:
+                                                          (book
+                                                                      .chapters
+                                                                      .length -
+                                                                  1)
+                                                              .toDouble(),
+                                                      // Never render thousands of tick circles on multi-thousand-chapter books!
+                                                      divisions:
+                                                          book
+                                                                  .chapters
+                                                                  .length <=
+                                                              100
+                                                          ? book
                                                                     .chapters
                                                                     .length -
-                                                                1,
-                                                          );
-                                                      setState(
-                                                        () =>
-                                                            _scrubberChapterValue =
-                                                                null,
-                                                      );
-                                                      _jumpToLocation(
-                                                        book,
-                                                        target,
-                                                      );
-                                                    },
+                                                                1
+                                                          : null,
+                                                      activeColor:
+                                                          palette.accent,
+                                                      inactiveColor:
+                                                          palette.border,
+                                                      onChanged: (val) {
+                                                        setState(
+                                                          () =>
+                                                              _scrubberChapterValue =
+                                                                  val,
+                                                        );
+                                                      },
+                                                      onChangeEnd: (val) {
+                                                        final target = val
+                                                            .round()
+                                                            .clamp(
+                                                              0,
+                                                              book
+                                                                      .chapters
+                                                                      .length -
+                                                                  1,
+                                                            );
+                                                        setState(
+                                                          () =>
+                                                              _scrubberChapterValue =
+                                                                  null,
+                                                        );
+                                                        _jumpToLocation(
+                                                          book,
+                                                          target,
+                                                        );
+                                                      },
+                                                    ),
+                                                  )
+                                                : const SizedBox.shrink(),
+                                          ),
+                                          TextButton(
+                                            style: TextButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
                                                   ),
-                                                )
-                                              : const SizedBox.shrink(),
-                                        ),
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
                                             ),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                          ),
-                                          onPressed:
-                                              safeChapterIndex <
-                                                  book.chapters.length - 1
-                                              ? () => _jumpToLocation(
-                                                  book,
-                                                  safeChapterIndex + 1,
-                                                )
-                                              : null,
-                                          child: Text(l10n.readerNextChapter),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  // Row 2: TOC | Footer Status | Day/Night | Settings
-                                  SizedBox(
-                                    height: 44,
-                                    child: Row(
-                                      children: [
-                                        IconButton(
-                                          tooltip: l10n.readerTocTooltip,
-                                          icon: Icon(
-                                            Icons.list,
-                                            color: palette.text,
-                                          ),
-                                          onPressed: () =>
-                                              _showNavigationSheet(book),
-                                        ),
-                                        Expanded(
-                                          child: Text(
-                                            settings.readerFlowMode ==
-                                                    ReaderFlowMode.scrolled
-                                                ? '${safeChapterIndex + 1}/${book.chapters.length} · ${(chapterFraction * 100).round()}%'
-                                                : l10n.readerFooterStatus(
+                                            onPressed:
+                                                safeChapterIndex <
+                                                    book.chapters.length - 1
+                                                ? () => _jumpToLocation(
+                                                    book,
                                                     safeChapterIndex + 1,
-                                                    book.chapters.length,
-                                                    _cachedPages.isEmpty
-                                                        ? 0
-                                                        : _currentPageIndex + 1,
-                                                    _cachedPages.length,
-                                                  ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color: palette.secondaryText,
-                                              fontSize: 12,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
+                                                  )
+                                                : null,
+                                            child: Text(l10n.readerNextChapter),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    // Row 2: TOC | Footer Status | Day/Night | Settings
+                                    SizedBox(
+                                      height: 44,
+                                      child: Row(
+                                        children: [
+                                          IconButton(
+                                            tooltip: l10n.readerTocTooltip,
+                                            icon: Icon(
+                                              Icons.list,
+                                              color: palette.text,
+                                            ),
+                                            onPressed: () =>
+                                                _showNavigationSheet(book),
+                                          ),
+                                          Expanded(
+                                            child: Text(
+                                              settings.readerFlowMode ==
+                                                      ReaderFlowMode.scrolled
+                                                  ? '${safeChapterIndex + 1}/${book.chapters.length} · ${(chapterFraction * 100).round()}%'
+                                                  : l10n.readerFooterStatus(
+                                                      safeChapterIndex + 1,
+                                                      book.chapters.length,
+                                                      _cachedPages.isEmpty
+                                                          ? 0
+                                                          : _currentPageIndex +
+                                                                1,
+                                                      _cachedPages.length,
+                                                    ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                color: palette.secondaryText,
+                                                fontSize: 12,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        IconButton(
-                                          tooltip:
-                                              l10n.readerNightToggleTooltip,
-                                          icon: Icon(
-                                            settings.readerTheme ==
-                                                    ReaderTheme.night
-                                                ? Icons.light_mode_outlined
-                                                : Icons.dark_mode_outlined,
-                                            size: 20,
-                                            color: palette.text,
+                                          IconButton(
+                                            tooltip:
+                                                l10n.readerNightToggleTooltip,
+                                            icon: Icon(
+                                              settings.readerTheme ==
+                                                      ReaderTheme.night
+                                                  ? Icons.light_mode_outlined
+                                                  : Icons.dark_mode_outlined,
+                                              size: 20,
+                                              color: palette.text,
+                                            ),
+                                            onPressed: () =>
+                                                _toggleDayNightTheme(settings),
                                           ),
-                                          onPressed: () =>
-                                              _toggleDayNightTheme(settings),
-                                        ),
-                                        IconButton(
-                                          tooltip: l10n.readerSettingsTooltip,
-                                          icon: Icon(
-                                            Icons.text_fields,
-                                            color: palette.text,
+                                          IconButton(
+                                            tooltip: l10n.readerSettingsTooltip,
+                                            icon: Icon(
+                                              Icons.text_fields,
+                                              color: palette.text,
+                                            ),
+                                            onPressed: _showSettingsSheet,
                                           ),
-                                          onPressed: _showSettingsSheet,
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -1101,6 +1137,40 @@ class _ReaderScreenState extends State<ReaderScreen>
         ),
       ),
     );
+  }
+
+  List<({String text, int startOffset})> _ensureScrollParagraphs(
+    Chapter chapter,
+  ) {
+    final key =
+        '${chapter.id}|${identityHashCode(chapter.content)}|${chapter.content.length}';
+    if (_scrollParagraphsKey == key) {
+      return _scrollParagraphs;
+    }
+
+    final content = chapter.content;
+    final items = <({String text, int startOffset})>[];
+    var cursor = 0;
+    final len = content.length;
+    while (cursor < len) {
+      while (cursor < len && content.codeUnitAt(cursor) == 0x0A) {
+        cursor++;
+      }
+      if (cursor >= len) {
+        break;
+      }
+      final nextBreak = content.indexOf('\n', cursor);
+      final end = nextBreak == -1 ? len : nextBreak;
+      final segment = content.substring(cursor, end);
+      if (segment.trim().isNotEmpty) {
+        items.add((text: segment, startOffset: cursor));
+      }
+      cursor = end + 1;
+    }
+
+    _scrollParagraphsKey = key;
+    _scrollParagraphs = items;
+    return items;
   }
 
   Widget _buildPaginatedReader({
@@ -1134,20 +1204,22 @@ class _ReaderScreenState extends State<ReaderScreen>
           onPageChanged: (index) => _onPageChanged(book, index),
           itemBuilder: (_, index) {
             final page = _cachedPages[index];
-            return Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalMargin,
-                vertical: 12,
-              ),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: Text.rich(
-                  _buildHighlightedTextSpan(
-                    text: page.text,
-                    baseCharOffset: page.startCharOffset,
-                    chapterNotes: chapterNotes,
-                    baseStyle: textStyle,
-                    readerTheme: settings.readerTheme,
+            return RepaintBoundary(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalMargin,
+                  vertical: 12,
+                ),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: Text.rich(
+                    _buildHighlightedTextSpan(
+                      text: page.text,
+                      baseCharOffset: page.startCharOffset,
+                      chapterNotes: chapterNotes,
+                      baseStyle: textStyle,
+                      readerTheme: settings.readerTheme,
+                    ),
                   ),
                 ),
               ),
@@ -1179,6 +1251,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
 
     final hasNext = safeChapterIndex < book.chapters.length - 1;
+    final paragraphs = _ensureScrollParagraphs(chapter);
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -1208,7 +1281,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         onTap: () => setState(() => _chromeVisible = !_chromeVisible),
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.0,
-          child: SingleChildScrollView(
+          child: ListView.builder(
             controller: _verticalScrollController,
             padding: EdgeInsets.fromLTRB(
               horizontalMargin,
@@ -1216,54 +1289,70 @@ class _ReaderScreenState extends State<ReaderScreen>
               horizontalMargin,
               48,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  chapter.title,
-                  style: textStyle.copyWith(
-                    fontSize: settings.readerFontSize + 3,
-                    fontWeight: FontWeight.w700,
-                    height: 1.4,
+            // Index 0 = title, 1..N = paragraphs, N+1 = footer next-chapter button.
+            itemCount: paragraphs.length + 2,
+            itemBuilder: (_, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 18),
+                  child: Text(
+                    chapter.title,
+                    style: textStyle.copyWith(
+                      fontSize: settings.readerFontSize + 3,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Text.rich(
+                );
+              }
+              if (index == paragraphs.length + 1) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 28),
+                  child: Column(
+                    children: [
+                      Divider(color: palette.border),
+                      const SizedBox(height: 16),
+                      Center(
+                        child: hasNext
+                            ? FilledButton.tonalIcon(
+                                onPressed: () =>
+                                    _jumpToLocation(book, safeChapterIndex + 1),
+                                icon: const Icon(Icons.arrow_forward, size: 18),
+                                label: Text(
+                                  l10n.readerScrolledNextChapter(
+                                    book.chapters[safeChapterIndex + 1].title,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              )
+                            : Text(
+                                l10n.readerScrolledEndOfBook,
+                                style: TextStyle(
+                                  color: palette.secondaryText,
+                                  fontSize: 13,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final para = paragraphs[index - 1];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text.rich(
                   _buildHighlightedTextSpan(
-                    text: chapter.content,
-                    baseCharOffset: 0,
+                    text: para.text,
+                    baseCharOffset: para.startOffset,
                     chapterNotes: chapterNotes,
                     baseStyle: textStyle,
                     readerTheme: settings.readerTheme,
                   ),
                 ),
-                const SizedBox(height: 36),
-                Divider(color: palette.border),
-                const SizedBox(height: 16),
-                Center(
-                  child: hasNext
-                      ? FilledButton.tonalIcon(
-                          onPressed: () =>
-                              _jumpToLocation(book, safeChapterIndex + 1),
-                          icon: const Icon(Icons.arrow_forward, size: 18),
-                          label: Text(
-                            l10n.readerScrolledNextChapter(
-                              book.chapters[safeChapterIndex + 1].title,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        )
-                      : Text(
-                          l10n.readerScrolledEndOfBook,
-                          style: TextStyle(
-                            color: palette.secondaryText,
-                            fontSize: 13,
-                          ),
-                        ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
