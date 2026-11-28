@@ -1980,6 +1980,120 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往書庫詳情'**
   String get discoverPreviewOpenDetailButton;
+
+  /// No description provided for @readerPageTurnEffectLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻頁特效'**
+  String get readerPageTurnEffectLabel;
+
+  /// No description provided for @readerEffectSimulation.
+  ///
+  /// In zh, this message translates to:
+  /// **'仿真'**
+  String get readerEffectSimulation;
+
+  /// No description provided for @readerEffectCover.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆蓋'**
+  String get readerEffectCover;
+
+  /// No description provided for @readerEffectSlide.
+  ///
+  /// In zh, this message translates to:
+  /// **'平移'**
+  String get readerEffectSlide;
+
+  /// No description provided for @readerEffectFade.
+  ///
+  /// In zh, this message translates to:
+  /// **'淡入'**
+  String get readerEffectFade;
+
+  /// No description provided for @readerEffectNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'無動畫'**
+  String get readerEffectNone;
+
+  /// No description provided for @readerTapTurnModeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'點擊翻頁'**
+  String get readerTapTurnModeLabel;
+
+  /// No description provided for @readerTapStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'左退右進'**
+  String get readerTapStandard;
+
+  /// No description provided for @readerTapOneHandNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'單手皆進'**
+  String get readerTapOneHandNext;
+
+  /// No description provided for @readerLetterSpacingLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'字距調整'**
+  String get readerLetterSpacingLabel;
+
+  /// No description provided for @readerFirstLineIndentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'中文段首縮排（空兩格）'**
+  String get readerFirstLineIndentTitle;
+
+  /// No description provided for @readerShowStatusBarTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'沉浸閱讀顯示頁眉與時間進度'**
+  String get readerShowStatusBarTitle;
+
+  /// No description provided for @readerAutoReadTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動閱讀'**
+  String get readerAutoReadTooltip;
+
+  /// No description provided for @readerAutoReadStopTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束自動閱讀'**
+  String get readerAutoReadStopTooltip;
+
+  /// No description provided for @readerAutoReadSpeedLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動閱讀速度'**
+  String get readerAutoReadSpeedLabel;
+
+  /// No description provided for @readerAutoReadPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'暫停'**
+  String get readerAutoReadPause;
+
+  /// No description provided for @readerAutoReadResume.
+  ///
+  /// In zh, this message translates to:
+  /// **'繼續'**
+  String get readerAutoReadResume;
+
+  /// No description provided for @readerAutoReadExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出'**
+  String get readerAutoReadExit;
+
+  /// No description provided for @readerAutoReadFinishedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自動閱讀至本書末尾'**
+  String get readerAutoReadFinishedToast;
 }
 
 class _AppLocalizationsDelegate

@@ -56,6 +56,42 @@ enum ReaderFlowMode {
   }
 }
 
+/// Page-turn visual transition effect for horizontal paginated reading.
+enum ReaderPageTurnEffect {
+  simulation,
+  cover,
+  slide,
+  fade,
+  none;
+
+  static ReaderPageTurnEffect fromName(String? value) {
+    return switch (value) {
+      'cover' => ReaderPageTurnEffect.cover,
+      'slide' => ReaderPageTurnEffect.slide,
+      'fade' => ReaderPageTurnEffect.fade,
+      'none' => ReaderPageTurnEffect.none,
+      _ => ReaderPageTurnEffect.simulation,
+    };
+  }
+}
+
+/// Tap-zone behavior when tapping the left/right edges of a paginated page.
+enum ReaderTapTurnMode {
+  /// Left zone -> previous page, center -> menu, right zone -> next page.
+  standard,
+
+  /// Both left & right zones advance to the next page (comfortable one-handed
+  /// reading; swipe right still turns back to the previous page).
+  oneHandNext;
+
+  static ReaderTapTurnMode fromName(String? value) {
+    return switch (value) {
+      'oneHandNext' => ReaderTapTurnMode.oneHandNext,
+      _ => ReaderTapTurnMode.standard,
+    };
+  }
+}
+
 /// Horizontal page margin comfort presets.
 enum ReaderMarginPreset {
   compact(14.0),
@@ -135,9 +171,15 @@ class AppSettings {
     this.readerTheme = ReaderTheme.paper,
     this.readerFontSize = 18.0,
     this.readerLineHeight = 1.65,
+    this.readerLetterSpacing = 0.4,
     this.readerFont = ReaderFont.serif,
     this.readerFlowMode = ReaderFlowMode.paginated,
+    this.readerPageTurnEffect = ReaderPageTurnEffect.simulation,
+    this.readerTapTurnMode = ReaderTapTurnMode.standard,
     this.readerMarginPreset = ReaderMarginPreset.standard,
+    this.readerFirstLineIndent = false,
+    this.readerShowStatusBar = true,
+    this.readerAutoReadSpeed = 1.0,
     this.readerBrightnessDim = 0.0,
     this.libraryViewMode = LibraryViewMode.list,
     this.librarySortOrder = LibrarySortOrder.recent,
@@ -158,9 +200,15 @@ class AppSettings {
   final ReaderTheme readerTheme;
   final double readerFontSize;
   final double readerLineHeight;
+  final double readerLetterSpacing;
   final ReaderFont readerFont;
   final ReaderFlowMode readerFlowMode;
+  final ReaderPageTurnEffect readerPageTurnEffect;
+  final ReaderTapTurnMode readerTapTurnMode;
   final ReaderMarginPreset readerMarginPreset;
+  final bool readerFirstLineIndent;
+  final bool readerShowStatusBar;
+  final double readerAutoReadSpeed;
 
   /// Optional eye-care dimming veil (`0.0` = off, up to `0.6` = extra dim for
   /// late-night reading without needing invasive OS screen brightness permissions).
@@ -190,9 +238,15 @@ class AppSettings {
     ReaderTheme? readerTheme,
     double? readerFontSize,
     double? readerLineHeight,
+    double? readerLetterSpacing,
     ReaderFont? readerFont,
     ReaderFlowMode? readerFlowMode,
+    ReaderPageTurnEffect? readerPageTurnEffect,
+    ReaderTapTurnMode? readerTapTurnMode,
     ReaderMarginPreset? readerMarginPreset,
+    bool? readerFirstLineIndent,
+    bool? readerShowStatusBar,
+    double? readerAutoReadSpeed,
     double? readerBrightnessDim,
     LibraryViewMode? libraryViewMode,
     LibrarySortOrder? librarySortOrder,
@@ -213,9 +267,18 @@ class AppSettings {
         1.25,
         2.2,
       ),
+      readerLetterSpacing: (readerLetterSpacing ?? this.readerLetterSpacing)
+          .clamp(0.0, 3.0),
       readerFont: readerFont ?? this.readerFont,
       readerFlowMode: readerFlowMode ?? this.readerFlowMode,
+      readerPageTurnEffect: readerPageTurnEffect ?? this.readerPageTurnEffect,
+      readerTapTurnMode: readerTapTurnMode ?? this.readerTapTurnMode,
       readerMarginPreset: readerMarginPreset ?? this.readerMarginPreset,
+      readerFirstLineIndent:
+          readerFirstLineIndent ?? this.readerFirstLineIndent,
+      readerShowStatusBar: readerShowStatusBar ?? this.readerShowStatusBar,
+      readerAutoReadSpeed: (readerAutoReadSpeed ?? this.readerAutoReadSpeed)
+          .clamp(0.5, 3.0),
       readerBrightnessDim: (readerBrightnessDim ?? this.readerBrightnessDim)
           .clamp(0.0, 0.6),
       libraryViewMode: libraryViewMode ?? this.libraryViewMode,

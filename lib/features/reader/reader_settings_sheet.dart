@@ -155,6 +155,78 @@ class ReaderSettingsSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
+            // 2b. Page-turn visual effect (仿真 / 覆蓋 / 平移 / 淡入 / 無動畫)
+            if (settings.readerFlowMode == ReaderFlowMode.paginated) ...[
+              Text(
+                l10n.readerPageTurnEffectLabel,
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final entry in [
+                    (
+                      ReaderPageTurnEffect.simulation,
+                      l10n.readerEffectSimulation,
+                    ),
+                    (ReaderPageTurnEffect.cover, l10n.readerEffectCover),
+                    (ReaderPageTurnEffect.slide, l10n.readerEffectSlide),
+                    (ReaderPageTurnEffect.fade, l10n.readerEffectFade),
+                    (ReaderPageTurnEffect.none, l10n.readerEffectNone),
+                  ])
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: settings.readerPageTurnEffect == entry.$1,
+                      onSelected: (_) => controller.updateReaderSettings(
+                        readerPageTurnEffect: entry.$1,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // 2c. Tap-zone mode (左退右進 / 單手皆進)
+              Text(
+                l10n.readerTapTurnModeLabel,
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<ReaderTapTurnMode>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  segments: [
+                    ButtonSegment(
+                      value: ReaderTapTurnMode.standard,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(l10n.readerTapStandard, maxLines: 1),
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: ReaderTapTurnMode.oneHandNext,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(l10n.readerTapOneHandNext, maxLines: 1),
+                      ),
+                    ),
+                  ],
+                  selected: {settings.readerTapTurnMode},
+                  onSelectionChanged: (values) {
+                    if (values.isNotEmpty) {
+                      controller.updateReaderSettings(
+                        readerTapTurnMode: values.first,
+                      );
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             // 3. Font style (明體 / 黑體)
             Text(l10n.readerFontLabel, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
@@ -288,6 +360,35 @@ class ReaderSettingsSheet extends StatelessWidget {
                 controller.updateReaderSettings(readerLineHeight: value);
               },
             ),
+            // 6b. Letter spacing
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.readerLetterSpacingLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Text(
+                  settings.readerLetterSpacing.toStringAsFixed(1),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            Slider(
+              value: settings.readerLetterSpacing,
+              min: 0.0,
+              max: 3.0,
+              divisions: 15,
+              label: settings.readerLetterSpacing.toStringAsFixed(1),
+              onChanged: (value) {
+                controller.updateReaderSettings(readerLetterSpacing: value);
+              },
+            ),
             // 7. Eye-care night dimming overlay
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -316,6 +417,57 @@ class ReaderSettingsSheet extends StatelessWidget {
               onChanged: (value) {
                 controller.updateReaderSettings(readerBrightnessDim: value);
               },
+            ),
+            // 8. Auto-read speed
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.readerAutoReadSpeedLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Text(
+                  '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            Slider(
+              value: settings.readerAutoReadSpeed,
+              min: 0.5,
+              max: 3.0,
+              divisions: 10,
+              label: '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
+              onChanged: (value) {
+                controller.updateReaderSettings(readerAutoReadSpeed: value);
+              },
+            ),
+            const Divider(height: 18),
+            // 9. Typography & Ambient Status Bar switches
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l10n.readerFirstLineIndentTitle,
+                style: theme.textTheme.bodyMedium,
+              ),
+              value: settings.readerFirstLineIndent,
+              onChanged: (value) =>
+                  controller.updateReaderSettings(readerFirstLineIndent: value),
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l10n.readerShowStatusBarTitle,
+                style: theme.textTheme.bodyMedium,
+              ),
+              value: settings.readerShowStatusBar,
+              onChanged: (value) =>
+                  controller.updateReaderSettings(readerShowStatusBar: value),
             ),
           ],
         ),

@@ -1048,6 +1048,63 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get discoverPreviewOpenDetailButton => '前往書庫詳情';
+
+  @override
+  String get readerPageTurnEffectLabel => '翻頁特效';
+
+  @override
+  String get readerEffectSimulation => '仿真';
+
+  @override
+  String get readerEffectCover => '覆蓋';
+
+  @override
+  String get readerEffectSlide => '平移';
+
+  @override
+  String get readerEffectFade => '淡入';
+
+  @override
+  String get readerEffectNone => '無動畫';
+
+  @override
+  String get readerTapTurnModeLabel => '點擊翻頁';
+
+  @override
+  String get readerTapStandard => '左退右進';
+
+  @override
+  String get readerTapOneHandNext => '單手皆進';
+
+  @override
+  String get readerLetterSpacingLabel => '字距調整';
+
+  @override
+  String get readerFirstLineIndentTitle => '中文段首縮排（空兩格）';
+
+  @override
+  String get readerShowStatusBarTitle => '沉浸閱讀顯示頁眉與時間進度';
+
+  @override
+  String get readerAutoReadTooltip => '自動閱讀';
+
+  @override
+  String get readerAutoReadStopTooltip => '結束自動閱讀';
+
+  @override
+  String get readerAutoReadSpeedLabel => '自動閱讀速度';
+
+  @override
+  String get readerAutoReadPause => '暫停';
+
+  @override
+  String get readerAutoReadResume => '繼續';
+
+  @override
+  String get readerAutoReadExit => '退出';
+
+  @override
+  String get readerAutoReadFinishedToast => '已自動閱讀至本書末尾';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2093,6 +2150,63 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get discoverPreviewOpenDetailButton => '前往书库详情';
+
+  @override
+  String get readerPageTurnEffectLabel => '翻页特效';
+
+  @override
+  String get readerEffectSimulation => '仿真';
+
+  @override
+  String get readerEffectCover => '覆盖';
+
+  @override
+  String get readerEffectSlide => '平移';
+
+  @override
+  String get readerEffectFade => '淡入';
+
+  @override
+  String get readerEffectNone => '无动画';
+
+  @override
+  String get readerTapTurnModeLabel => '点击翻页';
+
+  @override
+  String get readerTapStandard => '左退右进';
+
+  @override
+  String get readerTapOneHandNext => '单手皆进';
+
+  @override
+  String get readerLetterSpacingLabel => '字距调整';
+
+  @override
+  String get readerFirstLineIndentTitle => '中文段首缩进（空两格）';
+
+  @override
+  String get readerShowStatusBarTitle => '沉浸阅读显示页眉与时间进度';
+
+  @override
+  String get readerAutoReadTooltip => '自动阅读';
+
+  @override
+  String get readerAutoReadStopTooltip => '结束自动阅读';
+
+  @override
+  String get readerAutoReadSpeedLabel => '自动阅读速度';
+
+  @override
+  String get readerAutoReadPause => '暂停';
+
+  @override
+  String get readerAutoReadResume => '继续';
+
+  @override
+  String get readerAutoReadExit => '退出';
+
+  @override
+  String get readerAutoReadFinishedToast => '已自动阅读至本书末尾';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3138,4 +3252,61 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get discoverPreviewOpenDetailButton => '前往書庫詳情';
+
+  @override
+  String get readerPageTurnEffectLabel => '翻頁特效';
+
+  @override
+  String get readerEffectSimulation => '仿真';
+
+  @override
+  String get readerEffectCover => '覆蓋';
+
+  @override
+  String get readerEffectSlide => '平移';
+
+  @override
+  String get readerEffectFade => '淡入';
+
+  @override
+  String get readerEffectNone => '無動畫';
+
+  @override
+  String get readerTapTurnModeLabel => '點擊翻頁';
+
+  @override
+  String get readerTapStandard => '左退右進';
+
+  @override
+  String get readerTapOneHandNext => '單手皆進';
+
+  @override
+  String get readerLetterSpacingLabel => '字距調整';
+
+  @override
+  String get readerFirstLineIndentTitle => '中文段首縮排（空兩格）';
+
+  @override
+  String get readerShowStatusBarTitle => '沉浸閱讀顯示頁眉與時間進度';
+
+  @override
+  String get readerAutoReadTooltip => '自動閱讀';
+
+  @override
+  String get readerAutoReadStopTooltip => '結束自動閱讀';
+
+  @override
+  String get readerAutoReadSpeedLabel => '自動閱讀速度';
+
+  @override
+  String get readerAutoReadPause => '暫停';
+
+  @override
+  String get readerAutoReadResume => '繼續';
+
+  @override
+  String get readerAutoReadExit => '退出';
+
+  @override
+  String get readerAutoReadFinishedToast => '已自動閱讀至本書末尾';
 }

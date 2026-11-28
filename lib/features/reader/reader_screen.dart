@@ -16,12 +16,17 @@ import '../../state/locale_controller.dart';
 import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
 import 'pagination/text_painter_paginator.dart';
+import 'reader_page_turn.dart';
 import 'reader_settings_sheet.dart';
 import 'reader_sheets.dart';
 
 /// Flagship immersive book reader featuring:
 /// - Four WCAG AAA Eastern palettes (宣紙 / 古籍 / 竹青 / 松煙) + night dimming veil
-/// - Dual reading modes: horizontal paginated pages & continuous vertical scroll
+/// - Five GPU-composited page-turn effects (仿真 / 覆蓋 / 平移 / 淡入 / 無動畫)
+/// - Seamless cross-chapter swipe, one-handed tap mode & continuous vertical scroll
+/// - Configurable auto-read mode (paginated auto-turn & smooth auto-scroll)
+/// - Typography controls (font size, line height, letter spacing, first-line indent)
+/// - Immersive ambient header & footer (chapter title, live clock, page & progress)
 /// - One-tap bookmarks, inline ink-wash highlights & personal reading notes
 /// - Fast offline in-book full-text search with exact jump-to-page navigation
 /// - Smooth chapter progress scrubber slider & tabbed TOC / Bookmarks / Notes drawer
@@ -56,6 +61,14 @@ class _ReaderScreenState extends State<ReaderScreen>
   ReaderTheme _lastDayTheme = ReaderTheme.paper;
   double _scrollChapterFraction = 0.0;
 
+  bool _autoReadActive = false;
+  bool _autoReadPaused = false;
+  double _autoReadPageProgress = 0.0;
+  Timer? _autoReadTimer;
+  Timer? _clockTimer;
+  String _clockLabel = _formatClock(DateTime.now());
+  DateTime? _lastOverscrollJumpAt;
+
   ReaderSessionController? _readerController;
   PageController? _pageController;
   final ScrollController _verticalScrollController = ScrollController();
@@ -72,6 +85,34 @@ class _ReaderScreenState extends State<ReaderScreen>
   DateTime _lastTickAt = DateTime.now();
   bool _appResumed = true;
 
+  static String _formatClock(DateTime dt) {
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
+  static String _applyFirstLineIndent(String text) {
+    if (text.isEmpty) {
+      return text;
+    }
+    final lines = text.split('\n');
+    final buffer = StringBuffer();
+    for (var i = 0; i < lines.length; i++) {
+      if (i > 0) {
+        buffer.write('\n');
+      }
+      final line = lines[i];
+      if (line.trim().isEmpty ||
+          line.startsWith('\u3000') ||
+          line.startsWith('  ')) {
+        buffer.write(line);
+      } else {
+        buffer.write('\u3000\u3000$line');
+      }
+    }
+    return buffer.toString();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +124,13 @@ class _ReaderScreenState extends State<ReaderScreen>
       const Duration(seconds: 15),
       (_) => _recordElapsedReading(),
     );
+    _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      final next = _formatClock(DateTime.now());
+      if (next != _clockLabel) {
+        setState(() => _clockLabel = next);
+      }
+    });
   }
 
   @override
@@ -104,6 +152,9 @@ class _ReaderScreenState extends State<ReaderScreen>
         state == AppLifecycleState.inactive) {
       _recordElapsedReading();
       _appResumed = false;
+      if (_autoReadActive && !_autoReadPaused && mounted) {
+        setState(() => _autoReadPaused = true);
+      }
       unawaited(_readerController?.flushProgress());
     }
   }
@@ -128,6 +179,10 @@ class _ReaderScreenState extends State<ReaderScreen>
   void dispose() {
     _readingTimer?.cancel();
     _readingTimer = null;
+    _autoReadTimer?.cancel();
+    _autoReadTimer = null;
+    _clockTimer?.cancel();
+    _clockTimer = null;
     _recordElapsedReading(notify: false);
     WidgetsBinding.instance.removeObserver(this);
     _pageController?.dispose();
@@ -135,6 +190,95 @@ class _ReaderScreenState extends State<ReaderScreen>
     _verticalScrollController.dispose();
     unawaited(_readerController?.flushProgress());
     super.dispose();
+  }
+
+  void _startAutoRead() {
+    _autoReadTimer?.cancel();
+    setState(() {
+      _autoReadActive = true;
+      _autoReadPaused = false;
+      _autoReadPageProgress = 0.0;
+      _chromeVisible = false;
+    });
+    _autoReadTimer = Timer.periodic(
+      const Duration(milliseconds: 50),
+      (_) => _tickAutoRead(),
+    );
+  }
+
+  void _stopAutoRead({bool showFinishedToast = false}) {
+    _autoReadTimer?.cancel();
+    _autoReadTimer = null;
+    if (!mounted) return;
+    setState(() {
+      _autoReadActive = false;
+      _autoReadPaused = false;
+      _autoReadPageProgress = 0.0;
+    });
+    if (showFinishedToast) {
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(l10n.readerAutoReadFinishedToast),
+        ),
+      );
+    }
+  }
+
+  void _toggleAutoReadPause() {
+    if (!_autoReadActive) {
+      _startAutoRead();
+      return;
+    }
+    setState(() {
+      _autoReadPaused = !_autoReadPaused;
+    });
+  }
+
+  void _tickAutoRead() {
+    if (!mounted || !_autoReadActive || _autoReadPaused) {
+      return;
+    }
+    final book = _readerController?.openBook;
+    if (book == null || book.id != widget.bookId) {
+      _stopAutoRead();
+      return;
+    }
+    final settings = context.read<SettingsController>().settings;
+    final speed = settings.readerAutoReadSpeed;
+
+    if (settings.readerFlowMode == ReaderFlowMode.scrolled) {
+      if (!_verticalScrollController.hasClients) {
+        return;
+      }
+      final pos = _verticalScrollController.position;
+      final step = 48.0 * speed * 0.05;
+      final nextOffset = pos.pixels + step;
+      if (nextOffset >= pos.maxScrollExtent - 1.0) {
+        if (_chapterIndex < book.chapters.length - 1) {
+          _jumpToLocation(book, _chapterIndex + 1);
+        } else {
+          _stopAutoRead(showFinishedToast: true);
+        }
+      } else {
+        _verticalScrollController.jumpTo(nextOffset);
+      }
+      return;
+    }
+
+    // Paginated mode: smooth countdown progress bar -> turn page -> next chapter.
+    final secondsPerPage = (12.0 / speed).clamp(3.0, 24.0);
+    final nextProgress = _autoReadPageProgress + (0.05 / secondsPerPage);
+    if (nextProgress >= 1.0) {
+      setState(() => _autoReadPageProgress = 0.0);
+      final turned = _turnNextPage(book, settings);
+      if (!turned) {
+        _stopAutoRead(showFinishedToast: true);
+      }
+    } else {
+      setState(() => _autoReadPageProgress = nextProgress);
+    }
   }
 
   void _ensurePaginated({
@@ -148,6 +292,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         '${chapter.id}|${identityHashCode(chapter.content)}|${chapter.content.length}|'
         '${width.round()}x${height.round()}|'
         '${settings.readerFontSize}|${settings.readerLineHeight}|'
+        '${settings.readerLetterSpacing}|${settings.readerFirstLineIndent}|'
         '${settings.readerFont.name}|${settings.readerTheme.name}|'
         '${settings.readerMarginPreset.name}';
     if (_cachedKey == key) {
@@ -157,8 +302,11 @@ class _ReaderScreenState extends State<ReaderScreen>
     var pages = _chapterPagesCache.remove(key);
     if (pages == null) {
       final style = readerTextStyleFor(settings, palette);
+      final sourceText = settings.readerFirstLineIndent
+          ? _applyFirstLineIndent(chapter.content)
+          : chapter.content;
       pages = paginateChapterWithTextPainter(
-        text: chapter.content,
+        text: sourceText,
         width: width,
         height: height,
         style: style,
@@ -213,6 +361,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     setState(() {
       _currentPageIndex = pageIndex;
       _anchorCharOffset = page.startCharOffset;
+      _autoReadPageProgress = 0.0;
     });
 
     final chapterFraction = _cachedPages.isEmpty
@@ -244,6 +393,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       _chapterIndex = clamped;
       _anchorCharOffset = targetOffset;
       _currentPageIndex = 0;
+      _autoReadPageProgress = 0.0;
       _scrollChapterFraction = targetContent.isEmpty
           ? 0.0
           : (targetOffset / targetContent.length).clamp(0.0, 1.0);
@@ -265,31 +415,96 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
   }
 
-  void _handlePageTap(Book book, TapUpDetails details, double viewportWidth) {
-    final dx = details.localPosition.dx;
+  Duration _turnDurationFor(AppSettings settings) {
     final disableMotion = MediaQuery.of(context).disableAnimations;
-    final turnDuration = disableMotion
-        ? const Duration(milliseconds: 1)
-        : DesignTokens.motionStandard;
+    if (disableMotion ||
+        settings.readerPageTurnEffect == ReaderPageTurnEffect.none) {
+      return Duration.zero;
+    }
+    return switch (settings.readerPageTurnEffect) {
+      ReaderPageTurnEffect.simulation => const Duration(milliseconds: 340),
+      ReaderPageTurnEffect.cover => const Duration(milliseconds: 280),
+      ReaderPageTurnEffect.fade => const Duration(milliseconds: 220),
+      ReaderPageTurnEffect.slide => DesignTokens.motionStandard,
+      ReaderPageTurnEffect.none => Duration.zero,
+    };
+  }
 
-    if (dx < viewportWidth * 0.28) {
-      if (_currentPageIndex > 0) {
+  bool _turnPreviousPage(Book book, AppSettings settings) {
+    final duration = _turnDurationFor(settings);
+    if (_currentPageIndex > 0) {
+      if (duration == Duration.zero) {
+        _pageController?.jumpToPage(_currentPageIndex - 1);
+      } else {
         _pageController?.previousPage(
-          duration: turnDuration,
+          duration: duration,
           curve: DesignTokens.motionCurve,
         );
-      } else if (_chapterIndex > 0) {
-        _jumpToLocation(book, _chapterIndex - 1, startAtLastPage: true);
+      }
+      return true;
+    }
+    if (_chapterIndex > 0) {
+      _jumpToLocation(book, _chapterIndex - 1, startAtLastPage: true);
+      return true;
+    }
+    return false;
+  }
+
+  bool _turnNextPage(Book book, AppSettings settings) {
+    final duration = _turnDurationFor(settings);
+    if (_currentPageIndex < _cachedPages.length - 1) {
+      if (duration == Duration.zero) {
+        _pageController?.jumpToPage(_currentPageIndex + 1);
+      } else {
+        _pageController?.nextPage(
+          duration: duration,
+          curve: DesignTokens.motionCurve,
+        );
+      }
+      return true;
+    }
+    if (_chapterIndex < book.chapters.length - 1) {
+      _jumpToLocation(book, _chapterIndex + 1);
+      return true;
+    }
+    return false;
+  }
+
+  void _handleOverscrollChapterSwipe(Book book, double overscroll) {
+    final now = DateTime.now();
+    if (_lastOverscrollJumpAt != null &&
+        now.difference(_lastOverscrollJumpAt!) <
+            const Duration(milliseconds: 550)) {
+      return;
+    }
+    if (overscroll > 18 &&
+        _currentPageIndex >= _cachedPages.length - 1 &&
+        _chapterIndex < book.chapters.length - 1) {
+      _lastOverscrollJumpAt = now;
+      _jumpToLocation(book, _chapterIndex + 1);
+    } else if (overscroll < -18 &&
+        _currentPageIndex == 0 &&
+        _chapterIndex > 0) {
+      _lastOverscrollJumpAt = now;
+      _jumpToLocation(book, _chapterIndex - 1, startAtLastPage: true);
+    }
+  }
+
+  void _handlePageTap(
+    Book book,
+    AppSettings settings,
+    TapUpDetails details,
+    double viewportWidth,
+  ) {
+    final dx = details.localPosition.dx;
+    if (dx < viewportWidth * 0.28) {
+      if (settings.readerTapTurnMode == ReaderTapTurnMode.oneHandNext) {
+        _turnNextPage(book, settings);
+      } else {
+        _turnPreviousPage(book, settings);
       }
     } else if (dx > viewportWidth * 0.72) {
-      if (_currentPageIndex < _cachedPages.length - 1) {
-        _pageController?.nextPage(
-          duration: turnDuration,
-          curve: DesignTokens.motionCurve,
-        );
-      } else if (_chapterIndex < book.chapters.length - 1) {
-        _jumpToLocation(book, _chapterIndex + 1);
-      }
+      _turnNextPage(book, settings);
     } else {
       setState(() => _chromeVisible = !_chromeVisible);
     }
@@ -661,7 +876,35 @@ class _ReaderScreenState extends State<ReaderScreen>
                   Positioned.fill(
                     child: Column(
                       children: [
-                        const SizedBox(height: _topChromeHeight),
+                        SizedBox(
+                          height: _topChromeHeight,
+                          child:
+                              (!_chromeVisible && settings.readerShowStatusBar)
+                              ? MediaQuery.withClampedTextScaling(
+                                  maxScaleFactor: 1.2,
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      horizontalMargin,
+                                      14,
+                                      horizontalMargin,
+                                      6,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.bottomLeft,
+                                      child: Text(
+                                        chapter.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.secondaryText,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
                         Expanded(
                           child:
                               settings.readerFlowMode == ReaderFlowMode.scrolled
@@ -687,7 +930,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   l10n: l10n,
                                 ),
                         ),
-                        // Fixed-height persistent reading progress hairline.
+                        // Fixed-height persistent reading progress & ambient info strip.
                         SizedBox(
                           height: _progressStripHeight,
                           child: MediaQuery.withClampedTextScaling(
@@ -698,17 +941,56 @@ class _ReaderScreenState extends State<ReaderScreen>
                               ),
                               child: Row(
                                 children: [
+                                  if (!_chromeVisible &&
+                                      settings.readerShowStatusBar) ...[
+                                    Text(
+                                      _clockLabel,
+                                      style: TextStyle(
+                                        color: palette.secondaryText,
+                                        fontSize: 11,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                  ],
                                   Expanded(
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(2),
                                       child: LinearProgressIndicator(
-                                        value: overallProgress.clamp(0.0, 1.0),
+                                        value:
+                                            (_autoReadActive &&
+                                                settings.readerFlowMode ==
+                                                    ReaderFlowMode.paginated)
+                                            ? _autoReadPageProgress.clamp(
+                                                0.0,
+                                                1.0,
+                                              )
+                                            : overallProgress.clamp(0.0, 1.0),
                                         minHeight: 2.5,
                                         color: palette.accent,
                                         backgroundColor: palette.border,
                                       ),
                                     ),
                                   ),
+                                  if (!_chromeVisible &&
+                                      settings.readerShowStatusBar &&
+                                      settings.readerFlowMode ==
+                                          ReaderFlowMode.paginated &&
+                                      _cachedPages.isNotEmpty) ...[
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      '${_currentPageIndex + 1}/${_cachedPages.length}',
+                                      style: TextStyle(
+                                        color: palette.secondaryText,
+                                        fontSize: 11,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(width: 10),
                                   Text(
                                     '${(overallProgress * 100).round()}%',
@@ -737,6 +1019,112 @@ class _ReaderScreenState extends State<ReaderScreen>
                         child: ColoredBox(
                           color: Colors.black.withValues(
                             alpha: settings.readerBrightnessDim,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // Floating Auto-Read control pill when auto-read is active and
+                  // chrome is visible (or paused).
+                  if (_autoReadActive && (_chromeVisible || _autoReadPaused))
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: _bottomChromeHeight + 14,
+                      child: Center(
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.15,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              border: Border.all(color: palette.border),
+                              borderRadius: BorderRadius.circular(
+                                DesignTokens.radiusPill,
+                              ),
+                            ),
+                            child: Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    Icons.remove_circle_outline,
+                                    size: 19,
+                                    color: palette.text,
+                                  ),
+                                  onPressed: () {
+                                    context
+                                        .read<SettingsController>()
+                                        .updateReaderSettings(
+                                          readerAutoReadSpeed:
+                                              (settings.readerAutoReadSpeed -
+                                                      0.25)
+                                                  .clamp(0.5, 3.0),
+                                        );
+                                  },
+                                ),
+                                Text(
+                                  '${settings.readerAutoReadSpeed.toStringAsFixed(1)}x',
+                                  style: TextStyle(
+                                    color: palette.text,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    Icons.add_circle_outline,
+                                    size: 19,
+                                    color: palette.text,
+                                  ),
+                                  onPressed: () {
+                                    context
+                                        .read<SettingsController>()
+                                        .updateReaderSettings(
+                                          readerAutoReadSpeed:
+                                              (settings.readerAutoReadSpeed +
+                                                      0.25)
+                                                  .clamp(0.5, 3.0),
+                                        );
+                                  },
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  onPressed: _toggleAutoReadPause,
+                                  icon: Icon(
+                                    _autoReadPaused
+                                        ? Icons.play_arrow
+                                        : Icons.pause,
+                                    size: 17,
+                                  ),
+                                  label: Text(
+                                    _autoReadPaused
+                                        ? l10n.readerAutoReadResume
+                                        : l10n.readerAutoReadPause,
+                                  ),
+                                ),
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  onPressed: () => _stopAutoRead(),
+                                  child: Text(l10n.readerAutoReadExit),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1056,7 +1444,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                                         ],
                                       ),
                                     ),
-                                    // Row 2: TOC | Footer Status | Day/Night | Settings
+                                    // Row 2: TOC | Auto-Read | Footer Status | Day/Night | Settings
                                     SizedBox(
                                       height: 44,
                                       child: Row(
@@ -1069,6 +1457,23 @@ class _ReaderScreenState extends State<ReaderScreen>
                                             ),
                                             onPressed: () =>
                                                 _showNavigationSheet(book),
+                                          ),
+                                          IconButton(
+                                            tooltip: _autoReadActive
+                                                ? l10n.readerAutoReadStopTooltip
+                                                : l10n.readerAutoReadTooltip,
+                                            icon: Icon(
+                                              _autoReadActive
+                                                  ? Icons.stop_circle_outlined
+                                                  : Icons.play_circle_outline,
+                                              size: 20,
+                                              color: _autoReadActive
+                                                  ? palette.accent
+                                                  : palette.text,
+                                            ),
+                                            onPressed: _autoReadActive
+                                                ? () => _stopAutoRead()
+                                                : _startAutoRead,
                                           ),
                                           Expanded(
                                             child: Text(
@@ -1192,39 +1597,60 @@ class _ReaderScreenState extends State<ReaderScreen>
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTapUp: (details) => _handlePageTap(book, details, maxWidth),
-      child: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.0,
-        child: PageView.builder(
-          key: ValueKey(_cachedKey),
-          controller: _pageController,
-          itemCount: _cachedPages.length,
-          onPageChanged: (index) => _onPageChanged(book, index),
-          itemBuilder: (_, index) {
-            final page = _cachedPages[index];
-            return RepaintBoundary(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalMargin,
-                  vertical: 12,
-                ),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Text.rich(
-                    _buildHighlightedTextSpan(
-                      text: page.text,
-                      baseCharOffset: page.startCharOffset,
-                      chapterNotes: chapterNotes,
-                      baseStyle: textStyle,
-                      readerTheme: settings.readerTheme,
+    final pageController = _pageController;
+    return NotificationListener<OverscrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.axis == Axis.horizontal) {
+          _handleOverscrollChapterSwipe(book, notification.overscroll);
+        }
+        return false;
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTapUp: (details) => _handlePageTap(book, settings, details, maxWidth),
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.0,
+          child: PageView.builder(
+            key: ValueKey(_cachedKey),
+            controller: pageController,
+            itemCount: _cachedPages.length,
+            onPageChanged: (index) => _onPageChanged(book, index),
+            itemBuilder: (_, index) {
+              final page = _cachedPages[index];
+              final pageContent = RepaintBoundary(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalMargin,
+                    vertical: 12,
+                  ),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Text.rich(
+                      _buildHighlightedTextSpan(
+                        text: page.text,
+                        baseCharOffset: page.startCharOffset,
+                        chapterNotes: chapterNotes,
+                        baseStyle: textStyle,
+                        readerTheme: settings.readerTheme,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+
+              if (pageController == null) {
+                return pageContent;
+              }
+              return ReaderPageTurnTransformer(
+                controller: pageController,
+                pageIndex: index,
+                viewportWidth: maxWidth,
+                effect: settings.readerPageTurnEffect,
+                palette: palette,
+                child: pageContent,
+              );
+            },
+          ),
         ),
       ),
     );
@@ -1340,11 +1766,14 @@ class _ReaderScreenState extends State<ReaderScreen>
               }
 
               final para = paragraphs[index - 1];
+              final paraText = settings.readerFirstLineIndent
+                  ? _applyFirstLineIndent(para.text)
+                  : para.text;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text.rich(
                   _buildHighlightedTextSpan(
-                    text: para.text,
+                    text: paraText,
                     baseCharOffset: para.startOffset,
                     chapterNotes: chapterNotes,
                     baseStyle: textStyle,

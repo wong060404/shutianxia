@@ -331,6 +331,6 @@ TextStyle readerTextStyleFor(AppSettings settings, ReaderPalette palette) {
     height: settings.readerLineHeight,
     color: palette.text,
     fontFamily: settings.readerFont == ReaderFont.serif ? 'serif' : null,
-    letterSpacing: 0.3,
+    letterSpacing: settings.readerLetterSpacing,
   );
 }

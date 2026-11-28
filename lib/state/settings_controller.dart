@@ -18,9 +18,15 @@ class SettingsController extends ChangeNotifier {
   static const _kReaderTheme = 'settings.readerTheme';
   static const _kReaderFontSize = 'settings.readerFontSize';
   static const _kReaderLineHeight = 'settings.readerLineHeight';
+  static const _kReaderLetterSpacing = 'settings.readerLetterSpacing';
   static const _kReaderFont = 'settings.readerFont';
   static const _kReaderFlowMode = 'settings.readerFlowMode';
+  static const _kReaderPageTurnEffect = 'settings.readerPageTurnEffect';
+  static const _kReaderTapTurnMode = 'settings.readerTapTurnMode';
   static const _kReaderMarginPreset = 'settings.readerMarginPreset';
+  static const _kReaderFirstLineIndent = 'settings.readerFirstLineIndent';
+  static const _kReaderShowStatusBar = 'settings.readerShowStatusBar';
+  static const _kReaderAutoReadSpeed = 'settings.readerAutoReadSpeed';
   static const _kReaderBrightnessDim = 'settings.readerBrightnessDim';
   static const _kLibraryViewMode = 'settings.libraryViewMode';
   static const _kLibrarySortOrder = 'settings.librarySortOrder';
@@ -70,13 +76,25 @@ class SettingsController extends ChangeNotifier {
         1.25,
         2.2,
       ),
+      readerLetterSpacing: (prefs.getDouble(_kReaderLetterSpacing) ?? 0.4)
+          .clamp(0.0, 3.0),
       readerFont: ReaderFont.fromName(prefs.getString(_kReaderFont)),
       readerFlowMode: ReaderFlowMode.fromName(
         prefs.getString(_kReaderFlowMode),
       ),
+      readerPageTurnEffect: ReaderPageTurnEffect.fromName(
+        prefs.getString(_kReaderPageTurnEffect),
+      ),
+      readerTapTurnMode: ReaderTapTurnMode.fromName(
+        prefs.getString(_kReaderTapTurnMode),
+      ),
       readerMarginPreset: ReaderMarginPreset.fromName(
         prefs.getString(_kReaderMarginPreset),
       ),
+      readerFirstLineIndent: prefs.getBool(_kReaderFirstLineIndent) ?? false,
+      readerShowStatusBar: prefs.getBool(_kReaderShowStatusBar) ?? true,
+      readerAutoReadSpeed: (prefs.getDouble(_kReaderAutoReadSpeed) ?? 1.0)
+          .clamp(0.5, 3.0),
       readerBrightnessDim: (prefs.getDouble(_kReaderBrightnessDim) ?? 0.0)
           .clamp(0.0, 0.6),
       libraryViewMode: LibraryViewMode.fromName(
@@ -135,18 +153,30 @@ class SettingsController extends ChangeNotifier {
     ReaderTheme? readerTheme,
     double? readerFontSize,
     double? readerLineHeight,
+    double? readerLetterSpacing,
     ReaderFont? readerFont,
     ReaderFlowMode? readerFlowMode,
+    ReaderPageTurnEffect? readerPageTurnEffect,
+    ReaderTapTurnMode? readerTapTurnMode,
     ReaderMarginPreset? readerMarginPreset,
+    bool? readerFirstLineIndent,
+    bool? readerShowStatusBar,
+    double? readerAutoReadSpeed,
     double? readerBrightnessDim,
   }) async {
     _settings = _settings.copyWith(
       readerTheme: readerTheme,
       readerFontSize: readerFontSize,
       readerLineHeight: readerLineHeight,
+      readerLetterSpacing: readerLetterSpacing,
       readerFont: readerFont,
       readerFlowMode: readerFlowMode,
+      readerPageTurnEffect: readerPageTurnEffect,
+      readerTapTurnMode: readerTapTurnMode,
       readerMarginPreset: readerMarginPreset,
+      readerFirstLineIndent: readerFirstLineIndent,
+      readerShowStatusBar: readerShowStatusBar,
+      readerAutoReadSpeed: readerAutoReadSpeed,
       readerBrightnessDim: readerBrightnessDim,
     );
     notifyListeners();
@@ -154,12 +184,27 @@ class SettingsController extends ChangeNotifier {
     await prefs.setString(_kReaderTheme, _settings.readerTheme.name);
     await prefs.setDouble(_kReaderFontSize, _settings.readerFontSize);
     await prefs.setDouble(_kReaderLineHeight, _settings.readerLineHeight);
+    await prefs.setDouble(_kReaderLetterSpacing, _settings.readerLetterSpacing);
     await prefs.setString(_kReaderFont, _settings.readerFont.name);
     await prefs.setString(_kReaderFlowMode, _settings.readerFlowMode.name);
+    await prefs.setString(
+      _kReaderPageTurnEffect,
+      _settings.readerPageTurnEffect.name,
+    );
+    await prefs.setString(
+      _kReaderTapTurnMode,
+      _settings.readerTapTurnMode.name,
+    );
     await prefs.setString(
       _kReaderMarginPreset,
       _settings.readerMarginPreset.name,
     );
+    await prefs.setBool(
+      _kReaderFirstLineIndent,
+      _settings.readerFirstLineIndent,
+    );
+    await prefs.setBool(_kReaderShowStatusBar, _settings.readerShowStatusBar);
+    await prefs.setDouble(_kReaderAutoReadSpeed, _settings.readerAutoReadSpeed);
     await prefs.setDouble(_kReaderBrightnessDim, _settings.readerBrightnessDim);
   }
 
