@@ -9,6 +9,7 @@ class SpeechSentenceChunker {
   const SpeechSentenceChunker._();
 
   static const int defaultMaxSegmentChars = 76;
+  static const int _minFluentChunkChars = 34;
 
   static final RegExp _hasSpeakableContent = RegExp(
     r'[\u4e00-\u9fff\u3400-\u4dbfA-Za-z0-9]',
@@ -97,12 +98,10 @@ class SpeechSentenceChunker {
         final remaining = spanEnd - cursor;
         int cutEnd;
         if (remaining <= safeMax) {
-          // Even inside short spans, still split at hard sentence breaks so
-          // reader highlight tracks sentence-by-sentence naturally.
-          cutEnd = _findFirstHardBreak(content, cursor, spanEnd);
+          cutEnd = _findFluentHardBreak(content, cursor, spanEnd, safeMax);
         } else {
           final windowEnd = cursor + safeMax;
-          cutEnd = _findBestBreak(content, cursor, windowEnd, spanEnd);
+          cutEnd = _findBestBreak(content, cursor, windowEnd, spanEnd, safeMax);
         }
         if (cutEnd <= cursor) {
           cutEnd = (cursor + safeMax).clamp(cursor + 1, spanEnd);
@@ -153,6 +152,33 @@ class SpeechSentenceChunker {
     return segments.length - 1;
   }
 
+  /// Finds a natural sentence break, merging tiny consecutive same-paragraph
+  /// sentences up to [safeMax] so neural TTS speaks fluently without choppy
+  /// per-clause restarts. Always stops at newlines (`\n`).
+  static int _findFluentHardBreak(
+    String text,
+    int start,
+    int limit,
+    int safeMax,
+  ) {
+    var bestEnd = _findFirstHardBreak(text, start, limit);
+    while (bestEnd < limit) {
+      // Never merge across paragraph/line breaks.
+      if (bestEnd > start && text.codeUnitAt(bestEnd - 1) == 0x0A) {
+        break;
+      }
+      if (bestEnd - start >= _minFluentChunkChars) {
+        break;
+      }
+      final nextEnd = _findFirstHardBreak(text, bestEnd, limit);
+      if (nextEnd <= bestEnd || nextEnd - start > safeMax) {
+        break;
+      }
+      bestEnd = nextEnd;
+    }
+    return bestEnd;
+  }
+
   static int _findFirstHardBreak(String text, int start, int limit) {
     for (var i = start; i < limit; i++) {
       final code = text.codeUnitAt(i);
@@ -172,9 +198,10 @@ class SpeechSentenceChunker {
     int start,
     int windowEnd,
     int spanEnd,
+    int safeMax,
   ) {
     final safeLimit = windowEnd.clamp(start, spanEnd);
-    final hardFirst = _findFirstHardBreak(text, start, safeLimit);
+    final hardFirst = _findFluentHardBreak(text, start, safeLimit, safeMax);
     if (hardFirst < safeLimit) {
       return hardFirst;
     }

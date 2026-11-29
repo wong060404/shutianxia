@@ -396,8 +396,8 @@ void main() {
         sampleRate: sampleRate,
       );
 
-      // Leading 300ms + trailing 400ms silence trimmed to ~20ms + 85ms padding (~305ms total).
-      final expectedSamples = speechSamples + (sampleRate * 0.105).round();
+      // Leading 300ms + trailing 400ms silence trimmed to ~15ms + 55ms padding (~270ms total).
+      final expectedSamples = speechSamples + (sampleRate * 0.070).round();
       expect(processed.length, closeTo(expectedSamples, 250));
 
       // Anti-click micro-fades guarantee 0.0 amplitude at exact boundaries.

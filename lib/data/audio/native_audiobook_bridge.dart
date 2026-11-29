@@ -74,6 +74,16 @@ final class BridgeCompletedEvent extends AudiobookBridgeEvent {
   final bool success;
 }
 
+final class BridgeQueuedStartedEvent extends AudiobookBridgeEvent {
+  const BridgeQueuedStartedEvent({
+    required this.playbackId,
+    required this.previousPlaybackId,
+  });
+
+  final String playbackId;
+  final String previousPlaybackId;
+}
+
 final class BridgeRemoteCommandEvent extends AudiobookBridgeEvent {
   const BridgeRemoteCommandEvent(this.command);
 
@@ -117,6 +127,14 @@ abstract interface class AudiobookBridgeClient {
   });
 
   Future<void> playAudioFile({
+    required String playbackId,
+    required String path,
+    double rate = 1.0,
+  });
+
+  /// Pre-loads the next cached audio file on the native player so sentence
+  /// handoff happens gaplessly in <1 ms without Dart round-trip latency.
+  Future<void> queueNextAudioFile({
     required String playbackId,
     required String path,
     double rate = 1.0,
@@ -169,6 +187,10 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
             'completed' => BridgeCompletedEvent(
               playbackId: (raw['playbackId'] as String?) ?? '',
               success: (raw['success'] as bool?) ?? true,
+            ),
+            'queuedStarted' => BridgeQueuedStartedEvent(
+              playbackId: (raw['playbackId'] as String?) ?? '',
+              previousPlaybackId: (raw['previousPlaybackId'] as String?) ?? '',
             ),
             'remote' => BridgeRemoteCommandEvent(
               (raw['command'] as String?) ?? '',
@@ -276,6 +298,26 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
   }
 
   @override
+  Future<void> queueNextAudioFile({
+    required String playbackId,
+    required String path,
+    double rate = 1.0,
+  }) async {
+    if (!Platform.isIOS) {
+      return;
+    }
+    try {
+      await _method.invokeMethod<void>('queueNextAudioFile', {
+        'playbackId': playbackId,
+        'path': path,
+        'rate': rate,
+      });
+    } on MissingPluginException {
+      // Safe no-op on non-iOS hosts.
+    }
+  }
+
+  @override
   Future<void> pause() async {
     try {
       await _method.invokeMethod<void>('pause');
@@ -355,7 +397,10 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
 
   final List<String> spokenTexts = [];
   final List<String> playedFilePaths = [];
+  final List<String> queuedFilePaths = [];
   String? activePlaybackId;
+  String? queuedPlaybackId;
+  String? queuedPath;
   bool paused = false;
   bool stopped = false;
   double currentRate = 1.0;
@@ -375,10 +420,23 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
 
   void completeCurrent({bool success = true}) {
     final id = activePlaybackId;
-    if (id != null) {
-      activePlaybackId = null;
-      emitEvent(BridgeCompletedEvent(playbackId: id, success: success));
+    if (id == null) {
+      return;
     }
+    if (success && queuedPlaybackId != null && queuedPath != null) {
+      final nextId = queuedPlaybackId!;
+      final nextPath = queuedPath!;
+      queuedPlaybackId = null;
+      queuedPath = null;
+      activePlaybackId = nextId;
+      playedFilePaths.add(nextPath);
+      emitEvent(
+        BridgeQueuedStartedEvent(playbackId: nextId, previousPlaybackId: id),
+      );
+      return;
+    }
+    activePlaybackId = null;
+    emitEvent(BridgeCompletedEvent(playbackId: id, success: success));
   }
 
   @override
@@ -412,6 +470,8 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     double pitch = 1.0,
   }) async {
     activePlaybackId = playbackId;
+    queuedPlaybackId = null;
+    queuedPath = null;
     paused = false;
     stopped = false;
     currentRate = rate;
@@ -433,6 +493,8 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
       throw StateError('Simulated corrupt audio clip');
     }
     activePlaybackId = playbackId;
+    queuedPlaybackId = null;
+    queuedPath = null;
     paused = false;
     stopped = false;
     currentRate = rate;
@@ -440,6 +502,17 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     if (autoComplete) {
       scheduleMicrotask(() => completeCurrent());
     }
+  }
+
+  @override
+  Future<void> queueNextAudioFile({
+    required String playbackId,
+    required String path,
+    double rate = 1.0,
+  }) async {
+    queuedPlaybackId = playbackId;
+    queuedPath = path;
+    queuedFilePaths.add(path);
   }
 
   @override
@@ -468,6 +541,8 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
   Future<void> stop() async {
     stopped = true;
     activePlaybackId = null;
+    queuedPlaybackId = null;
+    queuedPath = null;
   }
 
   @override

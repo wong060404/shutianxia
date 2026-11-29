@@ -131,5 +131,24 @@ void main() {
       expect(SpeechSentenceChunker.segmentIndexForOffset(segments, 99), 1);
       expect(SpeechSentenceChunker.segmentIndexForOffset(const [], 5), -1);
     });
+
+    test('batches tiny consecutive same-paragraph sentences into fluent chunks while respecting newlines', () async {
+      const content = '天色已晚。風聲漸緊。他停下腳步。\n遠處傳來一聲長嘯。';
+      const chapter = Chapter(id: 'ch_merge', title: '連貫測試', content: content);
+      const analyzer = RuleDialogueAnalyzer();
+      final script = await analyzer.analyze(
+        chapter: chapter,
+        cast: AudiobookCast.defaultCast(),
+      );
+
+      final segments = SpeechSentenceChunker.buildSegments(
+        chapter: chapter,
+        script: script,
+      );
+
+      expect(segments, hasLength(2));
+      expect(segments[0].text, '天色已晚。風聲漸緊。他停下腳步。');
+      expect(segments[1].text, '遠處傳來一聲長嘯。');
+    });
   });
 }

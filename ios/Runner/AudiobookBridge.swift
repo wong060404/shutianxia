@@ -16,8 +16,16 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
   private let synthesizer = AVSpeechSynthesizer()
   private var audioPlayer: AVAudioPlayer?
+  private var queuedAudioPlayer: AVAudioPlayer?
+  private var queuedFilePlaybackId: String?
+  private var queuedFilePath: String?
+  private let queuePrepQueue = DispatchQueue(
+    label: "app.shutianxia.audiobook.prep",
+    qos: .userInitiated
+  )
   private var eventSink: FlutterEventSink?
   private var remoteCommandsConfigured = false
+  private var audioSessionActive = false
   private var activeSystemUtteranceId: String?
   private var activeSystemUtterance: AVSpeechUtterance?
   private var activeFilePlaybackId: String?
@@ -130,6 +138,16 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       } catch {
         result(FlutterError(code: "AUDIO_PLAY_ERROR", message: error.localizedDescription, details: path))
       }
+    case "queueNextAudioFile":
+      guard let args = call.arguments as? [String: Any],
+            let path = args["path"] as? String,
+            let playbackId = args["playbackId"] as? String else {
+        result(false)
+        return
+      }
+      let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 1.0
+      queueNextAudioFile(playbackId: playbackId, path: path, rate: rate)
+      result(true)
     case "pause":
       pausePlayback()
       result(true)
@@ -154,6 +172,9 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
   private func activateAudioSession() {
     let session = AVAudioSession.sharedInstance()
+    if audioSessionActive && session.category == .playback && session.mode == .spokenAudio {
+      return
+    }
     do {
       if session.category != .playback || session.mode != .spokenAudio {
         try session.setCategory(
@@ -163,7 +184,9 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         )
       }
       try session.setActive(true)
+      audioSessionActive = true
     } catch {
+      audioSessionActive = false
       // Only surface session activation errors if category itself cannot be configured.
       if session.category != .playback {
         emit(["type": "error", "message": "音訊工作階段啟動失敗：\(error.localizedDescription)"])
@@ -230,6 +253,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       return
     }
     if type == .began {
+      audioSessionActive = false
       pausePlayback()
       emit(["type": "remote", "command": "pause"])
     } else if type == .ended,
@@ -511,9 +535,69 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     )
   }
 
+  private func queueNextAudioFile(playbackId: String, path: String, rate: Double) {
+    let clampedRate = Float(min(max(rate, 0.5), 2.0))
+    if queuedFilePlaybackId == playbackId &&
+       queuedFilePath == path,
+       let existing = queuedAudioPlayer {
+      existing.rate = clampedRate
+      return
+    }
+    queuedAudioPlayer?.delegate = nil
+    queuedAudioPlayer?.stop()
+    queuedAudioPlayer = nil
+    queuedFilePlaybackId = playbackId
+    queuedFilePath = path
+
+    let url = URL(fileURLWithPath: path)
+    queuePrepQueue.async { [weak self] in
+      guard let nextPlayer = try? AVAudioPlayer(contentsOf: url) else {
+        return
+      }
+      nextPlayer.enableRate = true
+      nextPlayer.rate = clampedRate
+      guard nextPlayer.prepareToPlay() else {
+        return
+      }
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self,
+              self.queuedFilePlaybackId == playbackId,
+              self.queuedFilePath == path,
+              self.audioPlayer != nil else {
+          return
+        }
+        nextPlayer.delegate = self
+        self.queuedAudioPlayer = nextPlayer
+      }
+    }
+  }
+
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
     guard player === audioPlayer,
           let id = activeFilePlaybackId else { return }
+    if flag,
+       let nextPlayer = queuedAudioPlayer,
+       let nextId = queuedFilePlaybackId {
+      queuedAudioPlayer = nil
+      queuedFilePlaybackId = nil
+      queuedFilePath = nil
+      audioPlayer = nextPlayer
+      activeFilePlaybackId = nextId
+      if nextPlayer.play() {
+        syncNowPlayingMetrics(
+          isPlaying: true,
+          rate: Double(nextPlayer.rate),
+          duration: nextPlayer.duration,
+          elapsed: nextPlayer.currentTime
+        )
+        emit([
+          "type": "queuedStarted",
+          "playbackId": nextId,
+          "previousPlaybackId": id,
+        ])
+        return
+      }
+    }
     activeFilePlaybackId = nil
     audioPlayer = nil
     emit(["type": "completed", "playbackId": id, "success": flag])
@@ -523,6 +607,10 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     guard player === audioPlayer else { return }
     activeFilePlaybackId = nil
     audioPlayer = nil
+    queuedAudioPlayer?.delegate = nil
+    queuedAudioPlayer = nil
+    queuedFilePlaybackId = nil
+    queuedFilePath = nil
     emit([
       "type": "error",
       "message": "音訊解碼失敗：\(error?.localizedDescription ?? "未知格式錯誤")",
@@ -572,7 +660,9 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     }
     if let player = audioPlayer {
       if let rate = rate {
-        player.rate = Float(min(max(rate, 0.5), 2.0))
+        let clamped = Float(min(max(rate, 0.5), 2.0))
+        player.rate = clamped
+        queuedAudioPlayer?.rate = clamped
       }
       if !player.isPlaying {
         let ok = player.play()
@@ -593,6 +683,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
   private func applyRate(_ rate: Double) {
     let clamped = Float(min(max(rate, 0.5), 2.0))
+    queuedAudioPlayer?.rate = clamped
     if let player = audioPlayer {
       player.rate = clamped
       syncNowPlayingMetrics(
@@ -608,6 +699,13 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     activeSystemUtteranceId = nil
     activeSystemUtterance = nil
     activeFilePlaybackId = nil
+    queuedFilePlaybackId = nil
+    queuedFilePath = nil
+    if let queued = queuedAudioPlayer {
+      queued.delegate = nil
+      queued.stop()
+      queuedAudioPlayer = nil
+    }
     if synthesizer.isSpeaking || synthesizer.isPaused {
       synthesizer.stopSpeaking(at: .immediate)
     }
@@ -617,6 +715,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       audioPlayer = nil
     }
     if clearNowPlaying {
+      audioSessionActive = false
       MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
   }

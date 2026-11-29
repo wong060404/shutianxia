@@ -251,8 +251,8 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       lastActive--;
     }
 
-    final leadPad = (safeRate * 0.020).round();
-    final trailPad = (safeRate * 0.085).round();
+    final leadPad = (safeRate * 0.015).round();
+    final trailPad = (safeRate * 0.055).round();
     final sliceStart = (firstActive - leadPad).clamp(0, n - 1);
     final sliceEnd = (lastActive + trailPad + 1).clamp(sliceStart + 1, n);
     final outLen = sliceEnd - sliceStart;
@@ -429,8 +429,8 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
           provider: 'cpu',
         ),
         ruleFsts: cantonese.ruleFstsPath,
-        maxNumSentences: 1,
-        silenceScale: 0.2,
+        maxNumSentences: 4,
+        silenceScale: 0.15,
       );
     } else if (bundledMandarin != null) {
       config = sherpa.OfflineTtsConfig(
@@ -446,8 +446,8 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
           provider: 'cpu',
         ),
         ruleFsts: bundledMandarin.ruleFstsPath,
-        maxNumSentences: 1,
-        silenceScale: 0.2,
+        maxNumSentences: 4,
+        silenceScale: 0.15,
       );
     } else if (kokoro != null) {
       config = sherpa.OfflineTtsConfig(
@@ -463,8 +463,8 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
           debug: false,
           provider: 'cpu',
         ),
-        maxNumSentences: 1,
-        silenceScale: 0.2,
+        maxNumSentences: 4,
+        silenceScale: 0.15,
       );
     } else {
       throw StateError('Missing offline neural TTS model paths.');

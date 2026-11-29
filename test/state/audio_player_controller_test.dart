@@ -480,4 +480,70 @@ void main() {
 
     await audio.stop();
   });
+
+  test('gapless queueNextAudioFile advances seamlessly across prefetched sentences with ZERO buffering flashes', () async {
+    final paths = StoragePaths.forTesting(tempDir);
+    final fakeBridge = FakeAudiobookBridge(autoComplete: false);
+    final fakeCloud = _FakeTtsEngine();
+    final container = await AppContainer.create(
+      storagePaths: paths,
+      keyStore: InMemoryAiKeyStore(),
+      backupControl: const NoOpBackupExclusionControl(),
+      audioBridge: fakeBridge,
+      cloudTtsEngine: fakeCloud,
+    );
+    addTearDown(container.dispose);
+
+    await container.settingsController.updateAudioSettings(
+      ttsEngine: TtsEngineType.cloudByok,
+    );
+    final book = buildSampleBook();
+    await container.libraryController.saveUpdatedBook(book);
+    final audio = container.audioPlayerController;
+
+    await audio.startListening(book: book, chapterIndex: 0);
+    // Wait for rolling prefetch pump to synthesize segment 1 and queue it natively.
+    for (var i = 0; i < 60 && fakeBridge.queuedFilePaths.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    expect(fakeBridge.queuedFilePaths, isNotEmpty);
+
+    // Track every state emission during sentence 0 -> 1 -> 2 transitions.
+    final bufferingFlashes = <bool>[];
+    void listener() {
+      if (audio.state.isBuffering || audio.state.isPreparing) {
+        bufferingFlashes.add(true);
+      }
+    }
+
+    audio.addListener(listener);
+    addTearDown(() => audio.removeListener(listener));
+
+    // Trigger native gapless handoff 0 -> 1 and wait for next clip to queue.
+    fakeBridge.completeCurrent();
+    for (var i = 0; i < 40 && audio.state.activeSegmentIndex != 1; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(audio.state.activeSegmentIndex, 1);
+    expect(audio.state.isPlaying, isTrue);
+
+    // Trigger native gapless handoff 1 -> 2.
+    for (var i = 0; i < 40 && fakeBridge.queuedPlaybackId == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    fakeBridge.completeCurrent();
+    for (var i = 0; i < 40 && audio.state.activeSegmentIndex != 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(audio.state.activeSegmentIndex, 2);
+    expect(audio.state.isPlaying, isTrue);
+    expect(
+      bufferingFlashes,
+      isEmpty,
+      reason:
+          'Prefetched gapless transitions must NEVER flash a loading spinner',
+    );
+
+    await audio.stop();
+  });
 }

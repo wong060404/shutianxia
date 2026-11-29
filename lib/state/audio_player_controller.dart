@@ -100,6 +100,7 @@ class AudioPlayerController extends ChangeNotifier {
   final Map<String, ChapterAudioScript> _chapterScriptCache =
       <String, ChapterAudioScript>{};
   final Map<String, Future<String>> _inflightClips = <String, Future<String>>{};
+  final Map<String, String> _memoryClipPaths = <String, String>{};
 
   List<SystemVoiceInfo> _systemVoices = const [];
   KokoroModelStatus _kokoroStatus = const KokoroModelStatus();
@@ -109,9 +110,13 @@ class AudioPlayerController extends ChangeNotifier {
 
   StreamSubscription<AudiobookBridgeEvent>? _eventSub;
   Timer? _sleepCountdownTimer;
+  Timer? _bufferingIndicatorTimer;
   String? _activePlaybackId;
+  String? _queuedPlaybackId;
+  int? _queuedSegmentIndex;
   int _playGeneration = 0;
   int _remainingChaptersForSleep = 0;
+  bool _isPrefetchPumpRunning = false;
   bool _isBusyAttributing = false;
   bool _disposed = false;
 
@@ -359,17 +364,35 @@ class AudioPlayerController extends ChangeNotifier {
     ).clamp(0, builtSegments.length - 1);
 
     await _bridge.configureSession();
+    _queuedPlaybackId = null;
+    _queuedSegmentIndex = null;
+    final startSeg = builtSegments[startSegIdx];
+    final startRole = _activeCast.roleById(startSeg.speakerRoleId);
+    final isFirstClipWarm =
+        engineType == TtsEngineType.iosSystem ||
+        _lookupMemoryClipPath(
+              bookId: book.id,
+              chapterId: chapter.id,
+              segment: startSeg,
+              role: startRole,
+              engineType: engineType,
+              speechLanguage: speechLanguage,
+            ) !=
+            null;
+    final alreadyPlaying = _state.isPlaying;
     _state = _state.copyWith(
       bookId: book.id,
       chapterIndex: safeChapterIdx,
-      charOffset: builtSegments[startSegIdx].startCharOffset,
-      status: AudioPlaybackStatus.preparing,
+      charOffset: startSeg.startCharOffset,
+      status: (alreadyPlaying && isFirstClipWarm)
+          ? AudioPlaybackStatus.playing
+          : AudioPlaybackStatus.preparing,
       playbackRate: playbackRate,
       activeEngine: engineType,
       narrationMode: narrationMode,
       speechLanguage: speechLanguage,
       totalSegments: builtSegments.length,
-      isBuffering: true,
+      isBuffering: !isFirstClipWarm && !alreadyPlaying,
       clearError: true,
     );
     _safeNotify();
@@ -402,6 +425,102 @@ class AudioPlayerController extends ChangeNotifier {
     );
   }
 
+  void _cancelBufferingTimer() {
+    _bufferingIndicatorTimer?.cancel();
+    _bufferingIndicatorTimer = null;
+  }
+
+  String? _resolveEngineIdSync(
+    TtsEngineType engineType,
+    AudioSpeechLanguage speechLanguage,
+  ) {
+    if (engineType == TtsEngineType.localKokoro) {
+      final local = _kokoroEngine;
+      if (local is SherpaKokoroTtsEngine) {
+        local.configureLanguage(
+          speechLanguage,
+          preferKokoroForMandarin: _kokoroStatus.isInstalled,
+        );
+      }
+      return local?.engineId;
+    }
+    if (engineType == TtsEngineType.cloudByok) {
+      return _cloudEngine?.engineId;
+    }
+    return null;
+  }
+
+  String? _buildInflightClipKey({
+    required String bookId,
+    required String chapterId,
+    required SpeechSegment segment,
+    required VoiceRole role,
+    required TtsEngineType engineType,
+    required AudioSpeechLanguage speechLanguage,
+  }) {
+    final engineId = _resolveEngineIdSync(engineType, speechLanguage);
+    if (engineId == null) {
+      return null;
+    }
+    final voiceId =
+        role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
+    final key = DiskAudioCacheStore.buildCacheKey(
+      engineId: engineId,
+      voiceId: '${speechLanguage.name}|$voiceId',
+      playbackRate: 1.0,
+      pitch: role.pitch,
+      text: segment.text,
+    );
+    return '$bookId:$chapterId:$key';
+  }
+
+  String? _lookupMemoryClipPath({
+    required String bookId,
+    required String chapterId,
+    required SpeechSegment segment,
+    required VoiceRole role,
+    required TtsEngineType engineType,
+    required AudioSpeechLanguage speechLanguage,
+  }) {
+    final inflightKey = _buildInflightClipKey(
+      bookId: bookId,
+      chapterId: chapterId,
+      segment: segment,
+      role: role,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
+    );
+    if (inflightKey == null) {
+      return null;
+    }
+    return _memoryClipPaths[inflightKey];
+  }
+
+  void _rememberClipPath(String inflightKey, String path) {
+    if (_memoryClipPaths.length >= 256) {
+      _memoryClipPaths.remove(_memoryClipPaths.keys.first);
+    }
+    _memoryClipPaths[inflightKey] = path;
+  }
+
+  void _syncReaderProgressForSegment(
+    Book book,
+    Chapter chapter,
+    SpeechSegment seg,
+  ) {
+    if (_reader != null && _reader.openBook?.id == book.id) {
+      final frac = chapter.content.isEmpty
+          ? 0.0
+          : (seg.startCharOffset / chapter.content.length).clamp(0.0, 1.0);
+      _reader.saveProgress(
+        chapterIndex: _state.chapterIndex,
+        charOffset: seg.startCharOffset,
+        percent: (_state.chapterIndex + frac) / book.chapters.length,
+        mode: PlaybackMode.listen,
+      );
+    }
+  }
+
   Future<AudioActionResult> _playSegmentAt(
     int segmentIndex, {
     required int generation,
@@ -414,6 +533,10 @@ class AudioPlayerController extends ChangeNotifier {
       return const AudioActionResult(ok: false);
     }
 
+    _cancelBufferingTimer();
+    _queuedPlaybackId = null;
+    _queuedSegmentIndex = null;
+
     final seg = _segments[segmentIndex];
     final role = _activeCast.roleById(seg.speakerRoleId);
     final preset = VoicePresetCatalog.resolveForRole(role);
@@ -423,6 +546,19 @@ class AudioPlayerController extends ChangeNotifier {
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
     final playbackId = _uuid.v4();
+
+    final isWarmHit =
+        engineType == TtsEngineType.iosSystem ||
+        _lookupMemoryClipPath(
+              bookId: book.id,
+              chapterId: chapter.id,
+              segment: seg,
+              role: role,
+              engineType: engineType,
+              speechLanguage: speechLanguage,
+            ) !=
+            null;
+    final showImmediateSpinner = !isWarmHit && !_state.isPlaying;
 
     _state = _state.copyWith(
       chapterIndex: _state.chapterIndex,
@@ -435,23 +571,26 @@ class AudioPlayerController extends ChangeNotifier {
       playbackRate: rate,
       activeEngine: engineType,
       speechLanguage: speechLanguage,
-      isBuffering: engineType != TtsEngineType.iosSystem,
+      isBuffering: showImmediateSpinner,
       clearError: true,
     );
     _safeNotify();
 
-    // Sync unified reading/listening progress immediately.
-    if (_reader != null && _reader.openBook?.id == book.id) {
-      final frac = chapter.content.isEmpty
-          ? 0.0
-          : (seg.startCharOffset / chapter.content.length).clamp(0.0, 1.0);
-      _reader.saveProgress(
-        chapterIndex: _state.chapterIndex,
-        charOffset: seg.startCharOffset,
-        percent: (_state.chapterIndex + frac) / book.chapters.length,
-        mode: PlaybackMode.listen,
-      );
+    // Debounce mid-playback buffering spinner so cached/fast clips never flash.
+    if (!isWarmHit && !showImmediateSpinner) {
+      _bufferingIndicatorTimer = Timer(const Duration(milliseconds: 220), () {
+        if (_disposed || generation != _playGeneration) {
+          return;
+        }
+        if (!_state.isBuffering) {
+          _state = _state.copyWith(isBuffering: true);
+          _safeNotify();
+        }
+      });
     }
+
+    // Sync unified reading/listening progress immediately.
+    _syncReaderProgressForSegment(book, chapter, seg);
 
     try {
       if (engineType == TtsEngineType.iosSystem) {
@@ -482,6 +621,7 @@ class AudioPlayerController extends ChangeNotifier {
             engineType: engineType,
             rate: rate,
           );
+          _cancelBufferingTimer();
           if (_disposed || generation != _playGeneration) {
             return const AudioActionResult(ok: false);
           }
@@ -495,6 +635,17 @@ class AudioPlayerController extends ChangeNotifier {
           } catch (_) {
             // Self-heal if a cached clip was truncated or corrupted on disk:
             // delete it, re-synthesize once cleanly, and retry playback.
+            final badKey = _buildInflightClipKey(
+              bookId: book.id,
+              chapterId: chapter.id,
+              segment: seg,
+              role: role,
+              engineType: engineType,
+              speechLanguage: speechLanguage,
+            );
+            if (badKey != null) {
+              _memoryClipPaths.remove(badKey);
+            }
             await _cache?.deleteClipAtPath(clipPath);
             if (_disposed || generation != _playGeneration) {
               return const AudioActionResult(ok: false);
@@ -518,17 +669,8 @@ class AudioPlayerController extends ChangeNotifier {
               rate: rate,
             );
           }
-          unawaited(
-            _prefetchUpcoming(
-              book,
-              chapter,
-              segmentIndex,
-              engineType,
-              rate,
-              generation,
-            ),
-          );
         } catch (e) {
+          _cancelBufferingTimer();
           if (engineType == TtsEngineType.localKokoro) {
             // If offline neural pack encounters a runtime issue, continue with
             // built-in bilingual iosSystem so the audio bar never drops out.
@@ -552,6 +694,7 @@ class AudioPlayerController extends ChangeNotifier {
         }
       }
 
+      _cancelBufferingTimer();
       if (_disposed || generation != _playGeneration) {
         return const AudioActionResult(ok: false);
       }
@@ -560,6 +703,11 @@ class AudioPlayerController extends ChangeNotifier {
         isBuffering: false,
       );
       _safeNotify();
+
+      if (engineType != TtsEngineType.iosSystem) {
+        _queueNextSegmentIfReady();
+        unawaited(_pumpPrefetchQueue(generation));
+      }
 
       await _bridge.updateNowPlaying(
         bookTitle: book.title,
@@ -570,6 +718,7 @@ class AudioPlayerController extends ChangeNotifier {
       );
       return const AudioActionResult(ok: true);
     } on AiConsentRequiredException catch (e) {
+      _cancelBufferingTimer();
       _activePlaybackId = null;
       _state = _state.copyWith(
         status: AudioPlaybackStatus.paused,
@@ -578,6 +727,7 @@ class AudioPlayerController extends ChangeNotifier {
       _safeNotify();
       return AudioActionResult(consentRequiredHost: e.targetHost);
     } catch (e) {
+      _cancelBufferingTimer();
       _activePlaybackId = null;
       _state = _state.copyWith(
         status: AudioPlaybackStatus.error,
@@ -611,20 +761,24 @@ class AudioPlayerController extends ChangeNotifier {
       pitch: role.pitch,
       text: segment.text,
     );
-
-    if (!forceResynthesize && _cache != null) {
-      final existing = await _cache.getCachedClipPath(
-        bookId: book.id,
-        chapterId: chapter.id,
-        cacheKey: key,
-      );
-      if (existing != null) {
-        return existing;
-      }
-    }
-
     final inflightKey = '${book.id}:${chapter.id}:$key';
+
     if (!forceResynthesize) {
+      final inMemory = _memoryClipPaths[inflightKey];
+      if (inMemory != null) {
+        return inMemory;
+      }
+      if (_cache != null) {
+        final existing = await _cache.getCachedClipPath(
+          bookId: book.id,
+          chapterId: chapter.id,
+          cacheKey: key,
+        );
+        if (existing != null) {
+          _rememberClipPath(inflightKey, existing);
+          return existing;
+        }
+      }
       final inflight = _inflightClips[inflightKey];
       if (inflight != null) {
         return inflight;
@@ -646,6 +800,7 @@ class AudioPlayerController extends ChangeNotifier {
         cacheKey: key,
         chunk: chunk,
       );
+      _rememberClipPath(inflightKey, savedPath);
       unawaited(refreshCacheSize());
       return savedPath;
     }();
@@ -698,40 +853,236 @@ class AudioPlayerController extends ChangeNotifier {
     throw StateError('目前引擎不需要離線音檔合成。');
   }
 
-  Future<void> _prefetchUpcoming(
-    Book book,
-    Chapter chapter,
-    int currentIdx,
-    TtsEngineType engineType,
-    double rate,
-    int generation,
-  ) async {
-    if (_cache == null || engineType == TtsEngineType.iosSystem) {
+  /// Hands the next ready clip directly to the native iOS player so sentence
+  /// transitions happen gaplessly (<1 ms) with zero Dart round-trip delay.
+  void _queueNextSegmentIfReady() {
+    if (_disposed || !_state.isPlaying) {
       return;
     }
-    for (final offset in const [1, 2, 3]) {
-      final nextIdx = currentIdx + offset;
-      if (_disposed ||
-          generation != _playGeneration ||
-          nextIdx >= _segments.length) {
-        return;
-      }
-      final seg = _segments[nextIdx];
-      final role = _activeCast.roleById(seg.speakerRoleId);
-      try {
-        await _synthesizeOrGetCachedClip(
-          book: book,
-          chapter: chapter,
-          segment: seg,
-          role: role,
-          engineType: engineType,
-          rate: rate,
-        );
-      } catch (_) {
-        // Prefetch failure is non-fatal; primary playback surfaces errors.
-        return;
-      }
+    final book = _activeBook;
+    if (book == null ||
+        _state.chapterIndex < 0 ||
+        _state.chapterIndex >= book.chapters.length) {
+      return;
     }
+    final engineType = resolveEffectiveEngine();
+    if (engineType == TtsEngineType.iosSystem) {
+      return;
+    }
+    final nextIdx = _state.activeSegmentIndex + 1;
+    if (nextIdx <= 0 || nextIdx >= _segments.length) {
+      return;
+    }
+    if (_queuedSegmentIndex == nextIdx && _queuedPlaybackId != null) {
+      return;
+    }
+    final chapter = book.chapters[_state.chapterIndex];
+    final nextSeg = _segments[nextIdx];
+    final nextRole = _activeCast.roleById(nextSeg.speakerRoleId);
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
+    final nextPath = _lookupMemoryClipPath(
+      bookId: book.id,
+      chapterId: chapter.id,
+      segment: nextSeg,
+      role: nextRole,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
+    );
+    if (nextPath == null) {
+      return;
+    }
+    final nextPlaybackId = _uuid.v4();
+    _queuedPlaybackId = nextPlaybackId;
+    _queuedSegmentIndex = nextIdx;
+    unawaited(
+      _bridge.queueNextAudioFile(
+        playbackId: nextPlaybackId,
+        path: nextPath,
+        rate: _state.playbackRate,
+      ),
+    );
+  }
+
+  /// Single rolling background look-ahead pump keeping up to 6 upcoming
+  /// segments (plus the next chapter's opening 2 segments) pre-synthesized.
+  Future<void> _pumpPrefetchQueue(int generation) async {
+    if (_isPrefetchPumpRunning || _cache == null) {
+      return;
+    }
+    final engineType = resolveEffectiveEngine();
+    if (engineType == TtsEngineType.iosSystem) {
+      return;
+    }
+
+    _isPrefetchPumpRunning = true;
+    try {
+      const lookAheadCount = 6;
+      while (!_disposed &&
+          generation == _playGeneration &&
+          (_state.isPlaying || _state.isPreparing)) {
+        final book = _activeBook;
+        if (book == null ||
+            _state.chapterIndex < 0 ||
+            _state.chapterIndex >= book.chapters.length) {
+          break;
+        }
+        final chapter = book.chapters[_state.chapterIndex];
+        final speechLanguage =
+            _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
+        final currentIdx = _state.activeSegmentIndex;
+        int? targetIdx;
+
+        for (var offset = 1; offset <= lookAheadCount; offset++) {
+          final candidate = currentIdx + offset;
+          if (candidate >= _segments.length) {
+            break;
+          }
+          final seg = _segments[candidate];
+          final role = _activeCast.roleById(seg.speakerRoleId);
+          if (_lookupMemoryClipPath(
+                bookId: book.id,
+                chapterId: chapter.id,
+                segment: seg,
+                role: role,
+                engineType: engineType,
+                speechLanguage: speechLanguage,
+              ) ==
+              null) {
+            targetIdx = candidate;
+            break;
+          }
+        }
+
+        if (targetIdx != null) {
+          final seg = _segments[targetIdx];
+          final role = _activeCast.roleById(seg.speakerRoleId);
+          try {
+            await _synthesizeOrGetCachedClip(
+              book: book,
+              chapter: chapter,
+              segment: seg,
+              role: role,
+              engineType: engineType,
+              rate: _state.playbackRate,
+            );
+          } catch (_) {
+            // Prefetch failure is non-fatal; primary playback surfaces errors.
+            break;
+          }
+          if (!_disposed &&
+              generation == _playGeneration &&
+              targetIdx == _state.activeSegmentIndex + 1) {
+            _queueNextSegmentIfReady();
+          }
+          continue;
+        }
+
+        // All look-ahead clips in the current chapter are ready!
+        // Make sure the immediate next clip is queued on native side.
+        _queueNextSegmentIfReady();
+
+        // Near end of chapter? Pre-warm opening 2 clips of the next chapter.
+        final remainingInChapter = _segments.length - 1 - currentIdx;
+        if (remainingInChapter <= 2 &&
+            _state.chapterIndex + 1 < book.chapters.length) {
+          final nextChapter = book.chapters[_state.chapterIndex + 1];
+          final nextScriptKey = '${book.id}:${nextChapter.id}';
+          final nextScript =
+              _chapterScriptCache[nextScriptKey] ??
+              await _scriptAnalyzer.analyze(
+                chapter: nextChapter,
+                cast: _activeCast,
+              );
+          _chapterScriptCache[nextScriptKey] = nextScript;
+          if (_disposed || generation != _playGeneration) {
+            break;
+          }
+          final nextSegs = SpeechSentenceChunker.buildSegments(
+            chapter: nextChapter,
+            script: nextScript,
+            singleVoiceOnly:
+                _state.narrationMode == AudioNarrationMode.singleVoice,
+            narratorRoleId: _activeCast.narratorRoleId,
+          );
+          for (var i = 0; i < nextSegs.length && i < 2; i++) {
+            if (_disposed || generation != _playGeneration) {
+              break;
+            }
+            final seg = nextSegs[i];
+            final role = _activeCast.roleById(seg.speakerRoleId);
+            if (_lookupMemoryClipPath(
+                  bookId: book.id,
+                  chapterId: nextChapter.id,
+                  segment: seg,
+                  role: role,
+                  engineType: engineType,
+                  speechLanguage: speechLanguage,
+                ) !=
+                null) {
+              continue;
+            }
+            try {
+              await _synthesizeOrGetCachedClip(
+                book: book,
+                chapter: nextChapter,
+                segment: seg,
+                role: role,
+                engineType: engineType,
+                rate: _state.playbackRate,
+              );
+            } catch (_) {
+              break;
+            }
+          }
+        }
+        break;
+      }
+    } finally {
+      _isPrefetchPumpRunning = false;
+    }
+  }
+
+  void _onQueuedSegmentStarted(int nextIdx) {
+    final book = _activeBook;
+    if (_disposed ||
+        book == null ||
+        nextIdx < 0 ||
+        nextIdx >= _segments.length ||
+        _state.chapterIndex < 0 ||
+        _state.chapterIndex >= book.chapters.length) {
+      return;
+    }
+    _cancelBufferingTimer();
+    final seg = _segments[nextIdx];
+    final role = _activeCast.roleById(seg.speakerRoleId);
+    final chapter = book.chapters[_state.chapterIndex];
+    final rate = _settings?.settings.audioPlaybackRate ?? _state.playbackRate;
+
+    _state = _state.copyWith(
+      charOffset: seg.startCharOffset,
+      activeSpeakerRoleId: role.id,
+      activeSegmentIndex: nextIdx,
+      activeSegmentStartOffset: seg.startCharOffset,
+      activeSegmentEndOffset: seg.endCharOffset,
+      status: AudioPlaybackStatus.playing,
+      isBuffering: false,
+      clearError: true,
+    );
+    _safeNotify();
+
+    _syncReaderProgressForSegment(book, chapter, seg);
+    unawaited(
+      _bridge.updateNowPlaying(
+        bookTitle: book.title,
+        chapterTitle: chapter.title,
+        speakerName: role.name,
+        isPlaying: true,
+        rate: rate,
+      ),
+    );
+    _queueNextSegmentIfReady();
+    unawaited(_pumpPrefetchQueue(_playGeneration));
   }
 
   void _onBridgeEvent(AudiobookBridgeEvent event) {
@@ -756,6 +1107,16 @@ class AudioPlayerController extends ChangeNotifier {
           _state = _state.copyWith(charOffset: liveOffset);
           _safeNotify();
         }
+      case BridgeQueuedStartedEvent():
+        if (event.playbackId != _queuedPlaybackId ||
+            _queuedSegmentIndex == null) {
+          return;
+        }
+        final nextIdx = _queuedSegmentIndex!;
+        _activePlaybackId = event.playbackId;
+        _queuedPlaybackId = null;
+        _queuedSegmentIndex = null;
+        _onQueuedSegmentStarted(nextIdx);
       case BridgeCompletedEvent():
         if (event.playbackId != _activePlaybackId) {
           return;
@@ -852,10 +1213,13 @@ class AudioPlayerController extends ChangeNotifier {
     if (!_state.isPlaying && !_state.isPreparing) {
       return;
     }
+    _cancelBufferingTimer();
     final pausedWhileBuffering = _state.isBuffering || _state.isPreparing;
     _playGeneration++;
     if (pausedWhileBuffering) {
       _activePlaybackId = null;
+      _queuedPlaybackId = null;
+      _queuedSegmentIndex = null;
     }
     await _bridge.pause();
     _state = _state.copyWith(
@@ -894,6 +1258,8 @@ class AudioPlayerController extends ChangeNotifier {
       if (resumed) {
         _state = _state.copyWith(status: AudioPlaybackStatus.playing);
         _safeNotify();
+        _queueNextSegmentIfReady();
+        unawaited(_pumpPrefetchQueue(generation));
         final chapter = book.chapters[_state.chapterIndex];
         final role = _activeCast.roleById(
           _state.activeSpeakerRoleId ?? 'narrator',
@@ -908,6 +1274,8 @@ class AudioPlayerController extends ChangeNotifier {
         return;
       }
       _activePlaybackId = null;
+      _queuedPlaybackId = null;
+      _queuedSegmentIndex = null;
     }
     await startListening(
       book: book,
@@ -917,8 +1285,11 @@ class AudioPlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _cancelBufferingTimer();
     _playGeneration++;
     _activePlaybackId = null;
+    _queuedPlaybackId = null;
+    _queuedSegmentIndex = null;
     _sleepCountdownTimer?.cancel();
     _sleepCountdownTimer = null;
     await _bridge.stop();
@@ -1580,11 +1951,13 @@ class AudioPlayerController extends ChangeNotifier {
   }
 
   Future<void> clearAudioCache() async {
+    _memoryClipPaths.clear();
     await _cache?.clearAllCache();
     await refreshCacheSize();
   }
 
   Future<void> clearCacheForBook(String bookId) async {
+    _memoryClipPaths.removeWhere((key, _) => key.startsWith('$bookId:'));
     await _cache?.clearBookAudioCache(bookId);
     await refreshCacheSize();
   }
@@ -1600,6 +1973,9 @@ class AudioPlayerController extends ChangeNotifier {
   }
 
   void clearPreview() {
+    _cancelBufferingTimer();
+    _queuedPlaybackId = null;
+    _queuedSegmentIndex = null;
     _activeBook = null;
     _previewScript = null;
     _previewBookTitle = null;
@@ -1620,6 +1996,7 @@ class AudioPlayerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _playGeneration++;
+    _cancelBufferingTimer();
     _sleepCountdownTimer?.cancel();
     _sleepCountdownTimer = null;
     _eventSub?.cancel();
