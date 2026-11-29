@@ -56,5 +56,22 @@ void main() {
         isEmpty,
       );
     });
+
+    test('collapses repeated exclamation/question/period runs while keeping prosody punctuation intact', () {
+      expect(
+        TtsTextNormalizer.normalizeForNeuralTts(
+          '「給我住手！！！你到底想怎樣？？？我。。。我錯了……」',
+          language: AudioSpeechLanguage.mandarin,
+        ),
+        '给我住手！你到底想怎样？我…我错了…',
+      );
+      expect(
+        TtsTextNormalizer.normalizeForNeuralTts(
+          '「竟然是你！？」',
+          language: AudioSpeechLanguage.mandarin,
+        ),
+        '竟然是你！？',
+      );
+    });
   });
 }

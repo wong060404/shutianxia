@@ -56,6 +56,7 @@ class SettingsController extends ChangeNotifier {
   static const _kAudioTtsEngine = 'settings.audioTtsEngine';
   static const _kAudioNarrationMode = 'settings.audioNarrationMode';
   static const _kAudioSpeechLanguage = 'settings.audioSpeechLanguage';
+  static const _kAudioDramaMode = 'settings.audioDramaMode';
   static const _kAudioPlaybackRate = 'settings.audioPlaybackRate';
   static const _kAudioDefaultNarratorPresetId =
       'settings.audioDefaultNarratorPresetId';
@@ -203,6 +204,7 @@ class SettingsController extends ChangeNotifier {
       audioSpeechLanguage: AudioSpeechLanguage.fromName(
         prefs.getString(_kAudioSpeechLanguage),
       ),
+      audioDramaMode: prefs.getBool(_kAudioDramaMode) ?? true,
       audioPlaybackRate: (prefs.getDouble(_kAudioPlaybackRate) ?? 1.0).clamp(
         0.5,
         2.0,
@@ -701,6 +703,7 @@ class SettingsController extends ChangeNotifier {
     TtsEngineType? ttsEngine,
     AudioNarrationMode? narrationMode,
     AudioSpeechLanguage? speechLanguage,
+    bool? dramaMode,
     double? playbackRate,
     String? defaultNarratorPresetId,
     String? defaultDialoguePresetId,
@@ -711,6 +714,7 @@ class SettingsController extends ChangeNotifier {
       audioTtsEngine: ttsEngine,
       audioNarrationMode: narrationMode,
       audioSpeechLanguage: speechLanguage,
+      audioDramaMode: dramaMode,
       audioPlaybackRate: playbackRate,
       audioDefaultNarratorPresetId: defaultNarratorPresetId,
       audioDefaultDialoguePresetId: defaultDialoguePresetId,
@@ -728,6 +732,7 @@ class SettingsController extends ChangeNotifier {
       _kAudioSpeechLanguage,
       _settings.audioSpeechLanguage.name,
     );
+    await prefs.setBool(_kAudioDramaMode, _settings.audioDramaMode);
     await prefs.setDouble(_kAudioPlaybackRate, _settings.audioPlaybackRate);
     await prefs.setString(
       _kAudioDefaultNarratorPresetId,

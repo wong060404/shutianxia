@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../../domain/models/audio_models.dart';
 import '../../domain/services/audiobook_interfaces.dart';
+import '../../domain/services/prosody_planner.dart';
 import '../../domain/services/voice_preset_catalog.dart';
 import '../remote/ai_client.dart';
 
@@ -31,6 +32,7 @@ class CloudOpenAiTtsEngine implements MultiRoleTtsEngine {
   String _model = 'gpt-4o-mini-tts';
   String? _consentedHost;
   AudioSpeechLanguage _speechLanguage = AudioSpeechLanguage.mandarin;
+  bool _dramaMode = true;
 
   void configure({
     required String baseUrl,
@@ -38,12 +40,14 @@ class CloudOpenAiTtsEngine implements MultiRoleTtsEngine {
     required String model,
     required String? consentedHost,
     AudioSpeechLanguage speechLanguage = AudioSpeechLanguage.mandarin,
+    bool dramaMode = true,
   }) {
     _baseUrl = baseUrl.trim();
     _apiKey = apiKey.trim();
     _model = model.trim();
     _consentedHost = consentedHost?.trim().toLowerCase();
     _speechLanguage = speechLanguage;
+    _dramaMode = dramaMode;
   }
 
   /// Resolves the `voice` parameter tailored for providers that use specific
@@ -71,6 +75,7 @@ class CloudOpenAiTtsEngine implements MultiRoleTtsEngine {
     required VoiceRole role,
     String? emotionTag,
     double playbackRate = 1.0,
+    ProsodyProfile? prosody,
   }) async {
     final parsedUri = validateRemoteAiBaseUrl(_baseUrl);
     if (_consentedHost == null ||
@@ -103,18 +108,30 @@ class CloudOpenAiTtsEngine implements MultiRoleTtsEngine {
         ? Uri.parse(baseStr)
         : Uri.parse('$baseStr/audio/speech');
 
+    final effectiveSpeed = prosody != null
+        ? playbackRate.clamp(0.5, 2.0)
+        : (playbackRate * role.speed).clamp(0.5, 2.0);
     final payload = <String, dynamic>{
       'model': _model,
       'input': cleanText,
       'voice': voiceParam,
       'response_format': 'mp3',
-      'speed': (playbackRate * role.speed).clamp(0.5, 2.0),
+      'speed': effectiveSpeed,
     };
-    final includeCantoneseHint =
-        _speechLanguage == AudioSpeechLanguage.cantonese &&
-        _model.toLowerCase().contains('gpt-4o');
-    if (includeCantoneseHint) {
-      payload['instructions'] = '請全程使用自然道地的香港廣東話（粵語）朗讀，發音清晰準確，切勿切換為普通話。';
+
+    final supportsInstructions = _model.toLowerCase().contains('gpt-4o');
+    final effectiveEmotion =
+        prosody?.emotion ?? SpeechEmotion.fromName(emotionTag);
+    final instructions = supportsInstructions
+        ? ProsodyPlanner.buildCloudInstructions(
+            role: role,
+            emotion: effectiveEmotion,
+            speechLanguage: _speechLanguage,
+            dramaMode: _dramaMode || emotionTag != null || prosody != null,
+          )
+        : null;
+    if (instructions != null && instructions.isNotEmpty) {
+      payload['instructions'] = instructions;
     }
 
     Future<http.Response> sendPost(Map<String, dynamic> bodyMap) {
@@ -131,7 +148,7 @@ class CloudOpenAiTtsEngine implements MultiRoleTtsEngine {
     }
 
     var response = await sendPost(payload);
-    if (response.statusCode == 400 && includeCantoneseHint) {
+    if (response.statusCode == 400 && payload.containsKey('instructions')) {
       final fallback = Map<String, dynamic>.from(payload)
         ..remove('instructions');
       response = await sendPost(fallback);

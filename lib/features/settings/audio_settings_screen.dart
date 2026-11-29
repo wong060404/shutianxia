@@ -311,6 +311,111 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
             ),
           ),
           const SizedBox(height: 20),
+          _SectionTitle(title: l10n.audioDramaSectionTitle),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  secondary: Icon(
+                    Icons.theater_comedy_outlined,
+                    color: scheme.primary,
+                  ),
+                  title: Text(l10n.audioDramaModeTitle),
+                  subtitle: Text(l10n.audioDramaModeSubtitle),
+                  value: settings.audioDramaMode,
+                  onChanged: (value) => audioController.setDramaMode(value),
+                ),
+                if (settings.audioDramaMode &&
+                    settings.audioSpeechLanguage ==
+                        AudioSpeechLanguage.mandarin &&
+                    !kokoroStatus.isInstalled &&
+                    settings.audioTtsEngine != TtsEngineType.cloudByok) ...[
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: scheme.secondaryContainer.withValues(
+                          alpha: 0.45,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 18,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  l10n.audioDramaKokoroHintTitle,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            l10n.audioDramaKokoroHintDesc,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          if (kokoroStatus.state ==
+                              KokoroInstallState.downloading) ...[
+                            const SizedBox(height: 10),
+                            LinearProgressIndicator(
+                              value: kokoroStatus.progress.clamp(0.0, 1.0),
+                            ),
+                          ] else if (kokoroStatus.state ==
+                              KokoroInstallState.extracting) ...[
+                            const SizedBox(height: 10),
+                            const LinearProgressIndicator(),
+                          ],
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (kokoroStatus.isBusy)
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      audioController.cancelKokoroDownload(),
+                                  icon: const Icon(Icons.close_rounded),
+                                  label: Text(l10n.audioKokoroCancelButton),
+                                )
+                              else
+                                FilledButton.tonalIcon(
+                                  onPressed: () =>
+                                      audioController.downloadKokoroModel(),
+                                  icon: const Icon(Icons.download_rounded),
+                                  label: Text(
+                                    l10n.audioDramaKokoroDownloadAction,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
           _SectionTitle(title: l10n.audioEngineSectionTitle),
           const SizedBox(height: 8),
           Card(

@@ -2958,6 +2958,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'普通話 AI 語音包（Kokoro v1.1）'**
   String get audioMandarinPackTitle;
+
+  /// No description provided for @audioDramaSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'朗讀演繹風格'**
+  String get audioDramaSectionTitle;
+
+  /// No description provided for @audioDramaModeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'廣播劇風（抑揚頓挫）'**
+  String get audioDramaModeTitle;
+
+  /// No description provided for @audioDramaModeSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'依對白情緒與角色自動調整語調起伏、語速與句段停頓；關閉則恢復平穩朗讀。'**
+  String get audioDramaModeSubtitle;
+
+  /// No description provided for @audioDramaKokoroHintTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'想要更自然的角色聲線？'**
+  String get audioDramaKokoroHintTitle;
+
+  /// No description provided for @audioDramaKokoroHintDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 Kokoro 多角色語音包（約 140 MB），即可享有 8 種獨立聲線與更細膩的廣播劇語調。'**
+  String get audioDramaKokoroHintDesc;
+
+  /// No description provided for @audioDramaKokoroDownloadAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即下載 Kokoro'**
+  String get audioDramaKokoroDownloadAction;
 }
 
 class _AppLocalizationsDelegate

@@ -283,6 +283,7 @@ class AppSettings {
     this.audioTtsEngine = TtsEngineType.iosSystem,
     this.audioNarrationMode = AudioNarrationMode.multiRoleRule,
     this.audioSpeechLanguage = AudioSpeechLanguage.mandarin,
+    this.audioDramaMode = true,
     this.audioPlaybackRate = 1.0,
     this.audioDefaultNarratorPresetId = 'narrator_warm_m',
     this.audioDefaultDialoguePresetId = 'char_heroine_f',
@@ -356,6 +357,7 @@ class AppSettings {
   final TtsEngineType audioTtsEngine;
   final AudioNarrationMode audioNarrationMode;
   final AudioSpeechLanguage audioSpeechLanguage;
+  final bool audioDramaMode;
   final double audioPlaybackRate;
   final String audioDefaultNarratorPresetId;
   final String audioDefaultDialoguePresetId;
@@ -402,6 +404,7 @@ class AppSettings {
     TtsEngineType? audioTtsEngine,
     AudioNarrationMode? audioNarrationMode,
     AudioSpeechLanguage? audioSpeechLanguage,
+    bool? audioDramaMode,
     double? audioPlaybackRate,
     String? audioDefaultNarratorPresetId,
     String? audioDefaultDialoguePresetId,
@@ -464,6 +467,7 @@ class AppSettings {
       audioTtsEngine: audioTtsEngine ?? this.audioTtsEngine,
       audioNarrationMode: audioNarrationMode ?? this.audioNarrationMode,
       audioSpeechLanguage: audioSpeechLanguage ?? this.audioSpeechLanguage,
+      audioDramaMode: audioDramaMode ?? this.audioDramaMode,
       audioPlaybackRate: (audioPlaybackRate ?? this.audioPlaybackRate).clamp(
         0.5,
         2.0,

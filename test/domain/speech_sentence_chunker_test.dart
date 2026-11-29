@@ -149,6 +149,39 @@ void main() {
       expect(segments, hasLength(2));
       expect(segments[0].text, '天色已晚。風聲漸緊。他停下腳步。');
       expect(segments[1].text, '遠處傳來一聲長嘯。');
+      expect(segments[0].endsParagraph, isTrue);
+      expect(segments[1].endsParagraph, isTrue);
+    });
+
+    test('never merges contrasting dialogue emotions and preserves ellipsis/title metadata', () async {
+      const content = '第一章 風雨欲來\n「住手！你真的要這樣做嗎？我以為……」';
+      const chapter = Chapter(
+        id: 'ch_emo',
+        title: '第一章 風雨欲來',
+        content: content,
+      );
+      const analyzer = RuleDialogueAnalyzer();
+      final script = await analyzer.analyze(
+        chapter: chapter,
+        cast: AudiobookCast.defaultCast(),
+      );
+
+      final segments = SpeechSentenceChunker.buildSegments(
+        chapter: chapter,
+        script: script,
+      );
+
+      expect(segments.first.isChapterTitle, isTrue);
+      expect(segments.first.endsParagraph, isTrue);
+
+      final dialogueSegs = segments.where((s) => s.isDialogue).toList();
+      expect(dialogueSegs.length, greaterThanOrEqualTo(3));
+      expect(dialogueSegs[0].text, contains('住手！'));
+      expect(dialogueSegs[0].emotion, SpeechEmotion.excited);
+      expect(dialogueSegs[1].text, contains('這樣做嗎？'));
+      expect(dialogueSegs[1].emotion, SpeechEmotion.question);
+      expect(dialogueSegs[2].text, contains('……'));
+      expect(dialogueSegs[2].emotion, SpeechEmotion.tense);
     });
   });
 }

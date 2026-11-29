@@ -46,6 +46,7 @@ abstract interface class MultiRoleTtsEngine {
     required VoiceRole role,
     String? emotionTag,
     double playbackRate = 1.0,
+    ProsodyProfile? prosody,
   });
 }
 

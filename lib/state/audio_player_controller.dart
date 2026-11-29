@@ -14,6 +14,8 @@ import '../data/remote/ai_client.dart';
 import '../domain/models/audio_models.dart';
 import '../domain/models/book.dart';
 import '../domain/services/audiobook_interfaces.dart';
+import '../domain/services/emotion_cue_analyzer.dart';
+import '../domain/services/prosody_planner.dart';
 import '../domain/services/rule_dialogue_analyzer.dart';
 import '../domain/services/speech_sentence_chunker.dart';
 import '../domain/services/voice_preset_catalog.dart';
@@ -185,6 +187,7 @@ class AudioPlayerController extends ChangeNotifier {
       final s = _settings.settings;
       _state = _state.copyWith(
         speechLanguage: s.audioSpeechLanguage,
+        dramaMode: s.audioDramaMode,
         playbackRate: s.audioPlaybackRate,
         narrationMode: s.audioNarrationMode,
         activeEngine: resolveEffectiveEngine(),
@@ -202,6 +205,66 @@ class AudioPlayerController extends ChangeNotifier {
       _cacheBytes = await _cache.computeTotalCacheBytes();
       _safeNotify();
     } catch (_) {}
+  }
+
+  bool get _isDramaMode =>
+      _settings?.settings.audioDramaMode ?? _state.dramaMode;
+
+  bool _isMultiSpeakerModel(
+    TtsEngineType engineType,
+    AudioSpeechLanguage speechLanguage,
+  ) {
+    if (engineType == TtsEngineType.cloudByok) {
+      return true;
+    }
+    if (engineType == TtsEngineType.localKokoro) {
+      return speechLanguage == AudioSpeechLanguage.mandarin &&
+          _kokoroStatus.isInstalled;
+    }
+    return false;
+  }
+
+  Future<ChapterAudioScript> _analyzeAndAnnotateScript(
+    Book book,
+    Chapter chapter,
+  ) async {
+    final scriptKey = '${book.id}:${chapter.id}';
+    final cached = _chapterScriptCache[scriptKey];
+    if (cached != null) {
+      return cached;
+    }
+    final raw = await _scriptAnalyzer.analyze(
+      chapter: chapter,
+      cast: _activeCast,
+    );
+    final annotated = EmotionCueAnalyzer.annotateScript(
+      chapter: chapter,
+      script: raw,
+    );
+    _chapterScriptCache[scriptKey] = annotated;
+    return annotated;
+  }
+
+  List<SpeechSegment> _buildPlannedSegments({
+    required Chapter chapter,
+    required ChapterAudioScript script,
+    required AudioNarrationMode narrationMode,
+    required TtsEngineType engineType,
+    required AudioSpeechLanguage speechLanguage,
+    required bool dramaMode,
+  }) {
+    final rawSegments = SpeechSentenceChunker.buildSegments(
+      chapter: chapter,
+      script: script,
+      singleVoiceOnly: narrationMode == AudioNarrationMode.singleVoice,
+      narratorRoleId: _activeCast.narratorRoleId,
+    );
+    return ProsodyPlanner.attachProsody(
+      segments: rawSegments,
+      cast: _activeCast,
+      dramaMode: dramaMode,
+      isMultiSpeakerModel: _isMultiSpeakerModel(engineType, speechLanguage),
+    );
   }
 
   /// Resolves which TTS engine is currently active based on user settings and
@@ -241,23 +304,22 @@ class AudioPlayerController extends ChangeNotifier {
     final chapter = book.chapters[safeIndex];
     _activeBook = book;
     _activeCast = _effectiveCastForBook(book);
-    final scriptKey = '${book.id}:${chapter.id}';
-    final cached = _chapterScriptCache[scriptKey];
-    final script =
-        cached ??
-        await _scriptAnalyzer.analyze(chapter: chapter, cast: _activeCast);
-    _chapterScriptCache[scriptKey] = script;
+    final script = await _analyzeAndAnnotateScript(book, chapter);
 
     final narrationMode =
         _settings?.settings.audioNarrationMode ??
         AudioNarrationMode.multiRoleRule;
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
-    _segments = SpeechSentenceChunker.buildSegments(
+    final engineType = resolveEffectiveEngine();
+    final dramaMode = _isDramaMode;
+    _segments = _buildPlannedSegments(
       chapter: chapter,
       script: script,
-      singleVoiceOnly: narrationMode == AudioNarrationMode.singleVoice,
-      narratorRoleId: _activeCast.narratorRoleId,
+      narrationMode: narrationMode,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
+      dramaMode: dramaMode,
     );
 
     _previewScript = script;
@@ -268,9 +330,10 @@ class AudioPlayerController extends ChangeNotifier {
       bookId: book.id,
       chapterIndex: safeIndex,
       totalSegments: _segments.length,
-      activeEngine: resolveEffectiveEngine(),
+      activeEngine: engineType,
       narrationMode: narrationMode,
       speechLanguage: speechLanguage,
+      dramaMode: dramaMode,
       status: _state.isPlaying ? _state.status : AudioPlaybackStatus.idle,
       clearError: true,
     );
@@ -321,22 +384,21 @@ class AudioPlayerController extends ChangeNotifier {
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
     final engineType = resolveEffectiveEngine();
+    final dramaMode = _isDramaMode;
     final playbackRate = _settings?.settings.audioPlaybackRate ?? 1.0;
 
-    final scriptKey = '${book.id}:${chapter.id}';
-    final script =
-        _chapterScriptCache[scriptKey] ??
-        await _scriptAnalyzer.analyze(chapter: chapter, cast: _activeCast);
-    _chapterScriptCache[scriptKey] = script;
+    final script = await _analyzeAndAnnotateScript(book, chapter);
     if (_disposed || generation != _playGeneration) {
       return const AudioActionResult(ok: false);
     }
 
-    final builtSegments = SpeechSentenceChunker.buildSegments(
+    final builtSegments = _buildPlannedSegments(
       chapter: chapter,
       script: script,
-      singleVoiceOnly: narrationMode == AudioNarrationMode.singleVoice,
-      narratorRoleId: _activeCast.narratorRoleId,
+      narrationMode: narrationMode,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
+      dramaMode: dramaMode,
     );
 
     _previewScript = script;
@@ -391,6 +453,7 @@ class AudioPlayerController extends ChangeNotifier {
       activeEngine: engineType,
       narrationMode: narrationMode,
       speechLanguage: speechLanguage,
+      dramaMode: dramaMode,
       totalSegments: builtSegments.length,
       isBuffering: !isFirstClipWarm && !alreadyPlaying,
       clearError: true,
@@ -450,6 +513,27 @@ class AudioPlayerController extends ChangeNotifier {
     return null;
   }
 
+  String _cacheKeyForSegment({
+    required String engineId,
+    required SpeechSegment segment,
+    required VoiceRole role,
+    required TtsEngineType engineType,
+    required AudioSpeechLanguage speechLanguage,
+  }) {
+    final voiceId =
+        role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
+    final voiceScope = engineType == TtsEngineType.cloudByok && _isDramaMode
+        ? '${speechLanguage.name}|$voiceId|drama_${segment.emotion.name}'
+        : '${speechLanguage.name}|$voiceId';
+    return DiskAudioCacheStore.buildCacheKey(
+      engineId: engineId,
+      voiceId: voiceScope,
+      playbackRate: 1.0,
+      pitch: 1.0,
+      text: segment.text,
+    );
+  }
+
   String? _buildInflightClipKey({
     required String bookId,
     required String chapterId,
@@ -462,16 +546,37 @@ class AudioPlayerController extends ChangeNotifier {
     if (engineId == null) {
       return null;
     }
-    final voiceId =
-        role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
-    final key = DiskAudioCacheStore.buildCacheKey(
+    final key = _cacheKeyForSegment(
       engineId: engineId,
-      voiceId: '${speechLanguage.name}|$voiceId',
-      playbackRate: 1.0,
-      pitch: role.pitch,
-      text: segment.text,
+      segment: segment,
+      role: role,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
     );
     return '$bookId:$chapterId:$key';
+  }
+
+  ProsodyProfile _resolveSegmentProsody(
+    int segmentIndex, {
+    required SpeechSegment segment,
+    required VoiceRole role,
+    required TtsEngineType engineType,
+    required AudioSpeechLanguage speechLanguage,
+  }) {
+    final attached = segment.prosody;
+    if (attached != null) {
+      return attached;
+    }
+    final prev = segmentIndex > 0 && segmentIndex - 1 < _segments.length
+        ? _segments[segmentIndex - 1]
+        : null;
+    return ProsodyPlanner.plan(
+      segment: segment,
+      role: role,
+      previousSegment: prev,
+      dramaMode: _isDramaMode,
+      isMultiSpeakerModel: _isMultiSpeakerModel(engineType, speechLanguage),
+    );
   }
 
   String? _lookupMemoryClipPath({
@@ -545,6 +650,14 @@ class AudioPlayerController extends ChangeNotifier {
     final rate = _settings?.settings.audioPlaybackRate ?? _state.playbackRate;
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
+    final dramaMode = _isDramaMode;
+    final prosody = _resolveSegmentProsody(
+      segmentIndex,
+      segment: seg,
+      role: role,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
+    );
     final playbackId = _uuid.v4();
 
     final isWarmHit =
@@ -571,6 +684,7 @@ class AudioPlayerController extends ChangeNotifier {
       playbackRate: rate,
       activeEngine: engineType,
       speechLanguage: speechLanguage,
+      dramaMode: dramaMode,
       isBuffering: showImmediateSpinner,
       clearError: true,
     );
@@ -600,6 +714,10 @@ class AudioPlayerController extends ChangeNotifier {
         final configuredVoiceId = role.type == VoiceRoleType.narrator
             ? _settings?.settings.audioSystemVoiceId
             : null;
+        final effectiveRate = dramaMode
+            ? (rate * prosody.rateMul).clamp(0.5, 2.0)
+            : (rate * role.speed).clamp(0.5, 2.0);
+        final effectivePitch = dramaMode ? prosody.pitchMultiplier : role.pitch;
 
         _activePlaybackId = playbackId;
         await _bridge.speakSystemText(
@@ -608,10 +726,16 @@ class AudioPlayerController extends ChangeNotifier {
           voiceId: configuredVoiceId,
           gender: effectiveGender.name,
           speechLanguage: speechLanguage.name,
-          rate: (rate * role.speed).clamp(0.5, 2.0),
-          pitch: role.pitch,
+          rate: effectiveRate,
+          pitch: effectivePitch,
+          gainDb: prosody.gainDb,
+          leadPauseMs: prosody.leadPauseMs,
+          trailPauseMs: prosody.trailPauseMs,
         );
       } else {
+        final effectiveFileRate = dramaMode
+            ? (rate * prosody.rateMul).clamp(0.5, 2.0)
+            : rate;
         try {
           var clipPath = await _synthesizeOrGetCachedClip(
             book: book,
@@ -620,6 +744,7 @@ class AudioPlayerController extends ChangeNotifier {
             role: role,
             engineType: engineType,
             rate: rate,
+            prosody: prosody,
           );
           _cancelBufferingTimer();
           if (_disposed || generation != _playGeneration) {
@@ -630,7 +755,11 @@ class AudioPlayerController extends ChangeNotifier {
             await _bridge.playAudioFile(
               playbackId: playbackId,
               path: clipPath,
-              rate: rate,
+              rate: effectiveFileRate,
+              pitchCents: prosody.pitchCents,
+              gainDb: prosody.gainDb,
+              leadPauseMs: prosody.leadPauseMs,
+              trailPauseMs: prosody.trailPauseMs,
             );
           } catch (_) {
             // Self-heal if a cached clip was truncated or corrupted on disk:
@@ -657,6 +786,7 @@ class AudioPlayerController extends ChangeNotifier {
               role: role,
               engineType: engineType,
               rate: rate,
+              prosody: prosody,
               forceResynthesize: true,
             );
             if (_disposed || generation != _playGeneration) {
@@ -666,7 +796,11 @@ class AudioPlayerController extends ChangeNotifier {
             await _bridge.playAudioFile(
               playbackId: playbackId,
               path: clipPath,
-              rate: rate,
+              rate: effectiveFileRate,
+              pitchCents: prosody.pitchCents,
+              gainDb: prosody.gainDb,
+              leadPauseMs: prosody.leadPauseMs,
+              trailPauseMs: prosody.trailPauseMs,
             );
           }
         } catch (e) {
@@ -677,6 +811,12 @@ class AudioPlayerController extends ChangeNotifier {
             final effectiveGender = role.gender == VoiceGender.unspecified
                 ? preset.gender
                 : role.gender;
+            final fallbackRate = dramaMode
+                ? (rate * prosody.rateMul).clamp(0.5, 2.0)
+                : (rate * role.speed).clamp(0.5, 2.0);
+            final fallbackPitch = dramaMode
+                ? prosody.pitchMultiplier
+                : role.pitch;
             _state = _state.copyWith(activeEngine: TtsEngineType.iosSystem);
             _activePlaybackId = playbackId;
             await _bridge.speakSystemText(
@@ -685,8 +825,11 @@ class AudioPlayerController extends ChangeNotifier {
               voiceId: null,
               gender: effectiveGender.name,
               speechLanguage: speechLanguage.name,
-              rate: (rate * role.speed).clamp(0.5, 2.0),
-              pitch: role.pitch,
+              rate: fallbackRate,
+              pitch: fallbackPitch,
+              gainDb: prosody.gainDb,
+              leadPauseMs: prosody.leadPauseMs,
+              trailPauseMs: prosody.trailPauseMs,
             );
           } else {
             rethrow;
@@ -746,20 +889,19 @@ class AudioPlayerController extends ChangeNotifier {
     required VoiceRole role,
     required TtsEngineType engineType,
     required double rate,
+    ProsodyProfile? prosody,
     bool forceResynthesize = false,
   }) async {
     final engine = await _prepareNeuralEngine(engineType);
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
-    final voiceId =
-        role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
     const synthRate = 1.0;
-    final key = DiskAudioCacheStore.buildCacheKey(
+    final key = _cacheKeyForSegment(
       engineId: engine.engineId,
-      voiceId: '${speechLanguage.name}|$voiceId',
-      playbackRate: synthRate,
-      pitch: role.pitch,
-      text: segment.text,
+      segment: segment,
+      role: role,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
     );
     final inflightKey = '${book.id}:${chapter.id}:$key';
 
@@ -785,11 +927,15 @@ class AudioPlayerController extends ChangeNotifier {
       }
     }
 
+    final effectiveProsody = prosody ?? segment.prosody;
+    final effectiveEmotionTag = _isDramaMode ? segment.emotionTag : null;
     final future = () async {
       final chunk = await engine.synthesize(
         text: segment.text,
         role: role,
+        emotionTag: effectiveEmotionTag,
         playbackRate: synthRate,
+        prosody: effectiveProsody,
       );
       if (_cache == null) {
         throw StateError('找不到本地音訊快取儲存區。');
@@ -846,6 +992,7 @@ class AudioPlayerController extends ChangeNotifier {
           model: s.audioCloudModel,
           consentedHost: s.audioCloudConsentedHost,
           speechLanguage: s.audioSpeechLanguage,
+          dramaMode: s.audioDramaMode,
         );
       }
       return cloud;
@@ -892,6 +1039,17 @@ class AudioPlayerController extends ChangeNotifier {
     if (nextPath == null) {
       return;
     }
+    final dramaMode = _isDramaMode;
+    final nextProsody = _resolveSegmentProsody(
+      nextIdx,
+      segment: nextSeg,
+      role: nextRole,
+      engineType: engineType,
+      speechLanguage: speechLanguage,
+    );
+    final nextRate = dramaMode
+        ? (_state.playbackRate * nextProsody.rateMul).clamp(0.5, 2.0)
+        : _state.playbackRate;
     final nextPlaybackId = _uuid.v4();
     _queuedPlaybackId = nextPlaybackId;
     _queuedSegmentIndex = nextIdx;
@@ -899,7 +1057,11 @@ class AudioPlayerController extends ChangeNotifier {
       _bridge.queueNextAudioFile(
         playbackId: nextPlaybackId,
         path: nextPath,
-        rate: _state.playbackRate,
+        rate: nextRate,
+        pitchCents: nextProsody.pitchCents,
+        gainDb: nextProsody.gainDb,
+        leadPauseMs: nextProsody.leadPauseMs,
+        trailPauseMs: nextProsody.trailPauseMs,
       ),
     );
   }
@@ -965,6 +1127,7 @@ class AudioPlayerController extends ChangeNotifier {
               role: role,
               engineType: engineType,
               rate: _state.playbackRate,
+              prosody: seg.prosody,
             );
           } catch (_) {
             // Prefetch failure is non-fatal; primary playback surfaces errors.
@@ -987,23 +1150,17 @@ class AudioPlayerController extends ChangeNotifier {
         if (remainingInChapter <= 2 &&
             _state.chapterIndex + 1 < book.chapters.length) {
           final nextChapter = book.chapters[_state.chapterIndex + 1];
-          final nextScriptKey = '${book.id}:${nextChapter.id}';
-          final nextScript =
-              _chapterScriptCache[nextScriptKey] ??
-              await _scriptAnalyzer.analyze(
-                chapter: nextChapter,
-                cast: _activeCast,
-              );
-          _chapterScriptCache[nextScriptKey] = nextScript;
+          final nextScript = await _analyzeAndAnnotateScript(book, nextChapter);
           if (_disposed || generation != _playGeneration) {
             break;
           }
-          final nextSegs = SpeechSentenceChunker.buildSegments(
+          final nextSegs = _buildPlannedSegments(
             chapter: nextChapter,
             script: nextScript,
-            singleVoiceOnly:
-                _state.narrationMode == AudioNarrationMode.singleVoice,
-            narratorRoleId: _activeCast.narratorRoleId,
+            narrationMode: _state.narrationMode,
+            engineType: engineType,
+            speechLanguage: speechLanguage,
+            dramaMode: _isDramaMode,
           );
           for (var i = 0; i < nextSegs.length && i < 2; i++) {
             if (_disposed || generation != _playGeneration) {
@@ -1030,6 +1187,7 @@ class AudioPlayerController extends ChangeNotifier {
                 role: role,
                 engineType: engineType,
                 rate: _state.playbackRate,
+                prosody: seg.prosody,
               );
             } catch (_) {
               break;
@@ -1364,7 +1522,15 @@ class AudioPlayerController extends ChangeNotifier {
     final clamped = rate.clamp(0.5, 2.0);
     await _settings?.updateAudioSettings(playbackRate: clamped);
     _state = _state.copyWith(playbackRate: clamped);
-    await _bridge.setRate(clamped);
+    final activeRateMul = _isDramaMode
+        ? (currentSegment?.prosody?.rateMul ?? 1.0)
+        : 1.0;
+    await _bridge.setRate((clamped * activeRateMul).clamp(0.5, 2.0));
+    if (_state.isPlaying) {
+      _queuedPlaybackId = null;
+      _queuedSegmentIndex = null;
+      _queueNextSegmentIfReady();
+    }
     final book = _activeBook;
     if (book != null &&
         _state.hasActiveSession &&
@@ -1383,6 +1549,36 @@ class AudioPlayerController extends ChangeNotifier {
       );
     }
     _safeNotify();
+  }
+
+  /// Toggles expressive radio-drama narration (`廣播劇風`) on or off.
+  ///
+  /// Recomputes [ProsodyProfile]s in place without invalidating local neural
+  /// WAV caches so switching modes takes effect immediately with zero stutter.
+  Future<void> setDramaMode(bool enabled) async {
+    await _settings?.updateAudioSettings(dramaMode: enabled);
+    final engineType = resolveEffectiveEngine();
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
+    if (_segments.isNotEmpty) {
+      _segments = ProsodyPlanner.attachProsody(
+        segments: _segments,
+        cast: _activeCast,
+        dramaMode: enabled,
+        isMultiSpeakerModel: _isMultiSpeakerModel(engineType, speechLanguage),
+      );
+    }
+    _queuedPlaybackId = null;
+    _queuedSegmentIndex = null;
+    _state = _state.copyWith(dramaMode: enabled);
+    _safeNotify();
+
+    if (_activeBook != null &&
+        _state.isPlaying &&
+        _state.activeSegmentIndex >= 0 &&
+        _state.activeSegmentIndex < _segments.length) {
+      _queueNextSegmentIfReady();
+    }
   }
 
   Future<void> setNarrationMode(AudioNarrationMode mode) async {
@@ -1780,6 +1976,7 @@ class AudioPlayerController extends ChangeNotifier {
       var nextCast = currentCast;
       final roleIdsBySpeaker = <String, String>{};
       final spanUpdates = <int, String>{};
+      final emotionUpdates = <int, String>{};
       var discovered = 0;
 
       for (final item in attributed) {
@@ -1813,20 +2010,24 @@ class AudioPlayerController extends ChangeNotifier {
           roleIdsBySpeaker[item.speaker] = roleId;
         }
         spanUpdates[item.index] = roleId;
+        if (item.emotion != null && item.emotion!.isNotEmpty) {
+          emotionUpdates[item.index] = item.emotion!;
+        }
       }
 
       final newSpans = <DialogueSpan>[];
       for (var i = 0; i < baseScript.spans.length; i++) {
         final orig = baseScript.spans[i];
         final assigned = spanUpdates[i];
-        if (assigned != null) {
+        final aiEmotion = emotionUpdates[i];
+        if (assigned != null || aiEmotion != null) {
           newSpans.add(
             DialogueSpan(
               startCharOffset: orig.startCharOffset,
               endCharOffset: orig.endCharOffset,
-              speakerRoleId: assigned,
-              isDialogue: true,
-              emotionTag: orig.emotionTag,
+              speakerRoleId: assigned ?? orig.speakerRoleId,
+              isDialogue: orig.isDialogue || assigned != null,
+              emotionTag: aiEmotion ?? orig.emotionTag,
             ),
           );
         } else {
@@ -1834,11 +2035,14 @@ class AudioPlayerController extends ChangeNotifier {
         }
       }
 
-      final nextScript = ChapterAudioScript(
-        chapterId: chapter.id,
-        spans: newSpans,
-        analyzedByAi: true,
-        analyzedAt: DateTime.now().toUtc(),
+      final nextScript = EmotionCueAnalyzer.annotateScript(
+        chapter: chapter,
+        script: ChapterAudioScript(
+          chapterId: chapter.id,
+          spans: newSpans,
+          analyzedByAi: true,
+          analyzedAt: DateTime.now().toUtc(),
+        ),
       );
       _chapterScriptCache['${book.id}:${chapter.id}'] = nextScript;
       await _settings?.updateAudioSettings(
@@ -1846,11 +2050,16 @@ class AudioPlayerController extends ChangeNotifier {
       );
       await updateBookCast(book, nextCast);
       _previewScript = nextScript;
-      _segments = SpeechSentenceChunker.buildSegments(
+      final engineType = resolveEffectiveEngine();
+      final speechLanguage =
+          _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
+      _segments = _buildPlannedSegments(
         chapter: chapter,
         script: nextScript,
-        singleVoiceOnly: false,
-        narratorRoleId: nextCast.narratorRoleId,
+        narrationMode: AudioNarrationMode.multiRoleAi,
+        engineType: engineType,
+        speechLanguage: speechLanguage,
+        dramaMode: _isDramaMode,
       );
       _state = _state.copyWith(
         narrationMode: AudioNarrationMode.multiRoleAi,

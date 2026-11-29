@@ -427,6 +427,77 @@ void main() {
       expect(wav.length, 44 + processed.length * 2);
       expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
       expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+
+      // Expressive gainDb shapes whisper softer and angry louder while honoring ceiling.
+      final whisperPcm = SherpaKokoroTtsEngine.postProcessSpeechPcm(
+        samples: raw,
+        sampleRate: sampleRate,
+        gainDb: -4.0,
+      );
+      final angryPcm = SherpaKokoroTtsEngine.postProcessSpeechPcm(
+        samples: raw,
+        sampleRate: sampleRate,
+        gainDb: 1.5,
+      );
+      double measureRms(Float32List samples) {
+        var sq = 0.0;
+        for (final s in samples) {
+          sq += s * s;
+        }
+        return math.sqrt(sq / samples.length);
+      }
+
+      expect(measureRms(whisperPcm), lessThan(rms * 0.72));
+      expect(measureRms(angryPcm), greaterThan(rms * 1.08));
+      expect(
+        angryPcm.reduce((a, b) => a.abs() > b.abs() ? a : b).abs(),
+        lessThanOrEqualTo(0.941),
+      );
+    });
+
+    test('CloudOpenAiTtsEngine sends dramatic emotion instructions for gpt-4o-mini-tts', () async {
+      Map<String, dynamic>? captured;
+      final engine = CloudOpenAiTtsEngine(
+        httpClient: MockClient((request) async {
+          captured = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response.bytes(
+            Uint8List.fromList(List.filled(64, 5)),
+            200,
+            headers: {'content-type': 'audio/mpeg'},
+          );
+        }),
+      );
+      addTearDown(engine.dispose);
+
+      engine.configure(
+        baseUrl: 'https://api.openai.com/v1',
+        apiKey: 'sk-test',
+        model: 'gpt-4o-mini-tts',
+        consentedHost: 'api.openai.com',
+        dramaMode: true,
+      );
+
+      final role = VoicePresetCatalog.byId('char_hero_m').toVoiceRole(
+        roleId: 'hero',
+        roleName: '林墨',
+        type: VoiceRoleType.character,
+      );
+      await engine.synthesize(
+        text: '給我滾出去！',
+        role: role,
+        emotionTag: 'angry',
+        playbackRate: 1.0,
+        prosody: const ProsodyProfile(
+          rateMul: 1.12,
+          pitchCents: 120,
+          emotion: SpeechEmotion.angry,
+          intensity: 1.0,
+        ),
+      );
+
+      expect(captured?['instructions'], contains('林墨'));
+      expect(captured?['instructions'], contains('憤怒'));
+      expect(captured?['speed'], 1.0);
     });
   });
 }

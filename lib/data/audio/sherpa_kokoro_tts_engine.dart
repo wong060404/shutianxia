@@ -58,6 +58,12 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     _preferKokoroForMandarin = preferKokoroForMandarin;
   }
 
+  /// Whether the currently configured neural model provides multiple distinct
+  /// speaker IDs (Kokoro v1.1) vs a single speaker (Chaowen / Cantonese VITS).
+  bool get isCurrentModelMultiSpeaker =>
+      _speechLanguage == AudioSpeechLanguage.mandarin &&
+      _preferKokoroForMandarin;
+
   Future<({SendPort port, bool isMultiSpeaker})> _ensureWorker(
     AudioSpeechLanguage language,
   ) async {
@@ -150,6 +156,7 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     required VoiceRole role,
     String? emotionTag,
     double playbackRate = 1.0,
+    ProsodyProfile? prosody,
   }) async {
     final language = _speechLanguage;
     final normalizedText = TtsTextNormalizer.normalizeForNeuralTts(
@@ -163,12 +170,20 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     final preset = VoicePresetCatalog.resolveForRole(role);
     final worker = await _ensureWorker(language);
     final responsePort = ReceivePort();
+    // When a ProsodyProfile is supplied by AudioPlayerController, playback-side
+    // AVAudioUnitTimePitch applies role/emotion speed & gain so toggling drama
+    // mode reuses cached WAVs without double-scaling speed.
+    final synthSpeed = prosody != null
+        ? playbackRate.clamp(0.5, 2.0)
+        : (playbackRate * role.speed).clamp(0.5, 2.0);
+    final silenceScale = (prosody?.silenceScale ?? 0.15).clamp(0.08, 0.5);
     worker.port.send(
       _KokoroSynthRequest(
         replyPort: responsePort.sendPort,
         text: normalizedText,
         sid: worker.isMultiSpeaker ? preset.kokoroSpeakerId : 0,
-        speed: (playbackRate * role.speed).clamp(0.5, 2.0),
+        speed: synthSpeed,
+        silenceScale: silenceScale,
       ),
     );
 
@@ -203,15 +218,16 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
   /// audiobook playback:
   /// 1. Removes DC offset to eliminate zero-crossing clicks.
   /// 2. Trims excessive leading/trailing VITS silence down to natural narrator
-  ///    breath margins (20 ms lead / 85 ms trail).
+  ///    breath margins (15 ms lead / 55 ms trail).
   /// 3. Normalizes active-speech RMS loudness to broadcast `-16 dBFS` (matching
-  ///    iOS system speech loudness) with a smooth soft-knee peak limiter at
-  ///    `-0.5 dBFS` (`0.94`) to prevent clipping.
+  ///    iOS system speech loudness) with optional relative [gainDb] shaping and
+  ///    a smooth soft-knee peak limiter at `-0.5 dBFS` (`0.94`).
   /// 4. Applies raised-cosine micro-fades (5 ms in / 8 ms out) to eliminate
   ///    inter-segment pops on speakers and AirPods.
   static Float32List postProcessSpeechPcm({
     required Float32List samples,
     required int sampleRate,
+    double gainDb = 0.0,
   }) {
     final n = samples.length;
     if (n == 0) {
@@ -268,13 +284,19 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       }
     }
     const targetRms = 0.1585; // -16.0 dBFS
-    final double gain;
+    final double baseGain;
     if (activeCount > 0) {
       final activeRms = math.sqrt(sumSqActive / activeCount);
-      gain = activeRms > 0.005 ? (targetRms / activeRms).clamp(0.65, 2.8) : 1.0;
+      baseGain = activeRms > 0.005
+          ? (targetRms / activeRms).clamp(0.65, 2.8)
+          : 1.0;
     } else {
-      gain = 1.0;
+      baseGain = 1.0;
     }
+    final dbLinear = gainDb == 0.0
+        ? 1.0
+        : math.pow(10.0, gainDb.clamp(-6.0, 3.0) / 20.0).toDouble();
+    final gain = baseGain * dbLinear;
 
     // 4. Apply gain, soft-knee peak limiter (knee 0.84, ceiling 0.94), and
     //    raised-cosine anti-click micro-fades (5 ms in / 8 ms out).
@@ -313,10 +335,15 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     required Float32List samples,
     required int sampleRate,
     bool postProcess = true,
+    double gainDb = 0.0,
   }) {
     final safeRate = sampleRate > 0 ? sampleRate : 24000;
     final processed = postProcess
-        ? postProcessSpeechPcm(samples: samples, sampleRate: safeRate)
+        ? postProcessSpeechPcm(
+            samples: samples,
+            sampleRate: safeRate,
+            gainDb: gainDb,
+          )
         : samples;
     final numSamples = processed.length;
     final dataByteLength = numSamples * 2;
@@ -392,12 +419,14 @@ class _KokoroSynthRequest {
     required this.text,
     required this.sid,
     required this.speed,
+    this.silenceScale = 0.15,
   });
 
   final SendPort replyPort;
   final String text;
   final int sid;
   final double speed;
+  final double silenceScale;
 }
 
 class _KokoroSynthSuccess {
@@ -489,10 +518,13 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
       return;
     }
     try {
-      final audio = tts!.generate(
+      final audio = tts!.generateWithConfig(
         text: message.text,
-        sid: message.sid,
-        speed: message.speed,
+        config: sherpa.OfflineTtsGenerationConfig(
+          sid: message.sid,
+          speed: message.speed,
+          silenceScale: message.silenceScale,
+        ),
       );
       if (audio.samples.isEmpty || audio.sampleRate <= 0) {
         message.replyPort.send('空音訊輸出');

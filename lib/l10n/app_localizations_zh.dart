@@ -1600,6 +1600,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioMandarinPackTitle => '普通話 AI 語音包（Kokoro v1.1）';
+
+  @override
+  String get audioDramaSectionTitle => '朗讀演繹風格';
+
+  @override
+  String get audioDramaModeTitle => '廣播劇風（抑揚頓挫）';
+
+  @override
+  String get audioDramaModeSubtitle => '依對白情緒與角色自動調整語調起伏、語速與句段停頓；關閉則恢復平穩朗讀。';
+
+  @override
+  String get audioDramaKokoroHintTitle => '想要更自然的角色聲線？';
+
+  @override
+  String get audioDramaKokoroHintDesc =>
+      '下載 Kokoro 多角色語音包（約 140 MB），即可享有 8 種獨立聲線與更細膩的廣播劇語調。';
+
+  @override
+  String get audioDramaKokoroDownloadAction => '立即下載 Kokoro';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -3197,6 +3216,25 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get audioMandarinPackTitle => '普通话 AI 语音包（Kokoro v1.1）';
+
+  @override
+  String get audioDramaSectionTitle => '朗读演绎风格';
+
+  @override
+  String get audioDramaModeTitle => '广播剧风（抑扬顿挫）';
+
+  @override
+  String get audioDramaModeSubtitle => '依对白情绪与角色自动调整语调起伏、语速与句段停顿；关闭则恢复平稳朗读。';
+
+  @override
+  String get audioDramaKokoroHintTitle => '想要更自然的角色声线？';
+
+  @override
+  String get audioDramaKokoroHintDesc =>
+      '下载 Kokoro 多角色语音包（约 140 MB），即可享有 8 种独立声线与更细腻的广播剧语调。';
+
+  @override
+  String get audioDramaKokoroDownloadAction => '立即下载 Kokoro';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4794,4 +4832,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get audioMandarinPackTitle => '普通話 AI 語音包（Kokoro v1.1）';
+
+  @override
+  String get audioDramaSectionTitle => '朗讀演繹風格';
+
+  @override
+  String get audioDramaModeTitle => '廣播劇風（抑揚頓挫）';
+
+  @override
+  String get audioDramaModeSubtitle => '依對白情緒與角色自動調整語調起伏、語速與句段停頓；關閉則恢復平穩朗讀。';
+
+  @override
+  String get audioDramaKokoroHintTitle => '想要更自然的角色聲線？';
+
+  @override
+  String get audioDramaKokoroHintDesc =>
+      '下載 Kokoro 多角色語音包（約 140 MB），即可享有 8 種獨立聲線與更細膩的廣播劇語調。';
+
+  @override
+  String get audioDramaKokoroDownloadAction => '立即下載 Kokoro';
 }

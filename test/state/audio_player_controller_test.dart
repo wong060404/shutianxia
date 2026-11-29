@@ -24,6 +24,8 @@ class _FakeTtsEngine implements MultiRoleTtsEngine {
 
   final List<String> synthesizedTexts = [];
   final List<double> synthesizedRates = [];
+  final List<String?> synthesizedEmotionTags = [];
+  final List<ProsodyProfile?> synthesizedProsodies = [];
   Future<void> Function(String text)? beforeSynthesize;
 
   @override
@@ -32,9 +34,12 @@ class _FakeTtsEngine implements MultiRoleTtsEngine {
     required VoiceRole role,
     String? emotionTag,
     double playbackRate = 1.0,
+    ProsodyProfile? prosody,
   }) async {
     synthesizedTexts.add(text);
     synthesizedRates.add(playbackRate);
+    synthesizedEmotionTags.add(emotionTag);
+    synthesizedProsodies.add(prosody);
     if (beforeSynthesize != null) {
       await beforeSynthesize!(text);
     }
@@ -543,6 +548,134 @@ void main() {
       reason:
           'Prefetched gapless transitions must NEVER flash a loading spinner',
     );
+
+    await audio.stop();
+  });
+
+  test('dramaMode delivers expressive pitch/pauses to bridge, preserves local WAV cache across toggle, and honors AI emotion override', () async {
+    final paths = StoragePaths.forTesting(tempDir);
+    final bundle = _TestMemoryAssetBundle({
+      for (final name in BundledMandarinModelManager.requiredFiles)
+        '${BundledMandarinModelManager.assetPrefix}/$name': Uint8List.fromList(
+          utf8.encode('mock-$name'),
+        ),
+    });
+    final bundledManager = BundledMandarinModelManager(
+      paths: paths,
+      backupControl: const NoOpBackupExclusionControl(),
+      assetBundle: bundle,
+    );
+    final fakeBridge = FakeAudiobookBridge(autoComplete: false);
+    final fakeNeural = _FakeTtsEngine();
+    final mockAiClient = MockClient((request) async {
+      final contentJson = jsonEncode({
+        'r': [
+          {'i': 1, 's': '林墨', 'g': 'male', 'e': 'sad'},
+        ],
+      });
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': contentJson},
+              },
+            ],
+          }),
+        ),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+
+    final container = await AppContainer.create(
+      storagePaths: paths,
+      keyStore: InMemoryAiKeyStore(),
+      backupControl: const NoOpBackupExclusionControl(),
+      audioBridge: fakeBridge,
+      bundledMandarinManager: bundledManager,
+      kokoroEngine: fakeNeural,
+      aiStructurer: AiStructurer(client: mockAiClient),
+    );
+    addTearDown(container.dispose);
+
+    final dramaBook = Book(
+      id: 'book-drama-1',
+      title: '風雲錄',
+      author: '古月',
+      language: 'zh-Hant',
+      source: BookSource.localTxt,
+      sourceName: '本地匯入',
+      license: LicenseClass.userOwned,
+      contentHash: 'hash-drama-1',
+      importedAt: DateTime.utc(2026, 1, 1),
+      chapters: const [
+        Chapter(
+          id: 'c_drama',
+          title: '第一章 怒潮',
+          content: '黑衣人怒喝：「給我滾出去！」\n她輕聲問：「你還好嗎？」',
+        ),
+      ],
+    );
+    await container.libraryController.saveUpdatedBook(dramaBook);
+    final audio = container.audioPlayerController;
+
+    // 1. Default dramaMode == true -> angry dialogue gets non-zero pitch & lead/trail pauses.
+    expect(container.settingsController.settings.audioDramaMode, isTrue);
+    await audio.startListening(book: dramaBook, chapterIndex: 0);
+    // Advance to segment 1 (the angry dialogue 「給我滾出去！」).
+    await audio.jumpToSegment(1);
+    expect(audio.currentSegment?.emotion, SpeechEmotion.angry);
+    expect(fakeBridge.lastPitchCents, isNot(0.0));
+    expect(fakeBridge.lastLeadPauseMs, 120);
+    expect(fakeBridge.lastTrailPauseMs, greaterThanOrEqualTo(650));
+
+    // Wait for rolling prefetch to finish caching all segments in chapter.
+    for (
+      var i = 0;
+      i < 60 && fakeNeural.synthesizedTexts.length < audio.segments.length;
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    final synthCountBeforeToggle = fakeNeural.synthesizedTexts.length;
+
+    // 2. Toggle dramaMode OFF -> neutral prosody (0 pitch, 0 pauses) AND ZERO re-synthesis!
+    await audio.setDramaMode(false);
+    expect(audio.state.dramaMode, isFalse);
+    expect(container.settingsController.settings.audioDramaMode, isFalse);
+    await audio.jumpToSegment(1);
+    expect(fakeBridge.lastPitchCents, 0.0);
+    expect(fakeBridge.lastLeadPauseMs, 0);
+    expect(fakeBridge.lastTrailPauseMs, 0);
+    expect(
+      fakeNeural.synthesizedTexts.length,
+      synthCountBeforeToggle,
+      reason: 'Toggling dramaMode must reuse cached local WAV clips without re-synthesizing',
+    );
+
+    // 3. Re-enable dramaMode on Cantonese iOS system voice -> pitch & postDelay applied.
+    await audio.setDramaMode(true);
+    await audio.setSpeechLanguage(AudioSpeechLanguage.cantonese);
+    await audio.jumpToSegment(1);
+    expect(fakeBridge.lastSpeechLanguage, 'cantonese');
+    expect(fakeBridge.lastSystemPitch, greaterThan(1.0));
+    expect(fakeBridge.lastTrailPauseMs, greaterThanOrEqualTo(650));
+
+    // 4. AI attribution overrides span emotionTag with AI's "sad".
+    await container.settingsController.saveAiConfig(
+      enabled: true,
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini',
+      newApiKey: 'sk-test-ai',
+    );
+    await container.settingsController.grantAiConsentForHost('api.openai.com');
+    final aiRes = await audio.runAiSpeakerAttribution(
+      book: dramaBook,
+      chapterIndex: 0,
+    );
+    expect(aiRes.ok, isTrue);
+    expect(audio.previewScript?.spans[1].emotionTag, 'sad');
 
     await audio.stop();
   });

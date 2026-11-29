@@ -124,12 +124,19 @@ abstract interface class AudiobookBridgeClient {
     String speechLanguage = 'mandarin',
     double rate = 1.0,
     double pitch = 1.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   });
 
   Future<void> playAudioFile({
     required String playbackId,
     required String path,
     double rate = 1.0,
+    double pitchCents = 0.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   });
 
   /// Pre-loads the next cached audio file on the native player so sentence
@@ -138,6 +145,10 @@ abstract interface class AudiobookBridgeClient {
     required String playbackId,
     required String path,
     double rate = 1.0,
+    double pitchCents = 0.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   });
 
   Future<void> pause();
@@ -272,6 +283,9 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
     String speechLanguage = 'mandarin',
     double rate = 1.0,
     double pitch = 1.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   }) async {
     await _method.invokeMethod<void>('speakSystemText', {
       'playbackId': playbackId,
@@ -281,6 +295,9 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
       'speechLanguage': speechLanguage,
       'rate': rate,
       'pitch': pitch,
+      'gainDb': gainDb,
+      'leadPauseMs': leadPauseMs,
+      'trailPauseMs': trailPauseMs,
     });
   }
 
@@ -289,11 +306,19 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
     required String playbackId,
     required String path,
     double rate = 1.0,
+    double pitchCents = 0.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   }) async {
     await _method.invokeMethod<void>('playAudioFile', {
       'playbackId': playbackId,
       'path': path,
       'rate': rate,
+      'pitchCents': pitchCents,
+      'gainDb': gainDb,
+      'leadPauseMs': leadPauseMs,
+      'trailPauseMs': trailPauseMs,
     });
   }
 
@@ -302,6 +327,10 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
     required String playbackId,
     required String path,
     double rate = 1.0,
+    double pitchCents = 0.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   }) async {
     if (!Platform.isIOS) {
       return;
@@ -311,6 +340,10 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
         'playbackId': playbackId,
         'path': path,
         'rate': rate,
+        'pitchCents': pitchCents,
+        'gainDb': gainDb,
+        'leadPauseMs': leadPauseMs,
+        'trailPauseMs': trailPauseMs,
       });
     } on MissingPluginException {
       // Safe no-op on non-iOS hosts.
@@ -398,12 +431,26 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
   final List<String> spokenTexts = [];
   final List<String> playedFilePaths = [];
   final List<String> queuedFilePaths = [];
+  final List<double> playedPitchCents = [];
+  final List<int> playedLeadPauseMs = [];
+  final List<int> playedTrailPauseMs = [];
+  final List<double> spokenPitches = [];
+  final List<int> spokenTrailPauseMs = [];
   String? activePlaybackId;
   String? queuedPlaybackId;
   String? queuedPath;
+  double? queuedPitchCents;
+  double? queuedGainDb;
+  int? queuedLeadPauseMs;
+  int? queuedTrailPauseMs;
   bool paused = false;
   bool stopped = false;
   double currentRate = 1.0;
+  double lastPitchCents = 0.0;
+  double lastGainDb = 0.0;
+  int lastLeadPauseMs = 0;
+  int lastTrailPauseMs = 0;
+  double lastSystemPitch = 1.0;
   String? lastSpeechLanguage;
   String? lastNowPlayingTitle;
   double? lastNowPlayingRate;
@@ -426,8 +473,19 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     if (success && queuedPlaybackId != null && queuedPath != null) {
       final nextId = queuedPlaybackId!;
       final nextPath = queuedPath!;
+      lastPitchCents = queuedPitchCents ?? 0.0;
+      lastGainDb = queuedGainDb ?? 0.0;
+      lastLeadPauseMs = queuedLeadPauseMs ?? 0;
+      lastTrailPauseMs = queuedTrailPauseMs ?? 0;
+      playedPitchCents.add(lastPitchCents);
+      playedLeadPauseMs.add(lastLeadPauseMs);
+      playedTrailPauseMs.add(lastTrailPauseMs);
       queuedPlaybackId = null;
       queuedPath = null;
+      queuedPitchCents = null;
+      queuedGainDb = null;
+      queuedLeadPauseMs = null;
+      queuedTrailPauseMs = null;
       activePlaybackId = nextId;
       playedFilePaths.add(nextPath);
       emitEvent(
@@ -468,6 +526,9 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     String speechLanguage = 'mandarin',
     double rate = 1.0,
     double pitch = 1.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   }) async {
     activePlaybackId = playbackId;
     queuedPlaybackId = null;
@@ -475,8 +536,14 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     paused = false;
     stopped = false;
     currentRate = rate;
+    lastSystemPitch = pitch;
+    lastGainDb = gainDb;
+    lastLeadPauseMs = leadPauseMs;
+    lastTrailPauseMs = trailPauseMs;
     lastSpeechLanguage = speechLanguage;
     spokenTexts.add(text);
+    spokenPitches.add(pitch);
+    spokenTrailPauseMs.add(trailPauseMs);
     if (autoComplete) {
       scheduleMicrotask(() => completeCurrent());
     }
@@ -487,6 +554,10 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     required String playbackId,
     required String path,
     double rate = 1.0,
+    double pitchCents = 0.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   }) async {
     if (simulatePlayFailureOnce) {
       simulatePlayFailureOnce = false;
@@ -498,7 +569,14 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     paused = false;
     stopped = false;
     currentRate = rate;
+    lastPitchCents = pitchCents;
+    lastGainDb = gainDb;
+    lastLeadPauseMs = leadPauseMs;
+    lastTrailPauseMs = trailPauseMs;
     playedFilePaths.add(path);
+    playedPitchCents.add(pitchCents);
+    playedLeadPauseMs.add(leadPauseMs);
+    playedTrailPauseMs.add(trailPauseMs);
     if (autoComplete) {
       scheduleMicrotask(() => completeCurrent());
     }
@@ -509,9 +587,17 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     required String playbackId,
     required String path,
     double rate = 1.0,
+    double pitchCents = 0.0,
+    double gainDb = 0.0,
+    int leadPauseMs = 0,
+    int trailPauseMs = 0,
   }) async {
     queuedPlaybackId = playbackId;
     queuedPath = path;
+    queuedPitchCents = pitchCents;
+    queuedGainDb = gainDb;
+    queuedLeadPauseMs = leadPauseMs;
+    queuedTrailPauseMs = trailPauseMs;
     queuedFilePaths.add(path);
   }
 
@@ -543,6 +629,10 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     activePlaybackId = null;
     queuedPlaybackId = null;
     queuedPath = null;
+    queuedPitchCents = null;
+    queuedGainDb = null;
+    queuedLeadPauseMs = null;
+    queuedTrailPauseMs = null;
   }
 
   @override

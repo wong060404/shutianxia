@@ -741,7 +741,7 @@ class AiStructurer {
   /// Low-token dialogue speaker attribution: sends ONLY quoted dialogue lines
   /// with ~28-char preceding narration context (never full narration prose)
   /// and returns speaker names & inferred gender for each dialogue item.
-  Future<List<({int index, String speaker, String gender})>>
+  Future<List<({int index, String speaker, String gender, String? emotion})>>
   attributeDialogueSpeakers({
     required String baseUrl,
     required String apiKey,
@@ -763,8 +763,8 @@ class AiStructurer {
 
     final capped = items.take(32).toList(growable: false);
     const systemPrompt =
-        '你是中文小說角色辨識員。根據每段對白及其前文短語，判斷說話角色名稱與性別。'
-        '僅輸出合法 JSON：{"r":[{"i":0,"s":"角色名","g":"female|male|neutral"}]}。'
+        '你是中文小說角色與情緒辨識員。根據每段對白及其前文短語，判斷說話角色名稱、性別與語氣情緒。'
+        '僅輸出合法 JSON：{"r":[{"i":0,"s":"角色名","g":"female|male|neutral","e":"neutral|angry|surprised|whisper|sad|laugh|question|cold|excited|tense"}]}。'
         '無法確定角色名時填入「男角」或「女角」。嚴禁改寫或輸出正文。';
 
     final userPayload = jsonEncode({
@@ -803,7 +803,8 @@ class AiStructurer {
     }
 
     final validIndices = capped.map((e) => e.index).toSet();
-    final results = <({int index, String speaker, String gender})>[];
+    final results =
+        <({int index, String speaker, String gender, String? emotion})>[];
     for (final entry in rawList) {
       if (entry is! Map) continue;
       final idx = entry['i'] is int
@@ -812,6 +813,9 @@ class AiStructurer {
       final speaker = ((entry['s'] ?? entry['speaker']) as String? ?? '')
           .trim();
       final genderRaw = ((entry['g'] ?? entry['gender']) as String? ?? '')
+          .toLowerCase()
+          .trim();
+      final emotionRaw = ((entry['e'] ?? entry['emotion']) as String? ?? '')
           .toLowerCase()
           .trim();
       if (idx != null && validIndices.contains(idx) && speaker.isNotEmpty) {
@@ -823,7 +827,15 @@ class AiStructurer {
           'male' || 'm' || '男' => 'male',
           _ => 'neutral',
         };
-        results.add((index: idx, speaker: safeSpeaker, gender: gender));
+        final emotion = emotionRaw.isEmpty || emotionRaw == 'neutral'
+            ? null
+            : emotionRaw;
+        results.add((
+          index: idx,
+          speaker: safeSpeaker,
+          gender: gender,
+          emotion: emotion,
+        ));
       }
     }
     return results;

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 
 /// Whether the user was last reading text or listening to multi-role audio.
@@ -41,6 +43,134 @@ enum VoiceGender {
       _ => VoiceGender.unspecified,
     };
   }
+}
+
+/// Dramatic vocal emotion inferred from literary dialogue cues and punctuation.
+enum SpeechEmotion {
+  neutral,
+  angry,
+  surprised,
+  whisper,
+  sad,
+  laugh,
+  question,
+  cold,
+  excited,
+  tense;
+
+  static SpeechEmotion fromName(String? value) {
+    if (value == null || value.isEmpty) {
+      return SpeechEmotion.neutral;
+    }
+    return switch (value.trim().toLowerCase()) {
+      'angry' || '怒' || '憤怒' || '愤怒' => SpeechEmotion.angry,
+      'surprised' || '驚' || '驚訝' || '惊讶' => SpeechEmotion.surprised,
+      'whisper' || '低語' || '低语' || '輕聲' || '轻声' => SpeechEmotion.whisper,
+      'sad' || '悲' || '悲傷' || '悲伤' || '嘆息' || '叹息' => SpeechEmotion.sad,
+      'laugh' || '笑' || '歡笑' || '欢笑' || '愉悅' || '愉悦' => SpeechEmotion.laugh,
+      'question' || '問' || '疑問' || '疑问' => SpeechEmotion.question,
+      'cold' || '冷' || '冷漠' || '淡漠' => SpeechEmotion.cold,
+      'excited' || '激動' || '激动' || '感嘆' || '感叹' => SpeechEmotion.excited,
+      'tense' || '緊張' || '紧张' || '急促' => SpeechEmotion.tense,
+      _ => SpeechEmotion.neutral,
+    };
+  }
+}
+
+/// Unified expressive prosody instructions applied across offline neural TTS,
+/// native iOS `AVAudioEngine` / `AVSpeechSynthesizer`, and Cloud BYOK engines.
+@immutable
+class ProsodyProfile {
+  const ProsodyProfile({
+    this.rateMul = 1.0,
+    this.pitchCents = 0.0,
+    this.leadPauseMs = 0,
+    this.trailPauseMs = 0,
+    this.gainDb = 0.0,
+    this.silenceScale = 0.15,
+    this.emotion = SpeechEmotion.neutral,
+    this.intensity = 0.0,
+  });
+
+  static const ProsodyProfile neutral = ProsodyProfile();
+
+  /// Multiplicative speed modifier applied atop user playback rate.
+  final double rateMul;
+
+  /// Pitch shift in musical cents (`100` cents = 1 semitone, clamped to ±400).
+  final double pitchCents;
+
+  /// Leading breath/transition silence scheduled before playback (ms).
+  final int leadPauseMs;
+
+  /// Trailing sentence/paragraph cadence pause scheduled after playback (ms).
+  final int trailPauseMs;
+
+  /// Relative loudness shaping in decibels (e.g., `-4.0` for whisper, `+1.5` angry).
+  final double gainDb;
+
+  /// Intra-sentence pause scale passed to `sherpa_onnx` `OfflineTtsGenerationConfig`.
+  final double silenceScale;
+
+  final SpeechEmotion emotion;
+
+  /// Emotional intensity in `[0.0, 1.0]`.
+  final double intensity;
+
+  /// Converts [pitchCents] into an `AVSpeechUtterance.pitchMultiplier` factor.
+  double get pitchMultiplier =>
+      math.pow(2.0, pitchCents / 1200.0).toDouble().clamp(0.75, 1.35);
+
+  /// Converts [gainDb] into a linear amplitude gain multiplier.
+  double get linearGain =>
+      math.pow(10.0, gainDb / 20.0).toDouble().clamp(0.4, 1.4);
+
+  ProsodyProfile copyWith({
+    double? rateMul,
+    double? pitchCents,
+    int? leadPauseMs,
+    int? trailPauseMs,
+    double? gainDb,
+    double? silenceScale,
+    SpeechEmotion? emotion,
+    double? intensity,
+  }) {
+    return ProsodyProfile(
+      rateMul: rateMul ?? this.rateMul,
+      pitchCents: pitchCents ?? this.pitchCents,
+      leadPauseMs: leadPauseMs ?? this.leadPauseMs,
+      trailPauseMs: trailPauseMs ?? this.trailPauseMs,
+      gainDb: gainDb ?? this.gainDb,
+      silenceScale: silenceScale ?? this.silenceScale,
+      emotion: emotion ?? this.emotion,
+      intensity: intensity ?? this.intensity,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ProsodyProfile &&
+        other.rateMul == rateMul &&
+        other.pitchCents == pitchCents &&
+        other.leadPauseMs == leadPauseMs &&
+        other.trailPauseMs == trailPauseMs &&
+        other.gainDb == gainDb &&
+        other.silenceScale == silenceScale &&
+        other.emotion == emotion &&
+        other.intensity == intensity;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    rateMul,
+    pitchCents,
+    leadPauseMs,
+    trailPauseMs,
+    gainDb,
+    silenceScale,
+    emotion,
+    intensity,
+  );
 }
 
 /// Playback lifecycle status reserved for the future audiobook controller.
@@ -445,6 +575,11 @@ class SpeechSegment {
     required this.speakerRoleId,
     required this.isDialogue,
     required this.text,
+    this.emotion = SpeechEmotion.neutral,
+    this.intensity = 0.0,
+    this.prosody,
+    this.endsParagraph = false,
+    this.isChapterTitle = false,
   });
 
   final int segmentIndex;
@@ -453,9 +588,45 @@ class SpeechSegment {
   final String speakerRoleId;
   final bool isDialogue;
   final String text;
+  final SpeechEmotion emotion;
+  final double intensity;
+  final ProsodyProfile? prosody;
+  final bool endsParagraph;
+  final bool isChapterTitle;
+
+  String? get emotionTag =>
+      emotion == SpeechEmotion.neutral ? null : emotion.name;
 
   bool containsOffset(int charOffset) =>
       charOffset >= startCharOffset && charOffset < endCharOffset;
+
+  SpeechSegment copyWith({
+    int? segmentIndex,
+    int? startCharOffset,
+    int? endCharOffset,
+    String? speakerRoleId,
+    bool? isDialogue,
+    String? text,
+    SpeechEmotion? emotion,
+    double? intensity,
+    ProsodyProfile? prosody,
+    bool? endsParagraph,
+    bool? isChapterTitle,
+  }) {
+    return SpeechSegment(
+      segmentIndex: segmentIndex ?? this.segmentIndex,
+      startCharOffset: startCharOffset ?? this.startCharOffset,
+      endCharOffset: endCharOffset ?? this.endCharOffset,
+      speakerRoleId: speakerRoleId ?? this.speakerRoleId,
+      isDialogue: isDialogue ?? this.isDialogue,
+      text: text ?? this.text,
+      emotion: emotion ?? this.emotion,
+      intensity: intensity ?? this.intensity,
+      prosody: prosody ?? this.prosody,
+      endsParagraph: endsParagraph ?? this.endsParagraph,
+      isChapterTitle: isChapterTitle ?? this.isChapterTitle,
+    );
+  }
 }
 
 /// Selectable spoken Chinese dialect for audiobook playback.
@@ -488,6 +659,7 @@ class AudioPlaybackState {
     this.activeEngine = TtsEngineType.iosSystem,
     this.narrationMode = AudioNarrationMode.multiRoleRule,
     this.speechLanguage = AudioSpeechLanguage.mandarin,
+    this.dramaMode = true,
     this.sleepTimerMode = SleepTimerMode.off,
     this.sleepRemainingSeconds = 0,
     this.isBuffering = false,
@@ -507,6 +679,7 @@ class AudioPlaybackState {
   final TtsEngineType activeEngine;
   final AudioNarrationMode narrationMode;
   final AudioSpeechLanguage speechLanguage;
+  final bool dramaMode;
   final SleepTimerMode sleepTimerMode;
   final int sleepRemainingSeconds;
   final bool isBuffering;
@@ -538,6 +711,7 @@ class AudioPlaybackState {
     TtsEngineType? activeEngine,
     AudioNarrationMode? narrationMode,
     AudioSpeechLanguage? speechLanguage,
+    bool? dramaMode,
     SleepTimerMode? sleepTimerMode,
     int? sleepRemainingSeconds,
     bool? isBuffering,
@@ -562,6 +736,7 @@ class AudioPlaybackState {
       activeEngine: activeEngine ?? this.activeEngine,
       narrationMode: narrationMode ?? this.narrationMode,
       speechLanguage: speechLanguage ?? this.speechLanguage,
+      dramaMode: dramaMode ?? this.dramaMode,
       sleepTimerMode: sleepTimerMode ?? this.sleepTimerMode,
       sleepRemainingSeconds:
           sleepRemainingSeconds ?? this.sleepRemainingSeconds,

@@ -5,8 +5,11 @@ import UIKit
 
 /// Native iOS audiobook engine bridging:
 /// - `AVAudioSession` background playback + interruption / headphone-unplug handling
-/// - `AVSpeechSynthesizer` zero-download Chinese speech synthesis with live word offsets
-/// - `AVAudioPlayer` variable-rate local WAV/MP3 playback (for Kokoro & Cloud TTS clips)
+/// - `AVSpeechSynthesizer` zero-download Chinese speech synthesis with live word offsets,
+///   expressive pitch, volume, and pre/post utterance cadence delays
+/// - `AVAudioEngine` + `AVAudioPlayerNode` + `AVAudioUnitTimePitch` real-time
+///   pitch-shifted, variable-rate, pause-scheduled playback (with automatic
+///   `AVAudioPlayer` fallback if engine startup ever fails)
 /// - `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` for Lock Screen & AirPods controls
 final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate, FlutterStreamHandler {
   static let methodChannelName = "app.shutianxia/audiobook"
@@ -14,9 +17,37 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
   private static var shared: AudiobookBridge?
 
+  private struct PreparedEngineClip {
+    let playbackId: String
+    let path: String
+    let audioFile: AVAudioFile
+    let rate: Double
+    let pitchCents: Double
+    let gainDb: Double
+    let leadPauseMs: Int
+    let trailPauseMs: Int
+  }
+
   private let synthesizer = AVSpeechSynthesizer()
+
+  // Primary AVAudioEngine + TimePitch graph for expressive neural/cloud clips.
+  private let audioEngine = AVAudioEngine()
+  private let playerNode = AVAudioPlayerNode()
+  private let timePitch = AVAudioUnitTimePitch()
+  private var engineGraphAttached = false
+  private var connectedFormat: AVAudioFormat?
+  private var engineModeActive = false
+  private var enginePaused = false
+  private var engineGeneration: Int = 0
+  private var activeEngineClipDuration: Double = 0
+  private var activeEngineClipStartedAt: Date?
+  private var activeEngineRate: Double = 1.0
+  private var preparedNextClip: PreparedEngineClip?
+
+  // Proven AVAudioPlayer fallback path if AVAudioEngine fails to start.
   private var audioPlayer: AVAudioPlayer?
   private var queuedAudioPlayer: AVAudioPlayer?
+
   private var queuedFilePlaybackId: String?
   private var queuedFilePath: String?
   private let queuePrepQueue = DispatchQueue(
@@ -62,6 +93,12 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       selector: #selector(handleRouteChange(_:)),
       name: AVAudioSession.routeChangeNotification,
       object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleEngineConfigChange(_:)),
+      name: .AVAudioEngineConfigurationChange,
+      object: audioEngine
     )
   }
 
@@ -114,6 +151,9 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       let speechLanguage = (args["speechLanguage"] as? String) ?? "mandarin"
       let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 1.0
       let pitch = (args["pitch"] as? NSNumber)?.doubleValue ?? 1.0
+      let gainDb = (args["gainDb"] as? NSNumber)?.doubleValue ?? 0.0
+      let leadPauseMs = (args["leadPauseMs"] as? NSNumber)?.intValue ?? 0
+      let trailPauseMs = (args["trailPauseMs"] as? NSNumber)?.intValue ?? 0
       speakSystemText(
         playbackId: playbackId,
         text: text,
@@ -121,7 +161,10 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         gender: gender,
         speechLanguage: speechLanguage,
         rate: rate,
-        pitch: pitch
+        pitch: pitch,
+        gainDb: gainDb,
+        leadPauseMs: leadPauseMs,
+        trailPauseMs: trailPauseMs
       )
       result(true)
     case "playAudioFile":
@@ -132,8 +175,20 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       }
       let playbackId = (args["playbackId"] as? String) ?? UUID().uuidString
       let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 1.0
+      let pitchCents = (args["pitchCents"] as? NSNumber)?.doubleValue ?? 0.0
+      let gainDb = (args["gainDb"] as? NSNumber)?.doubleValue ?? 0.0
+      let leadPauseMs = (args["leadPauseMs"] as? NSNumber)?.intValue ?? 0
+      let trailPauseMs = (args["trailPauseMs"] as? NSNumber)?.intValue ?? 0
       do {
-        try playAudioFile(playbackId: playbackId, path: path, rate: rate)
+        try playAudioFile(
+          playbackId: playbackId,
+          path: path,
+          rate: rate,
+          pitchCents: pitchCents,
+          gainDb: gainDb,
+          leadPauseMs: leadPauseMs,
+          trailPauseMs: trailPauseMs
+        )
         result(true)
       } catch {
         result(FlutterError(code: "AUDIO_PLAY_ERROR", message: error.localizedDescription, details: path))
@@ -146,7 +201,19 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         return
       }
       let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 1.0
-      queueNextAudioFile(playbackId: playbackId, path: path, rate: rate)
+      let pitchCents = (args["pitchCents"] as? NSNumber)?.doubleValue ?? 0.0
+      let gainDb = (args["gainDb"] as? NSNumber)?.doubleValue ?? 0.0
+      let leadPauseMs = (args["leadPauseMs"] as? NSNumber)?.intValue ?? 0
+      let trailPauseMs = (args["trailPauseMs"] as? NSNumber)?.intValue ?? 0
+      queueNextAudioFile(
+        playbackId: playbackId,
+        path: path,
+        rate: rate,
+        pitchCents: pitchCents,
+        gainDb: gainDb,
+        leadPauseMs: leadPauseMs,
+        trailPauseMs: trailPauseMs
+      )
       result(true)
     case "pause":
       pausePlayback()
@@ -275,6 +342,11 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       pausePlayback()
       emit(["type": "remote", "command": "pause"])
     }
+  }
+
+  @objc private func handleEngineConfigChange(_ notification: Notification) {
+    // Hardware route/sample-rate changed; mark format stale so next start/resume reconnects cleanly.
+    connectedFormat = nil
   }
 
   // MARK: - iOS System Voices (AVSpeechSynthesizer)
@@ -439,7 +511,10 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     gender: String,
     speechLanguage: String,
     rate: Double,
-    pitch: Double
+    pitch: Double,
+    gainDb: Double,
+    leadPauseMs: Int,
+    trailPauseMs: Int
   ) {
     activateAudioSession()
     configureRemoteCommandsIfNeeded()
@@ -454,7 +529,12 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     )
     utterance.rate = mapLogicalRateToAvSpeech(rate)
     utterance.pitchMultiplier = Float(min(max(pitch, 0.75), 1.35))
-    utterance.postUtteranceDelay = 0.08
+    let linearVol = pow(10.0, min(max(gainDb, -6.0), 0.0) / 20.0)
+    utterance.volume = Float(min(max(linearVol, 0.45), 1.0))
+    utterance.preUtteranceDelay = max(0.0, Double(min(leadPauseMs, 1500)) / 1000.0)
+    utterance.postUtteranceDelay = trailPauseMs > 0
+      ? Double(min(trailPauseMs, 2000)) / 1000.0
+      : 0.08
     activeSystemUtteranceId = playbackId
     activeSystemUtterance = utterance
     if wasSynthesizerActive {
@@ -505,19 +585,205 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     activeSystemUtterance = nil
   }
 
-  // MARK: - File Playback (Kokoro WAV & Cloud BYOK MP3/WAV)
+  // MARK: - Expressive File Playback (AVAudioEngine + TimePitch with AVAudioPlayer Fallback)
 
-  private func playAudioFile(playbackId: String, path: String, rate: Double) throws {
+  private func ensureEngineGraph(for format: AVAudioFormat) throws {
+    if !engineGraphAttached {
+      audioEngine.attach(playerNode)
+      audioEngine.attach(timePitch)
+      engineGraphAttached = true
+    }
+    let formatChanged = connectedFormat == nil
+      || connectedFormat!.sampleRate != format.sampleRate
+      || connectedFormat!.channelCount != format.channelCount
+    if formatChanged {
+      if audioEngine.isRunning {
+        playerNode.stop()
+        audioEngine.stop()
+      }
+      audioEngine.disconnectNodeOutput(playerNode)
+      audioEngine.disconnectNodeOutput(timePitch)
+      audioEngine.connect(playerNode, to: timePitch, format: format)
+      audioEngine.connect(timePitch, to: audioEngine.mainMixerNode, format: format)
+      connectedFormat = format
+    }
+    if !audioEngine.isRunning {
+      audioEngine.prepare()
+      try audioEngine.start()
+    }
+  }
+
+  private func makeSilenceBuffer(format: AVAudioFormat, durationMs: Int) -> AVAudioPCMBuffer? {
+    let clampedMs = min(max(durationMs, 0), 2000)
+    guard clampedMs > 0 else { return nil }
+    let frameCount = AVAudioFrameCount(format.sampleRate * (Double(clampedMs) / 1000.0))
+    guard frameCount > 0,
+          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else {
+      return nil
+    }
+    buffer.frameLength = frameCount
+    if let floatChannels = buffer.floatChannelData {
+      let chCount = Int(format.channelCount)
+      let byteCount = Int(frameCount) * MemoryLayout<Float>.size
+      for ch in 0..<chCount {
+        memset(floatChannels[ch], 0, byteCount)
+      }
+    }
+    return buffer
+  }
+
+  private func linearGain(forDb gainDb: Double) -> Float {
+    let clamped = min(max(gainDb, -6.0), 3.0)
+    return Float(pow(10.0, clamped / 20.0))
+  }
+
+  private func scheduleClipOnEngine(_ clip: PreparedEngineClip) throws {
+    let format = clip.audioFile.processingFormat
+    try ensureEngineGraph(for: format)
+
+    engineGeneration += 1
+    let gen = engineGeneration
+
+    playerNode.stop()
+    let clampedRate = Float(min(max(clip.rate, 0.5), 2.0))
+    let clampedPitch = Float(min(max(clip.pitchCents, -400.0), 400.0))
+    timePitch.rate = clampedRate
+    timePitch.pitch = clampedPitch
+    playerNode.volume = linearGain(forDb: clip.gainDb)
+
+    let hasTrail = clip.trailPauseMs > 0
+    if let leadBuffer = makeSilenceBuffer(format: format, durationMs: clip.leadPauseMs) {
+      playerNode.scheduleBuffer(leadBuffer, at: nil, options: [])
+    }
+
+    if hasTrail, let trailBuffer = makeSilenceBuffer(format: format, durationMs: clip.trailPauseMs) {
+      playerNode.scheduleFile(clip.audioFile, at: nil)
+      playerNode.scheduleBuffer(
+        trailBuffer,
+        at: nil,
+        options: [],
+        completionCallbackType: .dataPlayedBack
+      ) { [weak self] _ in
+        DispatchQueue.main.async {
+          self?.handleEngineClipFinished(playbackId: clip.playbackId, generation: gen)
+        }
+      }
+    } else {
+      playerNode.scheduleFile(
+        clip.audioFile,
+        at: nil,
+        completionCallbackType: .dataPlayedBack
+      ) { [weak self] _ in
+        DispatchQueue.main.async {
+          self?.handleEngineClipFinished(playbackId: clip.playbackId, generation: gen)
+        }
+      }
+    }
+
+    playerNode.play()
+    engineModeActive = true
+    enginePaused = false
+    activeFilePlaybackId = clip.playbackId
+    activeEngineRate = Double(clampedRate)
+    let fileDuration = Double(clip.audioFile.length) / max(format.sampleRate, 1.0)
+    activeEngineClipDuration = fileDuration
+    activeEngineClipStartedAt = Date()
+
+    syncNowPlayingMetrics(
+      isPlaying: true,
+      rate: Double(clampedRate),
+      duration: fileDuration,
+      elapsed: 0.0
+    )
+  }
+
+  private func handleEngineClipFinished(playbackId: String, generation: Int) {
+    guard engineModeActive,
+          generation == engineGeneration,
+          activeFilePlaybackId == playbackId else {
+      return
+    }
+    if let next = preparedNextClip, next.playbackId == queuedFilePlaybackId {
+      preparedNextClip = nil
+      queuedFilePlaybackId = nil
+      queuedFilePath = nil
+      do {
+        try scheduleClipOnEngine(next)
+        emit([
+          "type": "queuedStarted",
+          "playbackId": next.playbackId,
+          "previousPlaybackId": playbackId,
+        ])
+        return
+      } catch {
+        // If engine transition failed unexpectedly, emit completed so Dart retries cleanly.
+      }
+    }
+    engineModeActive = false
+    enginePaused = false
+    activeFilePlaybackId = nil
+    emit(["type": "completed", "playbackId": playbackId, "success": true])
+  }
+
+  private func playAudioFile(
+    playbackId: String,
+    path: String,
+    rate: Double,
+    pitchCents: Double,
+    gainDb: Double,
+    leadPauseMs: Int,
+    trailPauseMs: Int
+  ) throws {
     activateAudioSession()
     configureRemoteCommandsIfNeeded()
     stopPlayback(clearNowPlaying: false)
 
     let url = URL(fileURLWithPath: path)
+    do {
+      let audioFile = try AVAudioFile(forReading: url)
+      guard audioFile.length > 0 else {
+        throw NSError(
+          domain: "app.shutianxia.audiobook",
+          code: -2,
+          userInfo: [NSLocalizedDescriptionKey: "空白音訊檔案。"]
+        )
+      }
+      let clip = PreparedEngineClip(
+        playbackId: playbackId,
+        path: path,
+        audioFile: audioFile,
+        rate: rate,
+        pitchCents: pitchCents,
+        gainDb: gainDb,
+        leadPauseMs: leadPauseMs,
+        trailPauseMs: trailPauseMs
+      )
+      try scheduleClipOnEngine(clip)
+      return
+    } catch {
+      // Automatic fallback to proven AVAudioPlayer if AVAudioEngine fails.
+      teardownEnginePlayback()
+      try playAudioFileFallback(
+        playbackId: playbackId,
+        url: url,
+        rate: rate,
+        gainDb: gainDb
+      )
+    }
+  }
+
+  private func playAudioFileFallback(
+    playbackId: String,
+    url: URL,
+    rate: Double,
+    gainDb: Double
+  ) throws {
     let player = try AVAudioPlayer(contentsOf: url)
     player.delegate = self
     player.enableRate = true
     let clampedRate = Float(min(max(rate, 0.5), 2.0))
     player.rate = clampedRate
+    player.volume = min(linearGain(forDb: gainDb), 1.0)
     guard player.prepareToPlay(), player.play() else {
       throw NSError(
         domain: "app.shutianxia.audiobook",
@@ -525,6 +791,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         userInfo: [NSLocalizedDescriptionKey: "無法啟動音訊播放裝置。"]
       )
     }
+    engineModeActive = false
     activeFilePlaybackId = playbackId
     audioPlayer = player
     syncNowPlayingMetrics(
@@ -535,8 +802,64 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     )
   }
 
-  private func queueNextAudioFile(playbackId: String, path: String, rate: Double) {
+  private func queueNextAudioFile(
+    playbackId: String,
+    path: String,
+    rate: Double,
+    pitchCents: Double,
+    gainDb: Double,
+    leadPauseMs: Int,
+    trailPauseMs: Int
+  ) {
     let clampedRate = Float(min(max(rate, 0.5), 2.0))
+    if engineModeActive {
+      if let existing = preparedNextClip,
+         existing.playbackId == playbackId,
+         existing.path == path {
+        preparedNextClip = PreparedEngineClip(
+          playbackId: playbackId,
+          path: path,
+          audioFile: existing.audioFile,
+          rate: rate,
+          pitchCents: pitchCents,
+          gainDb: gainDb,
+          leadPauseMs: leadPauseMs,
+          trailPauseMs: trailPauseMs
+        )
+        return
+      }
+      preparedNextClip = nil
+      queuedFilePlaybackId = playbackId
+      queuedFilePath = path
+      let url = URL(fileURLWithPath: path)
+      queuePrepQueue.async { [weak self] in
+        guard let nextFile = try? AVAudioFile(forReading: url), nextFile.length > 0 else {
+          return
+        }
+        let prepared = PreparedEngineClip(
+          playbackId: playbackId,
+          path: path,
+          audioFile: nextFile,
+          rate: rate,
+          pitchCents: pitchCents,
+          gainDb: gainDb,
+          leadPauseMs: leadPauseMs,
+          trailPauseMs: trailPauseMs
+        )
+        DispatchQueue.main.async { [weak self] in
+          guard let self = self,
+                self.engineModeActive,
+                self.queuedFilePlaybackId == playbackId,
+                self.queuedFilePath == path else {
+            return
+          }
+          self.preparedNextClip = prepared
+        }
+      }
+      return
+    }
+
+    // Fallback AVAudioPlayer pre-queueing path.
     if queuedFilePlaybackId == playbackId &&
        queuedFilePath == path,
        let existing = queuedAudioPlayer {
@@ -556,6 +879,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       }
       nextPlayer.enableRate = true
       nextPlayer.rate = clampedRate
+      nextPlayer.volume = min(self?.linearGain(forDb: gainDb) ?? 1.0, 1.0)
       guard nextPlayer.prepareToPlay() else {
         return
       }
@@ -617,6 +941,16 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     ])
   }
 
+  private func teardownEnginePlayback() {
+    engineGeneration += 1
+    preparedNextClip = nil
+    if engineGraphAttached {
+      playerNode.stop()
+    }
+    engineModeActive = false
+    enginePaused = false
+  }
+
   private func syncNowPlayingMetrics(
     isPlaying: Bool,
     rate: Double,
@@ -642,6 +976,17 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     if synthesizer.isSpeaking {
       synthesizer.pauseSpeaking(at: .immediate)
     }
+    if engineModeActive && playerNode.isPlaying {
+      playerNode.pause()
+      enginePaused = true
+      let elapsed = activeEngineClipStartedAt.map { Date().timeIntervalSince($0) * activeEngineRate } ?? 0
+      syncNowPlayingMetrics(
+        isPlaying: false,
+        rate: activeEngineRate,
+        duration: activeEngineClipDuration,
+        elapsed: min(elapsed, activeEngineClipDuration)
+      )
+    }
     if let player = audioPlayer, player.isPlaying {
       player.pause()
       syncNowPlayingMetrics(
@@ -657,6 +1002,36 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     activateAudioSession()
     if synthesizer.isPaused {
       return synthesizer.continueSpeaking()
+    }
+    if engineModeActive {
+      guard connectedFormat != nil else {
+        teardownEnginePlayback()
+        return false
+      }
+      if let rate = rate {
+        let clamped = Float(min(max(rate, 0.5), 2.0))
+        timePitch.rate = clamped
+        activeEngineRate = Double(clamped)
+      }
+      if !audioEngine.isRunning {
+        do {
+          try audioEngine.start()
+        } catch {
+          teardownEnginePlayback()
+          return false
+        }
+      }
+      if !playerNode.isPlaying {
+        playerNode.play()
+        enginePaused = false
+        syncNowPlayingMetrics(
+          isPlaying: true,
+          rate: activeEngineRate,
+          duration: activeEngineClipDuration,
+          elapsed: nil
+        )
+      }
+      return true
     }
     if let player = audioPlayer {
       if let rate = rate {
@@ -683,6 +1058,17 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
   private func applyRate(_ rate: Double) {
     let clamped = Float(min(max(rate, 0.5), 2.0))
+    if engineModeActive {
+      timePitch.rate = clamped
+      activeEngineRate = Double(clamped)
+      syncNowPlayingMetrics(
+        isPlaying: playerNode.isPlaying,
+        rate: Double(clamped),
+        duration: activeEngineClipDuration,
+        elapsed: nil
+      )
+      return
+    }
     queuedAudioPlayer?.rate = clamped
     if let player = audioPlayer {
       player.rate = clamped
@@ -701,6 +1087,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     activeFilePlaybackId = nil
     queuedFilePlaybackId = nil
     queuedFilePath = nil
+    teardownEnginePlayback()
     if let queued = queuedAudioPlayer {
       queued.delegate = nil
       queued.stop()
@@ -715,6 +1102,9 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       audioPlayer = nil
     }
     if clearNowPlaying {
+      if audioEngine.isRunning {
+        audioEngine.stop()
+      }
       audioSessionActive = false
       MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }

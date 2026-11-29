@@ -1,5 +1,6 @@
 import '../models/audio_models.dart';
 import '../models/book.dart';
+import 'emotion_cue_analyzer.dart';
 
 /// Pure-Dart sentence chunker converting speaker-annotated [ChapterAudioScript]
 /// spans into speakable [SpeechSegment]s capped at [maxSegmentChars] characters
@@ -13,6 +14,10 @@ class SpeechSentenceChunker {
 
   static final RegExp _hasSpeakableContent = RegExp(
     r'[\u4e00-\u9fff\u3400-\u4dbfA-Za-z0-9]',
+  );
+
+  static final RegExp _chapterHeadingPattern = RegExp(
+    r'^(?:第[零一二三四五六七八九十百千萬两兩0-9]+[章回節节卷部篇集]|序章|楔子|尾聲|尾声|番外)',
   );
 
   static const Set<int> _hardDelimiters = {
@@ -73,6 +78,7 @@ class SpeechSentenceChunker {
 
     final segments = <SpeechSegment>[];
     final safeMax = maxSegmentChars.clamp(24, 240);
+    final normalizedTitle = chapter.title.trim();
 
     for (final span in spans) {
       final spanStart = span.startCharOffset.clamp(0, content.length);
@@ -84,6 +90,9 @@ class SpeechSentenceChunker {
           ? narratorRoleId
           : span.speakerRoleId;
       final isDialogue = !singleVoiceOnly && span.isDialogue;
+      final spanEmotion = isDialogue
+          ? SpeechEmotion.fromName(span.emotionTag)
+          : SpeechEmotion.neutral;
 
       var cursor = spanStart;
       while (cursor < spanEnd) {
@@ -98,10 +107,23 @@ class SpeechSentenceChunker {
         final remaining = spanEnd - cursor;
         int cutEnd;
         if (remaining <= safeMax) {
-          cutEnd = _findFluentHardBreak(content, cursor, spanEnd, safeMax);
+          cutEnd = _findFluentHardBreak(
+            content,
+            cursor,
+            spanEnd,
+            safeMax,
+            respectEmotionBoundaries: isDialogue,
+          );
         } else {
           final windowEnd = cursor + safeMax;
-          cutEnd = _findBestBreak(content, cursor, windowEnd, spanEnd, safeMax);
+          cutEnd = _findBestBreak(
+            content,
+            cursor,
+            windowEnd,
+            spanEnd,
+            safeMax,
+            respectEmotionBoundaries: isDialogue,
+          );
         }
         if (cutEnd <= cursor) {
           cutEnd = (cursor + safeMax).clamp(cursor + 1, spanEnd);
@@ -116,6 +138,22 @@ class SpeechSentenceChunker {
         if (trimmedEnd > cursor) {
           final slice = content.substring(cursor, trimmedEnd);
           if (_hasSpeakableContent.hasMatch(slice)) {
+            final endsParagraph = _isFollowedByParagraphBreak(
+              content,
+              trimmedEnd,
+            );
+            final isTitle =
+                segments.isEmpty &&
+                !isDialogue &&
+                endsParagraph &&
+                slice.length <= 40 &&
+                ((normalizedTitle.isNotEmpty && slice == normalizedTitle) ||
+                    _chapterHeadingPattern.hasMatch(slice));
+            final cue = EmotionCueAnalyzer.analyzeSentence(
+              slice,
+              isDialogue: isDialogue,
+              spanEmotion: spanEmotion,
+            );
             segments.add(
               SpeechSegment(
                 segmentIndex: segments.length,
@@ -124,6 +162,10 @@ class SpeechSentenceChunker {
                 speakerRoleId: effectiveRole,
                 isDialogue: isDialogue,
                 text: slice,
+                emotion: cue.emotion,
+                intensity: cue.intensity,
+                endsParagraph: endsParagraph,
+                isChapterTitle: isTitle,
               ),
             );
           }
@@ -154,14 +196,24 @@ class SpeechSentenceChunker {
 
   /// Finds a natural sentence break, merging tiny consecutive same-paragraph
   /// sentences up to [safeMax] so neural TTS speaks fluently without choppy
-  /// per-clause restarts. Always stops at newlines (`\n`).
+  /// per-clause restarts. Always stops at newlines (`\n`) and never merges
+  /// sentences with contrasting punctuation emotions in dialogue.
   static int _findFluentHardBreak(
     String text,
     int start,
     int limit,
-    int safeMax,
-  ) {
+    int safeMax, {
+    bool respectEmotionBoundaries = false,
+  }) {
     var bestEnd = _findFirstHardBreak(text, start, limit);
+    if (respectEmotionBoundaries && bestEnd < limit) {
+      final firstEmotion = EmotionCueAnalyzer.analyzePunctuation(
+        text.substring(start, bestEnd),
+      ).emotion;
+      if (firstEmotion != SpeechEmotion.neutral) {
+        return bestEnd;
+      }
+    }
     while (bestEnd < limit) {
       // Never merge across paragraph/line breaks.
       if (bestEnd > start && text.codeUnitAt(bestEnd - 1) == 0x0A) {
@@ -174,6 +226,17 @@ class SpeechSentenceChunker {
       if (nextEnd <= bestEnd || nextEnd - start > safeMax) {
         break;
       }
+      if (respectEmotionBoundaries) {
+        final prevEmotion = EmotionCueAnalyzer.analyzePunctuation(
+          text.substring(start, bestEnd),
+        ).emotion;
+        final nextEmotion = EmotionCueAnalyzer.analyzePunctuation(
+          text.substring(bestEnd, nextEnd),
+        ).emotion;
+        if (prevEmotion != nextEmotion) {
+          break;
+        }
+      }
       bestEnd = nextEnd;
     }
     return bestEnd;
@@ -184,10 +247,31 @@ class SpeechSentenceChunker {
       final code = text.codeUnitAt(i);
       if (_hardDelimiters.contains(code)) {
         var end = i + 1;
+        // Consume consecutive punctuation runs (e.g. ！？, ！！, ...).
+        while (end < limit &&
+            _hardDelimiters.contains(text.codeUnitAt(end)) &&
+            text.codeUnitAt(end) != 0x0A) {
+          end++;
+        }
         while (end < limit && _closingQuotes.contains(text.codeUnitAt(end))) {
           end++;
         }
         return end;
+      }
+      // Treat ellipsis (`……` / `…`) or em-dash (`——`) followed by speakable
+      // text or end-of-span as a natural dramatic break while keeping the
+      // punctuation attached to the clause tail.
+      if (code == 0x2026 || code == 0x2014) {
+        var end = i + 1;
+        while (end < limit && text.codeUnitAt(end) == code) {
+          end++;
+        }
+        while (end < limit && _closingQuotes.contains(text.codeUnitAt(end))) {
+          end++;
+        }
+        if (end - start >= 4) {
+          return end;
+        }
       }
     }
     return limit;
@@ -198,10 +282,17 @@ class SpeechSentenceChunker {
     int start,
     int windowEnd,
     int spanEnd,
-    int safeMax,
-  ) {
+    int safeMax, {
+    bool respectEmotionBoundaries = false,
+  }) {
     final safeLimit = windowEnd.clamp(start, spanEnd);
-    final hardFirst = _findFluentHardBreak(text, start, safeLimit, safeMax);
+    final hardFirst = _findFluentHardBreak(
+      text,
+      start,
+      safeLimit,
+      safeMax,
+      respectEmotionBoundaries: respectEmotionBoundaries,
+    );
     if (hardFirst < safeLimit) {
       return hardFirst;
     }
@@ -218,6 +309,22 @@ class SpeechSentenceChunker {
       }
     }
     return safeLimit;
+  }
+
+  static bool _isFollowedByParagraphBreak(String content, int index) {
+    var cursor = index;
+    while (cursor < content.length) {
+      final code = content.codeUnitAt(cursor);
+      if (code == 0x0A) {
+        return true;
+      }
+      if (code == 0x20 || code == 0x0D || code == 0x09 || code == 0x3000) {
+        cursor++;
+        continue;
+      }
+      return false;
+    }
+    return true;
   }
 
   static bool _isWhitespace(int code) =>

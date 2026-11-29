@@ -61,6 +61,8 @@ class TtsTextNormalizer {
   static final RegExp _closeParen = RegExp(r'[）)]');
   static final RegExp _ellipsisRuns = RegExp(r'…{2,}|\.{3,}|。{2,}');
   static final RegExp _emDashRuns = RegExp(r'—{2,}|-{2,}');
+  static final RegExp _multiExclam = RegExp(r'[！!]{2,}');
+  static final RegExp _multiQuestion = RegExp(r'[？?]{2,}');
   static final RegExp _newlineWhitespace = RegExp(r'[\r\n\t]+');
   static final RegExp _multiSpaces = RegExp(r' {2,}');
   static final RegExp _duplicateSoftPunct = RegExp(r'[，,、]{2,}');
@@ -94,9 +96,12 @@ class TtsTextNormalizer {
     out = out.replaceAll(_openParen, '，').replaceAll(_closeParen, '，');
     // Strip decorative quotes and non-spoken symbols that trigger OOV warnings.
     out = out.replaceAll(_decorativeSymbols, '');
-    // Normalize repeated ellipses and dashes into single model-supported tokens.
+    // Normalize repeated ellipses, dashes, and dramatic punctuation into
+    // clean model-supported tokens so VITS/Kokoro phonemizers inflect properly.
     out = out.replaceAll(_ellipsisRuns, '…');
     out = out.replaceAll(_emDashRuns, '—');
+    out = out.replaceAll(_multiExclam, '！');
+    out = out.replaceAll(_multiQuestion, '？');
     // Turn internal line breaks into soft pauses and collapse whitespace.
     out = out.replaceAll(_newlineWhitespace, '，');
     out = out.replaceAll(_multiSpaces, ' ');

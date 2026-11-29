@@ -475,5 +475,11 @@
   "audioLanguageHintSystem": "普通话使用 App 内置独立离线 AI 模型，广东话支持内建语音与离线包，完全独立于手机 iOS 系统语言。",
   "audioCantonesePackTitle": "广东话 AI 语音包（VITS Xiaomai）",
   "audioCantonesePackNotInstalled": "广东话包（VITS Xiaomai）尚未下载（约 103 MB）",
-  "audioMandarinPackTitle": "普通话 AI 语音包（Kokoro v1.1）"
+  "audioMandarinPackTitle": "普通话 AI 语音包（Kokoro v1.1）",
+  "audioDramaSectionTitle": "朗读演绎风格",
+  "audioDramaModeTitle": "广播剧风（抑扬顿挫）",
+  "audioDramaModeSubtitle": "依对白情绪与角色自动调整语调起伏、语速与句段停顿；关闭则恢复平稳朗读。",
+  "audioDramaKokoroHintTitle": "想要更自然的角色声线？",
+  "audioDramaKokoroHintDesc": "下载 Kokoro 多角色语音包（约 140 MB），即可享有 8 种独立声线与更细腻的广播剧语调。",
+  "audioDramaKokoroDownloadAction": "立即下载 Kokoro"
 }
