@@ -54,6 +54,7 @@ class ReaderScreen extends StatefulWidget {
 
 class _ReaderScreenState extends State<ReaderScreen>
     with WidgetsBindingObserver {
+  static const double _ambientTopHeight = 28.0;
   static const double _topChromeHeight = 52.0;
   static const double _progressStripHeight = 26.0;
   static const double _bottomChromeHeight = 96.0;
@@ -1058,11 +1059,13 @@ class _ReaderScreenState extends State<ReaderScreen>
             builder: (context, constraints) {
               final pageWidth = (constraints.maxWidth - horizontalMargin * 2)
                   .clamp(80.0, double.infinity);
+              final double ambientTopHeight = settings.readerShowStatusBar
+                  ? _ambientTopHeight
+                  : 8.0;
               final viewportHeight =
                   constraints.maxHeight -
-                  _topChromeHeight -
-                  _progressStripHeight -
-                  _bottomChromeHeight;
+                  ambientTopHeight -
+                  _progressStripHeight;
               final pageHeight = (viewportHeight - 24).clamp(
                 80.0,
                 double.infinity,
@@ -1125,7 +1128,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                     child: Column(
                       children: [
                         SizedBox(
-                          height: _topChromeHeight,
+                          height: ambientTopHeight,
                           child:
                               (!_chromeVisible && settings.readerShowStatusBar)
                               ? MediaQuery.withClampedTextScaling(
@@ -1133,9 +1136,9 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   child: Padding(
                                     padding: EdgeInsets.fromLTRB(
                                       horizontalMargin,
-                                      14,
+                                      4,
                                       horizontalMargin,
-                                      6,
+                                      2,
                                     ),
                                     child: Align(
                                       alignment: Alignment.bottomLeft,
@@ -1280,7 +1283,6 @@ class _ReaderScreenState extends State<ReaderScreen>
                             ),
                           ),
                         ),
-                        const SizedBox(height: _bottomChromeHeight),
                       ],
                     ),
                   ),
@@ -1303,7 +1305,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                     Positioned(
                       left: 16,
                       right: 16,
-                      bottom: _bottomChromeHeight + 14,
+                      bottom: _chromeVisible ? _bottomChromeHeight + 14 : 32,
                       child: Center(
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: 1.15,
@@ -1411,7 +1413,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                     Positioned(
                       left: 16,
                       right: 16,
-                      bottom: _chromeVisible ? _bottomChromeHeight + 14 : 24,
+                      bottom: _chromeVisible ? _bottomChromeHeight + 14 : 32,
                       child: Center(
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: 1.15,
