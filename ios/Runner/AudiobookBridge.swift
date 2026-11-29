@@ -154,14 +154,19 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   private func activateAudioSession() {
     let session = AVAudioSession.sharedInstance()
     do {
-      try session.setCategory(
-        .playback,
-        mode: .spokenAudio,
-        options: [.allowBluetoothA2DP, .allowAirPlay]
-      )
+      if session.category != .playback || session.mode != .spokenAudio {
+        try session.setCategory(
+          .playback,
+          mode: .spokenAudio,
+          options: [.allowBluetoothA2DP, .allowAirPlay]
+        )
+      }
       try session.setActive(true)
     } catch {
-      emit(["type": "error", "message": "音訊工作階段啟動失敗：\(error.localizedDescription)"])
+      // Only surface session activation errors if category itself cannot be configured.
+      if session.category != .playback {
+        emit(["type": "error", "message": "音訊工作階段啟動失敗：\(error.localizedDescription)"])
+      }
     }
   }
 
@@ -324,15 +329,26 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
        Self.isCantoneseLocale(explicit.language) == wantCantonese {
       return explicit
     }
-    let allZhVoices = AVSpeechSynthesisVoice.speechVoices().filter {
-      let lower = $0.language.lowercased()
-      return lower.hasPrefix("zh") || lower.hasPrefix("yue")
+
+    var poolById: [String: AVSpeechSynthesisVoice] = [:]
+    for v in AVSpeechSynthesisVoice.speechVoices() {
+      let lower = v.language.lowercased()
+      guard lower.hasPrefix("zh") || lower.hasPrefix("yue") else { continue }
+      if Self.isCantoneseLocale(v.language) == wantCantonese {
+        poolById[v.identifier] = v
+      }
     }
-    // Strictly isolate dialects so Mandarin and Cantonese never cross-fallback
-    // when the iOS device language differs from the user's chosen speech dialect.
-    let dialectVoices = allZhVoices.filter {
-      Self.isCantoneseLocale($0.language) == wantCantonese
+    // Always seed built-in dialect voices into the pool so Traditional iOS devices
+    // (zh-TW / zh-HK) still resolve standard zh-CN Putonghua and zh-HK Cantonese.
+    let seedCodes = wantCantonese ? ["zh-HK", "yue-HK"] : ["zh-CN", "zh-TW"]
+    for code in seedCodes {
+      if let builtin = AVSpeechSynthesisVoice(language: code),
+         Self.isCantoneseLocale(builtin.language) == wantCantonese {
+        poolById[builtin.identifier] = builtin
+      }
     }
+
+    let dialectVoices = Array(poolById.values)
     let targetGender: AVSpeechSynthesisVoiceGender?
     if gender == "female" {
       targetGender = .female
@@ -341,15 +357,8 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     } else {
       targetGender = nil
     }
-    let matching = dialectVoices.filter { v in
-      if let g = targetGender {
-        return v.gender == g
-      }
-      return true
-    }.sorted { lhs, rhs in
-      if lhs.quality != rhs.quality {
-        return lhs.quality.rawValue > rhs.quality.rawValue
-      }
+
+    let sortByDialect: (AVSpeechSynthesisVoice, AVSpeechSynthesisVoice) -> Bool = { lhs, rhs in
       if !wantCantonese {
         let lhsCn = lhs.language.lowercased().hasPrefix("zh-cn")
         let rhsCn = rhs.language.lowercased().hasPrefix("zh-cn")
@@ -363,10 +372,24 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
           return lhsHk
         }
       }
+      if lhs.quality != rhs.quality {
+        return lhs.quality.rawValue > rhs.quality.rawValue
+      }
       return lhs.language < rhs.language
     }
-    if let best = matching.first ?? dialectVoices.first {
+
+    let genderMatched = dialectVoices.filter { v in
+      if let g = targetGender {
+        return v.gender == g
+      }
+      return true
+    }.sorted(by: sortByDialect)
+
+    if let best = genderMatched.first {
       return best
+    }
+    if let fallback = dialectVoices.sorted(by: sortByDialect).first {
+      return fallback
     }
     if wantCantonese {
       return AVSpeechSynthesisVoice(language: "zh-HK")
@@ -395,6 +418,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   ) {
     activateAudioSession()
     configureRemoteCommandsIfNeeded()
+    let wasSynthesizerActive = synthesizer.isSpeaking || synthesizer.isPaused
     stopPlayback(clearNowPlaying: false)
 
     let utterance = AVSpeechUtterance(string: text)
@@ -408,7 +432,17 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     utterance.postUtteranceDelay = 0.08
     activeSystemUtteranceId = playbackId
     activeSystemUtterance = utterance
-    synthesizer.speak(utterance)
+    if wasSynthesizerActive {
+      // Allow AVSpeechSynthesizer teardown to complete cleanly before enqueuing
+      // the next utterance when switching languages live.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+        guard let self = self,
+              self.activeSystemUtterance === utterance else { return }
+        self.synthesizer.speak(utterance)
+      }
+    } else {
+      synthesizer.speak(utterance)
+    }
   }
 
   func speechSynthesizer(

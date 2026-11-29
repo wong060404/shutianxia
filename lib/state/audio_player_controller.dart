@@ -162,6 +162,15 @@ class AudioPlayerController extends ChangeNotifier {
         }
       } catch (_) {}
     }
+    if (_settings != null && !_state.hasActiveSession) {
+      final s = _settings.settings;
+      _state = _state.copyWith(
+        speechLanguage: s.audioSpeechLanguage,
+        playbackRate: s.audioPlaybackRate,
+        narrationMode: s.audioNarrationMode,
+        activeEngine: resolveEffectiveEngine(),
+      );
+    }
     await refreshCacheSize();
     _safeNotify();
   }
@@ -428,14 +437,9 @@ class AudioPlayerController extends ChangeNotifier {
         final effectiveGender = role.gender == VoiceGender.unspecified
             ? preset.gender
             : role.gender;
-        final configuredVoiceId =
-            _settings?.settings.audioNarrationMode ==
-                    AudioNarrationMode.singleVoice &&
-                role.type == VoiceRoleType.narrator
+        final configuredVoiceId = role.type == VoiceRoleType.narrator
             ? _settings?.settings.audioSystemVoiceId
-            : (role.type == VoiceRoleType.narrator
-                  ? _settings?.settings.audioSystemVoiceId
-                  : null);
+            : null;
 
         await _bridge.speakSystemText(
           playbackId: playbackId,
@@ -447,32 +451,54 @@ class AudioPlayerController extends ChangeNotifier {
           pitch: role.pitch,
         );
       } else {
-        final clipPath = await _synthesizeOrGetCachedClip(
-          book: book,
-          chapter: chapter,
-          segment: seg,
-          role: role,
-          engineType: engineType,
-          rate: rate,
-        );
-        if (_disposed || generation != _playGeneration) {
-          return const AudioActionResult(ok: false);
+        try {
+          final clipPath = await _synthesizeOrGetCachedClip(
+            book: book,
+            chapter: chapter,
+            segment: seg,
+            role: role,
+            engineType: engineType,
+            rate: rate,
+          );
+          if (_disposed || generation != _playGeneration) {
+            return const AudioActionResult(ok: false);
+          }
+          await _bridge.playAudioFile(
+            playbackId: playbackId,
+            path: clipPath,
+            rate: rate,
+          );
+          unawaited(
+            _prefetchUpcoming(
+              book,
+              chapter,
+              segmentIndex,
+              engineType,
+              rate,
+              generation,
+            ),
+          );
+        } catch (e) {
+          if (engineType == TtsEngineType.localKokoro) {
+            // If offline neural pack encounters a runtime issue, continue with
+            // built-in bilingual iosSystem so the audio bar never drops out.
+            final effectiveGender = role.gender == VoiceGender.unspecified
+                ? preset.gender
+                : role.gender;
+            _state = _state.copyWith(activeEngine: TtsEngineType.iosSystem);
+            await _bridge.speakSystemText(
+              playbackId: playbackId,
+              text: seg.text,
+              voiceId: null,
+              gender: effectiveGender.name,
+              speechLanguage: speechLanguage.name,
+              rate: (rate * role.speed).clamp(0.5, 2.0),
+              pitch: role.pitch,
+            );
+          } else {
+            rethrow;
+          }
         }
-        await _bridge.playAudioFile(
-          playbackId: playbackId,
-          path: clipPath,
-          rate: rate,
-        );
-        unawaited(
-          _prefetchUpcoming(
-            book,
-            chapter,
-            segmentIndex,
-            engineType,
-            rate,
-            generation,
-          ),
-        );
       }
 
       if (_disposed || generation != _playGeneration) {
@@ -915,9 +941,20 @@ class AudioPlayerController extends ChangeNotifier {
   Future<void> setSpeechLanguage(AudioSpeechLanguage language) async {
     final currentLang =
         _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
-    if (currentLang == language && _state.speechLanguage == language) {
+    if (currentLang == language &&
+        _state.speechLanguage == language &&
+        _state.status != AudioPlaybackStatus.error) {
       return;
     }
+    final activeBook = _activeBook;
+    final hadSession =
+        activeBook != null &&
+        (_state.hasActiveSession || _state.status == AudioPlaybackStatus.error);
+    final wasPlayingOrPreparing =
+        _state.isPlaying ||
+        _state.isPreparing ||
+        _state.status == AudioPlaybackStatus.error;
+
     await _settings?.updateAudioSettings(
       speechLanguage: language,
       clearSystemVoiceId: currentLang != language,
@@ -926,25 +963,35 @@ class AudioPlayerController extends ChangeNotifier {
     _state = _state.copyWith(
       speechLanguage: language,
       activeEngine: effectiveEngine,
+      clearError: true,
     );
-    if (_activeBook != null && _state.hasActiveSession) {
-      if (_state.isPlaying) {
-        await startListening(
-          book: _activeBook!,
-          chapterIndex: _state.chapterIndex,
-          charOffset: _state.charOffset,
-        );
-      } else {
-        await pause();
-        _state = _state.copyWith(
-          speechLanguage: language,
-          activeEngine: effectiveEngine,
-        );
-        _safeNotify();
-      }
+    if (!hadSession) {
+      _safeNotify();
       return;
     }
-    _safeNotify();
+
+    if (wasPlayingOrPreparing) {
+      _safeNotify();
+      await startListening(
+        book: activeBook,
+        chapterIndex: _state.chapterIndex,
+        charOffset: _state.charOffset,
+      );
+    } else {
+      // Clear stale native utterance so tapping Play next synthesizes in the
+      // newly selected dialect instead of resuming the old paused voice.
+      _playGeneration++;
+      _activePlaybackId = null;
+      await _bridge.stop();
+      _state = _state.copyWith(
+        status: AudioPlaybackStatus.paused,
+        speechLanguage: language,
+        activeEngine: effectiveEngine,
+        isBuffering: false,
+        clearError: true,
+      );
+      _safeNotify();
+    }
   }
 
   void setSleepTimer(SleepTimerMode mode) {

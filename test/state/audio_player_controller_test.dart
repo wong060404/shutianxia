@@ -247,6 +247,17 @@ void main() {
     await audio.setSpeechLanguage(AudioSpeechLanguage.mandarin);
     expect(audio.state.speechLanguage, AudioSpeechLanguage.mandarin);
     expect(fakeBridge.lastSpeechLanguage, 'mandarin');
+
+    // Pausing -> switching to Cantonese -> resuming re-synthesizes Cantonese instead of stale Mandarin.
+    await audio.pause();
+    expect(audio.state.isPaused, isTrue);
+    await audio.setSpeechLanguage(AudioSpeechLanguage.cantonese);
+    expect(audio.state.hasActiveSession, isTrue);
+    expect(audio.state.isPaused, isTrue);
+    await audio.togglePlayPause();
+    expect(audio.state.isPlaying, isTrue);
+    expect(fakeBridge.lastSpeechLanguage, 'cantonese');
+
     await audio.stop();
   });
 

@@ -376,17 +376,26 @@ class _AudioTabScreenState extends State<AudioTabScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      ActionChip(
+                      ChoiceChip(
                         avatar: const Icon(Icons.translate_rounded, size: 18),
-                        label: Text(
-                          state.speechLanguage == AudioSpeechLanguage.cantonese
-                              ? l10n.audioLanguageCantonese
-                              : l10n.audioLanguageMandarin,
+                        showCheckmark: false,
+                        label: Text(l10n.audioLanguageMandarin),
+                        selected:
+                            state.speechLanguage ==
+                            AudioSpeechLanguage.mandarin,
+                        onSelected: (_) => controller.setSpeechLanguage(
+                          AudioSpeechLanguage.mandarin,
                         ),
-                        onPressed: () => controller.setSpeechLanguage(
-                          state.speechLanguage == AudioSpeechLanguage.cantonese
-                              ? AudioSpeechLanguage.mandarin
-                              : AudioSpeechLanguage.cantonese,
+                      ),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.translate_rounded, size: 18),
+                        showCheckmark: false,
+                        label: Text(l10n.audioLanguageCantonese),
+                        selected:
+                            state.speechLanguage ==
+                            AudioSpeechLanguage.cantonese,
+                        onSelected: (_) => controller.setSpeechLanguage(
+                          AudioSpeechLanguage.cantonese,
                         ),
                       ),
                       ActionChip(

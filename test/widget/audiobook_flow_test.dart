@@ -318,6 +318,48 @@ void main() {
         expect(container.audioPlayerController.state.isPlaying, isTrue);
         expect(find.byIcon(Icons.stop_circle_outlined), findsWidgets);
 
+        // Switch live from Mandarin -> Cantonese -> Mandarin via floating pill ChoiceChips.
+        final cantonesePill = find.widgetWithText(ChoiceChip, '廣東話');
+        final mandarinPill = find.widgetWithText(ChoiceChip, '普通話');
+        expect(cantonesePill, findsOneWidget);
+        expect(mandarinPill, findsOneWidget);
+
+        await tester.tap(cantonesePill);
+        await tester.pump();
+        for (
+          var i = 0;
+          i < 30 &&
+              (bridge.lastSpeechLanguage != 'cantonese' ||
+                  !container.audioPlayerController.state.isPlaying);
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        expect(container.audioPlayerController.state.hasActiveSession, isTrue);
+        expect(bridge.lastSpeechLanguage, 'cantonese');
+        expect(find.byIcon(Icons.stop_circle_outlined), findsWidgets);
+
+        await tester.tap(mandarinPill);
+        await tester.pump();
+        for (
+          var i = 0;
+          i < 30 &&
+              (bridge.lastSpeechLanguage != 'mandarin' ||
+                  !container.audioPlayerController.state.isPlaying);
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        expect(container.audioPlayerController.state.hasActiveSession, isTrue);
+        expect(bridge.lastSpeechLanguage, 'mandarin');
+        expect(find.byIcon(Icons.stop_circle_outlined), findsWidgets);
+
         // Complete all segments in Chapter 0 -> audio advances to Chapter 1
         // and ReaderScreen automatically syncs to Chapter 1.
         await tester.runAsync(() async {

@@ -1492,7 +1492,8 @@ class _ReaderScreenState extends State<ReaderScreen>
                   if (audioController != null &&
                       audioState != null &&
                       audioState.bookId == book.id &&
-                      audioState.hasActiveSession)
+                      (audioState.hasActiveSession ||
+                          audioState.status == AudioPlaybackStatus.error))
                     Positioned(
                       left: 16,
                       right: 16,
@@ -1513,7 +1514,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                               ),
                             ),
                             child: Wrap(
-                              spacing: 2,
+                              spacing: 4,
                               runSpacing: 2,
                               alignment: WrapAlignment.center,
                               crossAxisAlignment: WrapCrossAlignment.center,
@@ -1539,20 +1540,32 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   ),
                                   onPressed: () => showAudioSpeedSheet(context),
                                 ),
-                                ActionChip(
+                                ChoiceChip(
                                   visualDensity: VisualDensity.compact,
-                                  label: Text(
-                                    audioState.speechLanguage ==
-                                            AudioSpeechLanguage.cantonese
-                                        ? l10n.audioLanguageCantonese
-                                        : l10n.audioLanguageMandarin,
-                                  ),
-                                  onPressed: () =>
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  showCheckmark: false,
+                                  label: Text(l10n.audioLanguageMandarin),
+                                  selected:
+                                      audioState.speechLanguage ==
+                                      AudioSpeechLanguage.mandarin,
+                                  onSelected: (_) =>
                                       audioController.setSpeechLanguage(
-                                        audioState.speechLanguage ==
-                                                AudioSpeechLanguage.cantonese
-                                            ? AudioSpeechLanguage.mandarin
-                                            : AudioSpeechLanguage.cantonese,
+                                        AudioSpeechLanguage.mandarin,
+                                      ),
+                                ),
+                                ChoiceChip(
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  showCheckmark: false,
+                                  label: Text(l10n.audioLanguageCantonese),
+                                  selected:
+                                      audioState.speechLanguage ==
+                                      AudioSpeechLanguage.cantonese,
+                                  onSelected: (_) =>
+                                      audioController.setSpeechLanguage(
+                                        AudioSpeechLanguage.cantonese,
                                       ),
                                 ),
                                 IconButton(
