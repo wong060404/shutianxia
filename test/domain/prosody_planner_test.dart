@@ -174,10 +174,10 @@ void main() {
       expect(femaleSingle.pitchCents, greaterThan(80));
       expect(elderSingle.pitchCents, lessThan(-80));
       expect(elderSingle.rateMul, lessThan(0.95));
-      expect(childSingle.pitchCents, lessThanOrEqualTo(180.0));
-      expect(childSingle.pitchCents, greaterThan(140.0));
+      expect(childSingle.pitchCents, lessThanOrEqualTo(140.0));
+      expect(childSingle.pitchCents, greaterThan(110.0));
 
-      // Multi-speaker model (Kokoro) caps pitch shift tightly at ±90c.
+      // Multi-speaker model (Kokoro) caps pitch shift tightly at ±80c.
       final surprisedMulti = ProsodyPlanner.plan(
         segment: baseSeg.copyWith(
           emotion: SpeechEmotion.surprised,
@@ -187,7 +187,7 @@ void main() {
         dramaMode: true,
         isMultiSpeakerModel: true,
       );
-      expect(surprisedMulti.pitchCents, lessThanOrEqualTo(90.0));
+      expect(surprisedMulti.pitchCents, lessThanOrEqualTo(80.0));
       expect(surprisedMulti.pitchCents, greaterThan(0.0));
     });
 

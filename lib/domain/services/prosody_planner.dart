@@ -14,8 +14,8 @@ import '../models/audio_models.dart';
 class ProsodyPlanner {
   const ProsodyPlanner._();
 
-  static const double _singleSpeakerPitchCapCents = 180.0;
-  static const double _multiSpeakerPitchCapCents = 90.0;
+  static const double _singleSpeakerPitchCapCents = 140.0;
+  static const double _multiSpeakerPitchCapCents = 80.0;
   static const int _speakerSwitchBreathMs = 120;
   static const int _paragraphPauseMs = 650;
   static const int _chapterTitlePauseMs = 1000;
