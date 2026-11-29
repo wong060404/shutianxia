@@ -203,5 +203,53 @@ void main() {
         expect(result.bytes.length, 64);
       },
     );
+
+    test(
+      'sends Cantonese instructions for gpt-4o TTS and falls back on HTTP 400',
+      () async {
+        var calls = 0;
+        Map<String, dynamic>? firstBody;
+        Map<String, dynamic>? retryBody;
+
+        final engine = CloudOpenAiTtsEngine(
+          httpClient: MockClient((request) async {
+            calls++;
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            if (calls == 1) {
+              firstBody = body;
+              return http.Response(
+                '{"error":{"message":"unknown param"}}',
+                400,
+              );
+            }
+            retryBody = body;
+            return http.Response.bytes(
+              Uint8List.fromList(List.filled(64, 9)),
+              200,
+              headers: {'content-type': 'audio/mpeg'},
+            );
+          }),
+        );
+        addTearDown(engine.dispose);
+
+        engine.configure(
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: 'sk-test',
+          model: 'gpt-4o-mini-tts',
+          consentedHost: 'api.openai.com',
+          speechLanguage: AudioSpeechLanguage.cantonese,
+        );
+
+        final chunk = await engine.synthesize(
+          text: '你好，今日天氣好好。',
+          role: AudiobookCast.defaultCast().narratorRole,
+        );
+
+        expect(calls, 2);
+        expect(firstBody?['instructions'], contains('廣東話'));
+        expect(retryBody?.containsKey('instructions'), isFalse);
+        expect(chunk.bytes.length, 64);
+      },
+    );
   });
 }

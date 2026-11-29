@@ -217,4 +217,36 @@ void main() {
       expect(fakeCloud.synthesizedTexts.length, greaterThanOrEqualTo(2));
     },
   );
+
+  test('setSpeechLanguage switches between Mandarin and Cantonese live and clears incompatible voice override', () async {
+    final fakeBridge = FakeAudiobookBridge(autoComplete: false);
+    final container = await AppContainer.create(
+      storagePaths: StoragePaths.forTesting(tempDir),
+      keyStore: InMemoryAiKeyStore(),
+      backupControl: const NoOpBackupExclusionControl(),
+      audioBridge: fakeBridge,
+    );
+    addTearDown(container.dispose);
+
+    await container.settingsController.updateAudioSettings(
+      systemVoiceId: 'com.apple.voice.enhanced.zh-TW.Meijia',
+    );
+    final book = buildSampleBook();
+    await container.libraryController.saveUpdatedBook(book);
+
+    final audio = container.audioPlayerController;
+    await audio.startListening(book: book, chapterIndex: 0);
+    expect(fakeBridge.lastSpeechLanguage, 'mandarin');
+    expect(audio.state.speechLanguage, AudioSpeechLanguage.mandarin);
+
+    await audio.setSpeechLanguage(AudioSpeechLanguage.cantonese);
+    expect(audio.state.speechLanguage, AudioSpeechLanguage.cantonese);
+    expect(fakeBridge.lastSpeechLanguage, 'cantonese');
+    expect(container.settingsController.settings.audioSystemVoiceId, isNull);
+
+    await audio.setSpeechLanguage(AudioSpeechLanguage.mandarin);
+    expect(audio.state.speechLanguage, AudioSpeechLanguage.mandarin);
+    expect(fakeBridge.lastSpeechLanguage, 'mandarin');
+    await audio.stop();
+  });
 }

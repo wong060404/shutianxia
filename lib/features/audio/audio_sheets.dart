@@ -517,6 +517,36 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
+                        l10n.audioLanguageSectionTitle,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: Text(l10n.audioLanguageMandarin),
+                            selected:
+                                controller.state.speechLanguage ==
+                                AudioSpeechLanguage.mandarin,
+                            onSelected: (_) => controller.setSpeechLanguage(
+                              AudioSpeechLanguage.mandarin,
+                            ),
+                          ),
+                          ChoiceChip(
+                            label: Text(l10n.audioLanguageCantonese),
+                            selected:
+                                controller.state.speechLanguage ==
+                                AudioSpeechLanguage.cantonese,
+                            onSelected: (_) => controller.setSpeechLanguage(
+                              AudioSpeechLanguage.cantonese,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
                         l10n.audioNarrationModeLabel,
                         style: theme.textTheme.labelLarge,
                       ),

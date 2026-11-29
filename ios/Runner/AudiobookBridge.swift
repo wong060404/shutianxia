@@ -102,6 +102,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       let playbackId = (args["playbackId"] as? String) ?? UUID().uuidString
       let voiceId = args["voiceId"] as? String
       let gender = (args["gender"] as? String) ?? "unspecified"
+      let speechLanguage = (args["speechLanguage"] as? String) ?? "mandarin"
       let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 1.0
       let pitch = (args["pitch"] as? NSNumber)?.doubleValue ?? 1.0
       speakSystemText(
@@ -109,6 +110,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         text: text,
         voiceId: voiceId,
         gender: gender,
+        speechLanguage: speechLanguage,
         rate: rate,
         pitch: pitch
       )
@@ -249,7 +251,8 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
   private func listChineseSystemVoices() -> [[String: Any]] {
     let voices = AVSpeechSynthesisVoice.speechVoices().filter { voice in
-      voice.language.lowercased().hasPrefix("zh")
+      let lower = voice.language.lowercased()
+      return lower.hasPrefix("zh") || lower.hasPrefix("yue")
     }
     let sorted = voices.sorted { lhs, rhs in
       if lhs.quality != rhs.quality {
@@ -285,14 +288,30 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     }
   }
 
-  private func resolveSystemVoice(voiceId: String?, gender: String) -> AVSpeechSynthesisVoice? {
+  private static func isCantoneseLocale(_ language: String) -> Bool {
+    let lower = language.lowercased()
+    return lower.contains("hk") || lower.hasPrefix("yue")
+  }
+
+  private func resolveSystemVoice(
+    voiceId: String?,
+    gender: String,
+    speechLanguage: String
+  ) -> AVSpeechSynthesisVoice? {
+    let wantCantonese = speechLanguage == "cantonese"
     if let voiceId = voiceId, !voiceId.isEmpty,
-       let explicit = AVSpeechSynthesisVoice(identifier: voiceId) {
+       let explicit = AVSpeechSynthesisVoice(identifier: voiceId),
+       Self.isCantoneseLocale(explicit.language) == wantCantonese {
       return explicit
     }
-    let zhVoices = AVSpeechSynthesisVoice.speechVoices().filter {
-      $0.language.lowercased().hasPrefix("zh")
+    let allZhVoices = AVSpeechSynthesisVoice.speechVoices().filter {
+      let lower = $0.language.lowercased()
+      return lower.hasPrefix("zh") || lower.hasPrefix("yue")
     }
+    let dialectVoices = allZhVoices.filter {
+      Self.isCantoneseLocale($0.language) == wantCantonese
+    }
+    let pool = dialectVoices.isEmpty ? allZhVoices : dialectVoices
     let targetGender: AVSpeechSynthesisVoiceGender?
     if gender == "female" {
       targetGender = .female
@@ -301,7 +320,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     } else {
       targetGender = nil
     }
-    let matching = zhVoices.filter { v in
+    let matching = pool.filter { v in
       if let g = targetGender {
         return v.gender == g
       }
@@ -312,8 +331,13 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       }
       return lhs.language < rhs.language
     }
-    if let best = matching.first {
+    if let best = matching.first ?? dialectVoices.first {
       return best
+    }
+    if wantCantonese {
+      return AVSpeechSynthesisVoice(language: "zh-HK")
+        ?? AVSpeechSynthesisVoice(language: "yue-HK")
+        ?? AVSpeechSynthesisVoice(language: "zh-TW")
     }
     return AVSpeechSynthesisVoice(language: "zh-TW")
       ?? AVSpeechSynthesisVoice(language: "zh-CN")
@@ -332,6 +356,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     text: String,
     voiceId: String?,
     gender: String,
+    speechLanguage: String,
     rate: Double,
     pitch: Double
   ) {
@@ -340,7 +365,11 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     stopPlayback(clearNowPlaying: false)
 
     let utterance = AVSpeechUtterance(string: text)
-    utterance.voice = resolveSystemVoice(voiceId: voiceId, gender: gender)
+    utterance.voice = resolveSystemVoice(
+      voiceId: voiceId,
+      gender: gender,
+      speechLanguage: speechLanguage
+    )
     utterance.rate = mapLogicalRateToAvSpeech(rate)
     utterance.pitchMultiplier = Float(min(max(pitch, 0.75), 1.35))
     utterance.postUtteranceDelay = 0.08

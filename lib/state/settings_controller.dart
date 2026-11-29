@@ -55,6 +55,7 @@ class SettingsController extends ChangeNotifier {
   static const _kWebSearchProvider = 'settings.webSearchProvider';
   static const _kAudioTtsEngine = 'settings.audioTtsEngine';
   static const _kAudioNarrationMode = 'settings.audioNarrationMode';
+  static const _kAudioSpeechLanguage = 'settings.audioSpeechLanguage';
   static const _kAudioPlaybackRate = 'settings.audioPlaybackRate';
   static const _kAudioDefaultNarratorPresetId =
       'settings.audioDefaultNarratorPresetId';
@@ -198,6 +199,9 @@ class SettingsController extends ChangeNotifier {
       audioTtsEngine: TtsEngineType.fromName(prefs.getString(_kAudioTtsEngine)),
       audioNarrationMode: AudioNarrationMode.fromName(
         prefs.getString(_kAudioNarrationMode),
+      ),
+      audioSpeechLanguage: AudioSpeechLanguage.fromName(
+        prefs.getString(_kAudioSpeechLanguage),
       ),
       audioPlaybackRate: (prefs.getDouble(_kAudioPlaybackRate) ?? 1.0).clamp(
         0.5,
@@ -696,6 +700,7 @@ class SettingsController extends ChangeNotifier {
   Future<void> updateAudioSettings({
     TtsEngineType? ttsEngine,
     AudioNarrationMode? narrationMode,
+    AudioSpeechLanguage? speechLanguage,
     double? playbackRate,
     String? defaultNarratorPresetId,
     String? defaultDialoguePresetId,
@@ -705,6 +710,7 @@ class SettingsController extends ChangeNotifier {
     _settings = _settings.copyWith(
       audioTtsEngine: ttsEngine,
       audioNarrationMode: narrationMode,
+      audioSpeechLanguage: speechLanguage,
       audioPlaybackRate: playbackRate,
       audioDefaultNarratorPresetId: defaultNarratorPresetId,
       audioDefaultDialoguePresetId: defaultDialoguePresetId,
@@ -717,6 +723,10 @@ class SettingsController extends ChangeNotifier {
     await prefs.setString(
       _kAudioNarrationMode,
       _settings.audioNarrationMode.name,
+    );
+    await prefs.setString(
+      _kAudioSpeechLanguage,
+      _settings.audioSpeechLanguage.name,
     );
     await prefs.setDouble(_kAudioPlaybackRate, _settings.audioPlaybackRate);
     await prefs.setString(

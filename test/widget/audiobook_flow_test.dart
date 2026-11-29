@@ -204,11 +204,45 @@ void main() {
         );
         expect(find.text('说书先生（沉稳）'), findsOneWidget);
         await tester.scrollUntilVisible(
-          find.text('zh-TW · 增强版'),
+          find.text('普通话 · zh-TW · 增强版'),
           250,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(find.text('zh-TW · 增强版'), findsOneWidget);
+        expect(find.text('普通话 · zh-TW · 增强版'), findsOneWidget);
+
+        // Switch reading dialect to Cantonese in AudioSettingsScreen.
+        final cantoneseChip = find.widgetWithText(ChoiceChip, '广东话');
+        await tester.scrollUntilVisible(
+          cantoneseChip,
+          -300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(cantoneseChip);
+        await tester.pump();
+        await tester.tap(cantoneseChip);
+        await tester.pump();
+        for (
+          var i = 0;
+          i < 40 &&
+              container.audioPlayerController.state.speechLanguage.name !=
+                  'cantonese';
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+        }
+        expect(
+          container.audioPlayerController.state.speechLanguage.name,
+          'cantonese',
+        );
+        await tester.scrollUntilVisible(
+          find.text('广东话 · zh-HK · 增强版'),
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('广东话 · zh-HK · 增强版'), findsOneWidget);
         expect(layoutErrors, isEmpty);
       } finally {
         FlutterError.onError = oldOnError;

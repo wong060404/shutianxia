@@ -30,17 +30,20 @@ class CloudOpenAiTtsEngine implements MultiRoleTtsEngine {
   String _apiKey = '';
   String _model = 'gpt-4o-mini-tts';
   String? _consentedHost;
+  AudioSpeechLanguage _speechLanguage = AudioSpeechLanguage.mandarin;
 
   void configure({
     required String baseUrl,
     required String apiKey,
     required String model,
     required String? consentedHost,
+    AudioSpeechLanguage speechLanguage = AudioSpeechLanguage.mandarin,
   }) {
     _baseUrl = baseUrl.trim();
     _apiKey = apiKey.trim();
     _model = model.trim();
     _consentedHost = consentedHost?.trim().toLowerCase();
+    _speechLanguage = speechLanguage;
   }
 
   /// Resolves the `voice` parameter tailored for providers that use specific
@@ -100,22 +103,39 @@ class CloudOpenAiTtsEngine implements MultiRoleTtsEngine {
         ? Uri.parse(baseStr)
         : Uri.parse('$baseStr/audio/speech');
 
-    final response = await _http
-        .post(
-          speechUri,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $_apiKey',
-          },
-          body: jsonEncode({
-            'model': _model,
-            'input': cleanText,
-            'voice': voiceParam,
-            'response_format': 'mp3',
-            'speed': (playbackRate * role.speed).clamp(0.5, 2.0),
-          }),
-        )
-        .timeout(const Duration(seconds: 25));
+    final payload = <String, dynamic>{
+      'model': _model,
+      'input': cleanText,
+      'voice': voiceParam,
+      'response_format': 'mp3',
+      'speed': (playbackRate * role.speed).clamp(0.5, 2.0),
+    };
+    final includeCantoneseHint =
+        _speechLanguage == AudioSpeechLanguage.cantonese &&
+        _model.toLowerCase().contains('gpt-4o');
+    if (includeCantoneseHint) {
+      payload['instructions'] = '請全程使用自然道地的香港廣東話（粵語）朗讀，發音清晰準確，切勿切換為普通話。';
+    }
+
+    Future<http.Response> sendPost(Map<String, dynamic> bodyMap) {
+      return _http
+          .post(
+            speechUri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $_apiKey',
+            },
+            body: jsonEncode(bodyMap),
+          )
+          .timeout(const Duration(seconds: 25));
+    }
+
+    var response = await sendPost(payload);
+    if (response.statusCode == 400 && includeCantoneseHint) {
+      final fallback = Map<String, dynamic>.from(payload)
+        ..remove('instructions');
+      response = await sendPost(fallback);
+    }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       var detail = '';

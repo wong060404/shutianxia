@@ -1539,6 +1539,22 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   ),
                                   onPressed: () => showAudioSpeedSheet(context),
                                 ),
+                                ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(
+                                    audioState.speechLanguage ==
+                                            AudioSpeechLanguage.cantonese
+                                        ? l10n.audioLanguageCantonese
+                                        : l10n.audioLanguageMandarin,
+                                  ),
+                                  onPressed: () =>
+                                      audioController.setSpeechLanguage(
+                                        audioState.speechLanguage ==
+                                                AudioSpeechLanguage.cantonese
+                                            ? AudioSpeechLanguage.mandarin
+                                            : AudioSpeechLanguage.cantonese,
+                                      ),
+                                ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
                                   tooltip: l10n.audioStageCastButton,

@@ -1572,6 +1572,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioCacheClearedToast => '已清除離線音訊快取';
+
+  @override
+  String get audioLanguageSectionTitle => '朗讀語言（普通話／廣東話）';
+
+  @override
+  String get audioLanguageMandarin => '普通話';
+
+  @override
+  String get audioLanguageCantonese => '廣東話';
+
+  @override
+  String get audioLanguageCantoneseKokoroHint =>
+      '離線 Kokoro 模型目前僅支援普通話；切換為廣東話時，系統會自動改用 iOS 原生粵語（zh-HK）朗讀。';
+
+  @override
+  String get audioLanguageHintSystem =>
+      '可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載更多普通話或中文（香港）粵語 Siri 語音。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -3141,6 +3158,23 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get audioCacheClearedToast => '已清除离线音频缓存';
+
+  @override
+  String get audioLanguageSectionTitle => '朗读语言（普通话／广东话）';
+
+  @override
+  String get audioLanguageMandarin => '普通话';
+
+  @override
+  String get audioLanguageCantonese => '广东话';
+
+  @override
+  String get audioLanguageCantoneseKokoroHint =>
+      '离线 Kokoro 模型目前仅支持普通话；切换为广东话时，系统会自动改用 iOS 原生粤语（zh-HK）朗读。';
+
+  @override
+  String get audioLanguageHintSystem =>
+      '可在 iPhone「设置 → 辅助功能 → 朗读内容 → 声音」下载更多普通话或中文（香港）粤语 Siri 语音。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4710,4 +4744,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get audioCacheClearedToast => '已清除離線音訊快取';
+
+  @override
+  String get audioLanguageSectionTitle => '朗讀語言（普通話／廣東話）';
+
+  @override
+  String get audioLanguageMandarin => '普通話';
+
+  @override
+  String get audioLanguageCantonese => '廣東話';
+
+  @override
+  String get audioLanguageCantoneseKokoroHint =>
+      '離線 Kokoro 模型目前僅支援普通話；切換為廣東話時，系統會自動改用 iOS 原生粵語（zh-HK）朗讀。';
+
+  @override
+  String get audioLanguageHintSystem =>
+      '可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載更多普通話或中文（香港）粵語 Siri 語音。';
 }

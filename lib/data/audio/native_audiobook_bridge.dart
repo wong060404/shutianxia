@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:meta/meta.dart';
 
+import '../../domain/models/audio_models.dart';
+
 /// Metadata for a system-installed iOS Chinese voice returned by
 /// `AVSpeechSynthesisVoice.speechVoices()`.
 @immutable
@@ -27,6 +29,16 @@ class SystemVoiceInfo {
   final String gender;
 
   bool get isEnhancedOrBetter => quality == 'enhanced' || quality == 'premium';
+
+  bool get isCantonese {
+    final lower = language.toLowerCase();
+    return lower.contains('hk') || lower.startsWith('yue');
+  }
+
+  bool matchesDialect(AudioSpeechLanguage dialect) => switch (dialect) {
+    AudioSpeechLanguage.cantonese => isCantonese,
+    AudioSpeechLanguage.mandarin => !isCantonese,
+  };
 
   factory SystemVoiceInfo.fromMap(Map<Object?, Object?> map) {
     return SystemVoiceInfo(
@@ -99,6 +111,7 @@ abstract interface class AudiobookBridgeClient {
     required String text,
     String? voiceId,
     String gender = 'unspecified',
+    String speechLanguage = 'mandarin',
     double rate = 1.0,
     double pitch = 1.0,
   });
@@ -234,6 +247,7 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
     required String text,
     String? voiceId,
     String gender = 'unspecified',
+    String speechLanguage = 'mandarin',
     double rate = 1.0,
     double pitch = 1.0,
   }) async {
@@ -242,6 +256,7 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
       'text': text,
       'voiceId': voiceId,
       'gender': gender,
+      'speechLanguage': speechLanguage,
       'rate': rate,
       'pitch': pitch,
     });
@@ -316,6 +331,13 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
       gender: 'female',
     ),
     SystemVoiceInfo(
+      identifier: 'com.apple.voice.enhanced.zh-HK.Sinji',
+      name: '善怡（粵語增強）',
+      language: 'zh-HK',
+      quality: 'enhanced',
+      gender: 'female',
+    ),
+    SystemVoiceInfo(
       identifier: 'com.apple.ttsbundle.siri_Han_zh-CN_compact',
       name: '翰（男聲）',
       language: 'zh-CN',
@@ -335,6 +357,7 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
   bool paused = false;
   bool stopped = false;
   double currentRate = 1.0;
+  String? lastSpeechLanguage;
   String? lastNowPlayingTitle;
 
   @override
@@ -379,6 +402,7 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     required String text,
     String? voiceId,
     String gender = 'unspecified',
+    String speechLanguage = 'mandarin',
     double rate = 1.0,
     double pitch = 1.0,
   }) async {
@@ -386,6 +410,7 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     paused = false;
     stopped = false;
     currentRate = rate;
+    lastSpeechLanguage = speechLanguage;
     spokenTexts.add(text);
     if (autoComplete) {
       scheduleMicrotask(() => completeCurrent());

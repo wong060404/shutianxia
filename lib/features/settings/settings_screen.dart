@@ -163,13 +163,18 @@ class SettingsScreen extends StatelessWidget {
         .toStringAsFixed(2)
         .replaceFirst(RegExp(r'0$'), '')
         .replaceFirst(RegExp(r'\.$'), '.0');
-    final audioSubtitle = switch (settings.audioTtsEngine) {
+    final langLabel =
+        settings.audioSpeechLanguage == AudioSpeechLanguage.cantonese
+        ? l10n.audioLanguageCantonese
+        : l10n.audioLanguageMandarin;
+    final engineSummary = switch (settings.audioTtsEngine) {
       TtsEngineType.iosSystem => l10n.settingsCatAudioSubtitleSystem(rateText),
       TtsEngineType.localKokoro => l10n.settingsCatAudioSubtitleKokoro(
         rateText,
       ),
       TtsEngineType.cloudByok => l10n.settingsCatAudioSubtitleCloud(rateText),
     };
+    final audioSubtitle = '$langLabel · $engineSummary';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),

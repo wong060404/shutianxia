@@ -282,6 +282,7 @@ class AppSettings {
     this.webSearchProvider = WebSearchProvider.none,
     this.audioTtsEngine = TtsEngineType.iosSystem,
     this.audioNarrationMode = AudioNarrationMode.multiRoleRule,
+    this.audioSpeechLanguage = AudioSpeechLanguage.mandarin,
     this.audioPlaybackRate = 1.0,
     this.audioDefaultNarratorPresetId = 'narrator_warm_m',
     this.audioDefaultDialoguePresetId = 'char_heroine_f',
@@ -354,6 +355,7 @@ class AppSettings {
   // Audiobook / Multi-Role TTS settings
   final TtsEngineType audioTtsEngine;
   final AudioNarrationMode audioNarrationMode;
+  final AudioSpeechLanguage audioSpeechLanguage;
   final double audioPlaybackRate;
   final String audioDefaultNarratorPresetId;
   final String audioDefaultDialoguePresetId;
@@ -399,6 +401,7 @@ class AppSettings {
     WebSearchProvider? webSearchProvider,
     TtsEngineType? audioTtsEngine,
     AudioNarrationMode? audioNarrationMode,
+    AudioSpeechLanguage? audioSpeechLanguage,
     double? audioPlaybackRate,
     String? audioDefaultNarratorPresetId,
     String? audioDefaultDialoguePresetId,
@@ -460,6 +463,7 @@ class AppSettings {
       webSearchProvider: webSearchProvider ?? this.webSearchProvider,
       audioTtsEngine: audioTtsEngine ?? this.audioTtsEngine,
       audioNarrationMode: audioNarrationMode ?? this.audioNarrationMode,
+      audioSpeechLanguage: audioSpeechLanguage ?? this.audioSpeechLanguage,
       audioPlaybackRate: (audioPlaybackRate ?? this.audioPlaybackRate).clamp(
         0.5,
         2.0,

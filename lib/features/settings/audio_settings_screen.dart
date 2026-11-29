@@ -199,11 +199,68 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
     final cacheMb = (audioController.cacheBytes / (1024 * 1024))
         .toStringAsFixed(1);
 
+    final sortedVoices = [...audioController.systemVoices]
+      ..sort((a, b) {
+        final aMatch = a.matchesDialect(settings.audioSpeechLanguage);
+        final bMatch = b.matchesDialect(settings.audioSpeechLanguage);
+        if (aMatch != bMatch) {
+          return aMatch ? -1 : 1;
+        }
+        return 0;
+      });
+    final preferTraditional =
+        Localizations.localeOf(context).scriptCode != 'Hans';
+
     return Scaffold(
       appBar: AppBar(title: Text(l10n.audioSettingsTitle)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
         children: [
+          _SectionTitle(title: l10n.audioLanguageSectionTitle),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        avatar: const Icon(Icons.translate_rounded, size: 18),
+                        label: Text(l10n.audioLanguageMandarin),
+                        selected:
+                            settings.audioSpeechLanguage ==
+                            AudioSpeechLanguage.mandarin,
+                        onSelected: (_) => audioController.setSpeechLanguage(
+                          AudioSpeechLanguage.mandarin,
+                        ),
+                      ),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.translate_rounded, size: 18),
+                        label: Text(l10n.audioLanguageCantonese),
+                        selected:
+                            settings.audioSpeechLanguage ==
+                            AudioSpeechLanguage.cantonese,
+                        onSelected: (_) => audioController.setSpeechLanguage(
+                          AudioSpeechLanguage.cantonese,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (settings.audioSpeechLanguage ==
+                          AudioSpeechLanguage.cantonese &&
+                      settings.audioTtsEngine == TtsEngineType.localKokoro) ...[
+                    const SizedBox(height: 12),
+                    StateBanner(message: l10n.audioLanguageCantoneseKokoroHint),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
           _SectionTitle(title: l10n.audioEngineSectionTitle),
           const SizedBox(height: 8),
           Card(
@@ -275,12 +332,7 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                                 : Icons.volume_up_outlined,
                             size: 18,
                           ),
-                          label: Text(
-                            preset.displayName(
-                              Localizations.localeOf(context).scriptCode !=
-                                  'Hans',
-                            ),
-                          ),
+                          label: Text(preset.displayName(preferTraditional)),
                           selected:
                               settings.audioDefaultNarratorPresetId ==
                               preset.id,
@@ -308,7 +360,7 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  StateBanner(message: l10n.audioSystemVoiceHint),
+                  StateBanner(message: l10n.audioLanguageHintSystem),
                   const SizedBox(height: 10),
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -325,7 +377,7 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                       clearSystemVoiceId: true,
                     ),
                   ),
-                  for (final voice in audioController.systemVoices)
+                  for (final voice in sortedVoices)
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                       selected: settings.audioSystemVoiceId == voice.identifier,
@@ -335,14 +387,21 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                       leading: const Icon(Icons.record_voice_over_outlined),
                       title: Text(voice.name),
                       subtitle: Text(
-                        '${voice.language} · ${_friendlyVoiceQuality(voice.quality, Localizations.localeOf(context).scriptCode != 'Hans')}',
+                        '${voice.isCantonese ? l10n.audioLanguageCantonese : l10n.audioLanguageMandarin} · '
+                        '${voice.language} · ${_friendlyVoiceQuality(voice.quality, preferTraditional)}',
                       ),
                       trailing: settings.audioSystemVoiceId == voice.identifier
                           ? const Icon(Icons.check_circle_rounded)
                           : null,
-                      onTap: () => settingsController.updateAudioSettings(
-                        systemVoiceId: voice.identifier,
-                      ),
+                      onTap: () async {
+                        final targetLang = voice.isCantonese
+                            ? AudioSpeechLanguage.cantonese
+                            : AudioSpeechLanguage.mandarin;
+                        await settingsController.updateAudioSettings(
+                          speechLanguage: targetLang,
+                          systemVoiceId: voice.identifier,
+                        );
+                      },
                     ),
                 ],
               ),

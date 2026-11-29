@@ -377,6 +377,19 @@ class _AudioTabScreenState extends State<AudioTabScreen> {
                     runSpacing: 8,
                     children: [
                       ActionChip(
+                        avatar: const Icon(Icons.translate_rounded, size: 18),
+                        label: Text(
+                          state.speechLanguage == AudioSpeechLanguage.cantonese
+                              ? l10n.audioLanguageCantonese
+                              : l10n.audioLanguageMandarin,
+                        ),
+                        onPressed: () => controller.setSpeechLanguage(
+                          state.speechLanguage == AudioSpeechLanguage.cantonese
+                              ? AudioSpeechLanguage.mandarin
+                              : AudioSpeechLanguage.cantonese,
+                        ),
+                      ),
+                      ActionChip(
                         avatar: const Icon(Icons.speed_rounded, size: 18),
                         label: Text(l10n.audioStageSpeedButton(rateText)),
                         onPressed: () => showAudioSpeedSheet(context),

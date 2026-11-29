@@ -2910,6 +2910,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已清除離線音訊快取'**
   String get audioCacheClearedToast;
+
+  /// No description provided for @audioLanguageSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'朗讀語言（普通話／廣東話）'**
+  String get audioLanguageSectionTitle;
+
+  /// No description provided for @audioLanguageMandarin.
+  ///
+  /// In zh, this message translates to:
+  /// **'普通話'**
+  String get audioLanguageMandarin;
+
+  /// No description provided for @audioLanguageCantonese.
+  ///
+  /// In zh, this message translates to:
+  /// **'廣東話'**
+  String get audioLanguageCantonese;
+
+  /// No description provided for @audioLanguageCantoneseKokoroHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'離線 Kokoro 模型目前僅支援普通話；切換為廣東話時，系統會自動改用 iOS 原生粵語（zh-HK）朗讀。'**
+  String get audioLanguageCantoneseKokoroHint;
+
+  /// No description provided for @audioLanguageHintSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載更多普通話或中文（香港）粵語 Siri 語音。'**
+  String get audioLanguageHintSystem;
 }
 
 class _AppLocalizationsDelegate

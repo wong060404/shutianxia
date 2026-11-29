@@ -458,6 +458,19 @@ class SpeechSegment {
       charOffset >= startCharOffset && charOffset < endCharOffset;
 }
 
+/// Selectable spoken Chinese dialect for audiobook playback.
+enum AudioSpeechLanguage {
+  mandarin,
+  cantonese;
+
+  static AudioSpeechLanguage fromName(String? value) {
+    return switch (value) {
+      'cantonese' => AudioSpeechLanguage.cantonese,
+      _ => AudioSpeechLanguage.mandarin,
+    };
+  }
+}
+
 /// Runtime state snapshot for [AudioPlayerController].
 @immutable
 class AudioPlaybackState {
@@ -474,6 +487,7 @@ class AudioPlaybackState {
     this.totalSegments = 0,
     this.activeEngine = TtsEngineType.iosSystem,
     this.narrationMode = AudioNarrationMode.multiRoleRule,
+    this.speechLanguage = AudioSpeechLanguage.mandarin,
     this.sleepTimerMode = SleepTimerMode.off,
     this.sleepRemainingSeconds = 0,
     this.isBuffering = false,
@@ -492,6 +506,7 @@ class AudioPlaybackState {
   final int totalSegments;
   final TtsEngineType activeEngine;
   final AudioNarrationMode narrationMode;
+  final AudioSpeechLanguage speechLanguage;
   final SleepTimerMode sleepTimerMode;
   final int sleepRemainingSeconds;
   final bool isBuffering;
@@ -522,6 +537,7 @@ class AudioPlaybackState {
     int? totalSegments,
     TtsEngineType? activeEngine,
     AudioNarrationMode? narrationMode,
+    AudioSpeechLanguage? speechLanguage,
     SleepTimerMode? sleepTimerMode,
     int? sleepRemainingSeconds,
     bool? isBuffering,
@@ -545,6 +561,7 @@ class AudioPlaybackState {
       totalSegments: totalSegments ?? this.totalSegments,
       activeEngine: activeEngine ?? this.activeEngine,
       narrationMode: narrationMode ?? this.narrationMode,
+      speechLanguage: speechLanguage ?? this.speechLanguage,
       sleepTimerMode: sleepTimerMode ?? this.sleepTimerMode,
       sleepRemainingSeconds:
           sleepRemainingSeconds ?? this.sleepRemainingSeconds,

@@ -167,7 +167,11 @@ class AudioPlayerController extends ChangeNotifier {
   TtsEngineType resolveEffectiveEngine() {
     final configured =
         _settings?.settings.audioTtsEngine ?? TtsEngineType.iosSystem;
-    if (configured == TtsEngineType.localKokoro && !_kokoroStatus.isInstalled) {
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
+    if (configured == TtsEngineType.localKokoro &&
+        (!_kokoroStatus.isInstalled ||
+            speechLanguage == AudioSpeechLanguage.cantonese)) {
       return TtsEngineType.iosSystem;
     }
     return configured;
@@ -193,6 +197,8 @@ class AudioPlayerController extends ChangeNotifier {
     final narrationMode =
         _settings?.settings.audioNarrationMode ??
         AudioNarrationMode.multiRoleRule;
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
     _segments = SpeechSentenceChunker.buildSegments(
       chapter: chapter,
       script: script,
@@ -210,6 +216,7 @@ class AudioPlayerController extends ChangeNotifier {
       totalSegments: _segments.length,
       activeEngine: resolveEffectiveEngine(),
       narrationMode: narrationMode,
+      speechLanguage: speechLanguage,
       status: _state.isPlaying ? _state.status : AudioPlaybackStatus.idle,
       clearError: true,
     );
@@ -257,6 +264,8 @@ class AudioPlayerController extends ChangeNotifier {
         overrideMode ??
         _settings?.settings.audioNarrationMode ??
         AudioNarrationMode.multiRoleRule;
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
     final engineType = resolveEffectiveEngine();
     final playbackRate = _settings?.settings.audioPlaybackRate ?? 1.0;
 
@@ -309,6 +318,7 @@ class AudioPlayerController extends ChangeNotifier {
       playbackRate: playbackRate,
       activeEngine: engineType,
       narrationMode: narrationMode,
+      speechLanguage: speechLanguage,
       totalSegments: builtSegments.length,
       isBuffering: true,
       clearError: true,
@@ -361,6 +371,8 @@ class AudioPlayerController extends ChangeNotifier {
     final chapter = book.chapters[_state.chapterIndex];
     final engineType = resolveEffectiveEngine();
     final rate = _settings?.settings.audioPlaybackRate ?? _state.playbackRate;
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
     final playbackId = _uuid.v4();
     _activePlaybackId = playbackId;
 
@@ -374,6 +386,7 @@ class AudioPlayerController extends ChangeNotifier {
       totalSegments: _segments.length,
       playbackRate: rate,
       activeEngine: engineType,
+      speechLanguage: speechLanguage,
       isBuffering: engineType != TtsEngineType.iosSystem,
       clearError: true,
     );
@@ -411,6 +424,7 @@ class AudioPlayerController extends ChangeNotifier {
           text: seg.text,
           voiceId: configuredVoiceId,
           gender: effectiveGender.name,
+          speechLanguage: speechLanguage.name,
           rate: (rate * role.speed).clamp(0.5, 2.0),
           pitch: role.pitch,
         );
@@ -489,12 +503,14 @@ class AudioPlayerController extends ChangeNotifier {
     required double rate,
   }) async {
     final engine = await _prepareNeuralEngine(engineType);
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
     final voiceId =
         role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
     final synthRate = engineType == TtsEngineType.localKokoro ? rate : 1.0;
     final key = DiskAudioCacheStore.buildCacheKey(
       engineId: engine.engineId,
-      voiceId: voiceId,
+      voiceId: '${speechLanguage.name}|$voiceId',
       playbackRate: synthRate,
       pitch: role.pitch,
       text: segment.text,
@@ -550,6 +566,7 @@ class AudioPlayerController extends ChangeNotifier {
           apiKey: key,
           model: s.audioCloudModel,
           consentedHost: s.audioCloudConsentedHost,
+          speechLanguage: s.audioSpeechLanguage,
         );
       }
       return cloud;
@@ -867,6 +884,44 @@ class AudioPlayerController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Switches spoken language between Mandarin (`mandarin`) and Cantonese
+  /// (`cantonese`), clearing any incompatible manual system voice override and
+  /// seamlessly restarting active narration if currently playing.
+  Future<void> setSpeechLanguage(AudioSpeechLanguage language) async {
+    final currentLang =
+        _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
+    if (currentLang == language && _state.speechLanguage == language) {
+      return;
+    }
+    await _settings?.updateAudioSettings(
+      speechLanguage: language,
+      clearSystemVoiceId: currentLang != language,
+    );
+    final effectiveEngine = resolveEffectiveEngine();
+    _state = _state.copyWith(
+      speechLanguage: language,
+      activeEngine: effectiveEngine,
+    );
+    if (_activeBook != null && _state.hasActiveSession) {
+      if (_state.isPlaying) {
+        await startListening(
+          book: _activeBook!,
+          chapterIndex: _state.chapterIndex,
+          charOffset: _state.charOffset,
+        );
+      } else {
+        await pause();
+        _state = _state.copyWith(
+          speechLanguage: language,
+          activeEngine: effectiveEngine,
+        );
+        _safeNotify();
+      }
+      return;
+    }
+    _safeNotify();
+  }
+
   void setSleepTimer(SleepTimerMode mode) {
     _sleepCountdownTimer?.cancel();
     _sleepCountdownTimer = null;
@@ -928,7 +983,13 @@ class AudioPlayerController extends ChangeNotifier {
   }) async {
     _playGeneration++;
     await _bridge.configureSession();
-    final sampleText = preset.sampleLine(preferTraditional);
+    final speechLanguage =
+        _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
+    final sampleText = speechLanguage == AudioSpeechLanguage.cantonese
+        ? (preferTraditional
+              ? '你好，歡迎使用書天下廣東話聽書功能，祝你聆聽愉快。'
+              : '你好，欢迎使用书天下广东话听书功能，祝你聆听愉快。')
+        : preset.sampleLine(preferTraditional);
     final role = preset.toVoiceRole(
       roleId: 'preview_${preset.id}',
       roleName: preset.displayName(preferTraditional),
@@ -945,6 +1006,7 @@ class AudioPlayerController extends ChangeNotifier {
           text: sampleText,
           voiceId: null,
           gender: preset.gender.name,
+          speechLanguage: speechLanguage.name,
           rate: preset.defaultSpeed,
           pitch: preset.defaultPitch,
         );

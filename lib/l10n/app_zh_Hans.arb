@@ -467,5 +467,10 @@
   "audioCacheSectionTitle": "音频缓存管理（上限 300 MB）",
   "audioCacheCurrentUsage": "当前已用空间：{mb} MB",
   "audioCacheClearButton": "清除所有音频缓存",
-  "audioCacheClearedToast": "已清除离线音频缓存"
+  "audioCacheClearedToast": "已清除离线音频缓存",
+  "audioLanguageSectionTitle": "朗读语言（普通话／广东话）",
+  "audioLanguageMandarin": "普通话",
+  "audioLanguageCantonese": "广东话",
+  "audioLanguageCantoneseKokoroHint": "离线 Kokoro 模型目前仅支持普通话；切换为广东话时，系统会自动改用 iOS 原生粤语（zh-HK）朗读。",
+  "audioLanguageHintSystem": "可在 iPhone「设置 → 辅助功能 → 朗读内容 → 声音」下载更多普通话或中文（香港）粤语 Siri 语音。"
 }
