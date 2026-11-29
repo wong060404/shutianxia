@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'audio_models.dart';
+
 enum AppThemeMode {
   system,
   light,
@@ -278,11 +280,22 @@ class AppSettings {
     this.aiConsentedHost,
     this.aiDeepCleaningEnabled = false,
     this.webSearchProvider = WebSearchProvider.none,
+    this.audioTtsEngine = TtsEngineType.iosSystem,
+    this.audioNarrationMode = AudioNarrationMode.multiRoleRule,
+    this.audioPlaybackRate = 1.0,
+    this.audioDefaultNarratorPresetId = 'narrator_warm_m',
+    this.audioDefaultDialoguePresetId = 'char_heroine_f',
+    this.audioSystemVoiceId,
+    this.audioCloudBaseUrl = defaultAudioCloudBaseUrl,
+    this.audioCloudModel = defaultAudioCloudModel,
+    this.audioCloudConsentedHost,
     this.onboardingDone = false,
   });
 
   static const String defaultAiBaseUrl = 'https://api.openai.com/v1';
   static const String defaultAiModel = 'gpt-4o-mini';
+  static const String defaultAudioCloudBaseUrl = 'https://api.openai.com/v1';
+  static const String defaultAudioCloudModel = 'gpt-4o-mini-tts';
   static const AppSettings defaults = AppSettings();
 
   final AppThemeMode themeMode;
@@ -337,6 +350,18 @@ class AppSettings {
 
   /// Optional web search API provider for models without native browsing.
   final WebSearchProvider webSearchProvider;
+
+  // Audiobook / Multi-Role TTS settings
+  final TtsEngineType audioTtsEngine;
+  final AudioNarrationMode audioNarrationMode;
+  final double audioPlaybackRate;
+  final String audioDefaultNarratorPresetId;
+  final String audioDefaultDialoguePresetId;
+  final String? audioSystemVoiceId;
+  final String audioCloudBaseUrl;
+  final String audioCloudModel;
+  final String? audioCloudConsentedHost;
+
   final bool onboardingDone;
 
   bool isBookPinned(String bookId) => pinnedBookIds.contains(bookId);
@@ -372,6 +397,17 @@ class AppSettings {
     bool clearAiConsentedHost = false,
     bool? aiDeepCleaningEnabled,
     WebSearchProvider? webSearchProvider,
+    TtsEngineType? audioTtsEngine,
+    AudioNarrationMode? audioNarrationMode,
+    double? audioPlaybackRate,
+    String? audioDefaultNarratorPresetId,
+    String? audioDefaultDialoguePresetId,
+    String? audioSystemVoiceId,
+    bool clearAudioSystemVoiceId = false,
+    String? audioCloudBaseUrl,
+    String? audioCloudModel,
+    String? audioCloudConsentedHost,
+    bool clearAudioCloudConsentedHost = false,
     bool? onboardingDone,
   }) {
     return AppSettings(
@@ -422,6 +458,24 @@ class AppSettings {
       aiDeepCleaningEnabled:
           aiDeepCleaningEnabled ?? this.aiDeepCleaningEnabled,
       webSearchProvider: webSearchProvider ?? this.webSearchProvider,
+      audioTtsEngine: audioTtsEngine ?? this.audioTtsEngine,
+      audioNarrationMode: audioNarrationMode ?? this.audioNarrationMode,
+      audioPlaybackRate: (audioPlaybackRate ?? this.audioPlaybackRate).clamp(
+        0.5,
+        2.0,
+      ),
+      audioDefaultNarratorPresetId:
+          audioDefaultNarratorPresetId ?? this.audioDefaultNarratorPresetId,
+      audioDefaultDialoguePresetId:
+          audioDefaultDialoguePresetId ?? this.audioDefaultDialoguePresetId,
+      audioSystemVoiceId: clearAudioSystemVoiceId
+          ? null
+          : (audioSystemVoiceId ?? this.audioSystemVoiceId),
+      audioCloudBaseUrl: audioCloudBaseUrl ?? this.audioCloudBaseUrl,
+      audioCloudModel: audioCloudModel ?? this.audioCloudModel,
+      audioCloudConsentedHost: clearAudioCloudConsentedHost
+          ? null
+          : (audioCloudConsentedHost ?? this.audioCloudConsentedHost),
       onboardingDone: onboardingDone ?? this.onboardingDone,
     );
   }

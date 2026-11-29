@@ -6,6 +6,7 @@ import '../data/local/ai_key_store.dart';
 import '../data/local/custom_font_store.dart';
 import '../data/remote/ai_client.dart';
 import '../domain/models/app_settings.dart';
+import '../domain/models/audio_models.dart';
 
 typedef FontRegistrar = Future<void> Function(
   String familyName,
@@ -52,6 +53,17 @@ class SettingsController extends ChangeNotifier {
   static const _kAiConsentedHost = 'settings.aiConsentedHost';
   static const _kAiDeepCleaningEnabled = 'settings.aiDeepCleaningEnabled';
   static const _kWebSearchProvider = 'settings.webSearchProvider';
+  static const _kAudioTtsEngine = 'settings.audioTtsEngine';
+  static const _kAudioNarrationMode = 'settings.audioNarrationMode';
+  static const _kAudioPlaybackRate = 'settings.audioPlaybackRate';
+  static const _kAudioDefaultNarratorPresetId =
+      'settings.audioDefaultNarratorPresetId';
+  static const _kAudioDefaultDialoguePresetId =
+      'settings.audioDefaultDialoguePresetId';
+  static const _kAudioSystemVoiceId = 'settings.audioSystemVoiceId';
+  static const _kAudioCloudBaseUrl = 'settings.audioCloudBaseUrl';
+  static const _kAudioCloudModel = 'settings.audioCloudModel';
+  static const _kAudioCloudConsentedHost = 'settings.audioCloudConsentedHost';
   static const _kOnboardingDone = 'settings.onboardingDone';
 
   SharedPreferences? _preferences;
@@ -65,6 +77,7 @@ class SettingsController extends ChangeNotifier {
   final Set<String> _registeredFamilies = <String>{};
   bool _hasApiKey = false;
   bool _hasSearchApiKey = false;
+  bool _hasTtsApiKey = false;
   bool _initialized = false;
   bool _isTestingAi = false;
   bool? _aiTestSucceeded;
@@ -75,6 +88,8 @@ class SettingsController extends ChangeNotifier {
   List<CustomReaderFont> get customFonts => List.unmodifiable(_customFonts);
   bool get hasApiKey => _hasApiKey;
   bool get hasSearchApiKey => _hasSearchApiKey;
+  bool get hasTtsApiKey => _hasTtsApiKey;
+  bool get hasEffectiveTtsApiKey => _hasTtsApiKey || _hasApiKey;
   bool get aiReady => _settings.aiEnabled && _hasApiKey;
   bool get hasApiKeyButDisabled => !_settings.aiEnabled && _hasApiKey;
   bool get isInitialized => _initialized;
@@ -180,6 +195,28 @@ class SettingsController extends ChangeNotifier {
       webSearchProvider: WebSearchProvider.fromName(
         prefs.getString(_kWebSearchProvider),
       ),
+      audioTtsEngine: TtsEngineType.fromName(prefs.getString(_kAudioTtsEngine)),
+      audioNarrationMode: AudioNarrationMode.fromName(
+        prefs.getString(_kAudioNarrationMode),
+      ),
+      audioPlaybackRate: (prefs.getDouble(_kAudioPlaybackRate) ?? 1.0).clamp(
+        0.5,
+        2.0,
+      ),
+      audioDefaultNarratorPresetId:
+          prefs.getString(_kAudioDefaultNarratorPresetId) ?? 'narrator_warm_m',
+      audioDefaultDialoguePresetId:
+          prefs.getString(_kAudioDefaultDialoguePresetId) ?? 'char_heroine_f',
+      audioSystemVoiceId: _emptyToNull(prefs.getString(_kAudioSystemVoiceId)),
+      audioCloudBaseUrl:
+          prefs.getString(_kAudioCloudBaseUrl) ??
+          AppSettings.defaultAudioCloudBaseUrl,
+      audioCloudModel:
+          prefs.getString(_kAudioCloudModel) ??
+          AppSettings.defaultAudioCloudModel,
+      audioCloudConsentedHost: _emptyToNull(
+        prefs.getString(_kAudioCloudConsentedHost),
+      ),
       onboardingDone: prefs.getBool(_kOnboardingDone) ?? false,
     );
     try {
@@ -191,6 +228,11 @@ class SettingsController extends ChangeNotifier {
       _hasSearchApiKey = await _keyStore.hasSearchApiKey();
     } catch (_) {
       _hasSearchApiKey = false;
+    }
+    try {
+      _hasTtsApiKey = await _keyStore.hasTtsApiKey();
+    } catch (_) {
+      _hasTtsApiKey = false;
     }
     _initialized = true;
     notifyListeners();
@@ -648,6 +690,148 @@ class SettingsController extends ChangeNotifier {
   Future<void> clearSearchApiKey() async {
     await _keyStore.clearSearchApiKey();
     _hasSearchApiKey = false;
+    notifyListeners();
+  }
+
+  Future<void> updateAudioSettings({
+    TtsEngineType? ttsEngine,
+    AudioNarrationMode? narrationMode,
+    double? playbackRate,
+    String? defaultNarratorPresetId,
+    String? defaultDialoguePresetId,
+    String? systemVoiceId,
+    bool clearSystemVoiceId = false,
+  }) async {
+    _settings = _settings.copyWith(
+      audioTtsEngine: ttsEngine,
+      audioNarrationMode: narrationMode,
+      audioPlaybackRate: playbackRate,
+      audioDefaultNarratorPresetId: defaultNarratorPresetId,
+      audioDefaultDialoguePresetId: defaultDialoguePresetId,
+      audioSystemVoiceId: systemVoiceId,
+      clearAudioSystemVoiceId: clearSystemVoiceId,
+    );
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setString(_kAudioTtsEngine, _settings.audioTtsEngine.name);
+    await prefs.setString(
+      _kAudioNarrationMode,
+      _settings.audioNarrationMode.name,
+    );
+    await prefs.setDouble(_kAudioPlaybackRate, _settings.audioPlaybackRate);
+    await prefs.setString(
+      _kAudioDefaultNarratorPresetId,
+      _settings.audioDefaultNarratorPresetId,
+    );
+    await prefs.setString(
+      _kAudioDefaultDialoguePresetId,
+      _settings.audioDefaultDialoguePresetId,
+    );
+    if (_settings.audioSystemVoiceId == null) {
+      await prefs.remove(_kAudioSystemVoiceId);
+    } else {
+      await prefs.setString(
+        _kAudioSystemVoiceId,
+        _settings.audioSystemVoiceId!,
+      );
+    }
+  }
+
+  Future<bool> saveAudioCloudConfig({
+    required String baseUrl,
+    required String model,
+    String? newTtsApiKey,
+  }) async {
+    _error = null;
+    final trimmedUrl = baseUrl.trim();
+    final trimmedModel = model.trim();
+
+    String? nextConsentedHost = _settings.audioCloudConsentedHost;
+    try {
+      final parsedUri = validateRemoteAiBaseUrl(trimmedUrl);
+      if (nextConsentedHost != null &&
+          nextConsentedHost.toLowerCase() != parsedUri.host.toLowerCase()) {
+        nextConsentedHost = null;
+      }
+    } on AiException catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return false;
+    }
+
+    if (trimmedModel.isEmpty) {
+      _error =
+          '請輸入雲端 TTS 模型名稱（例如 gpt-4o-mini-tts 或 FunAudioLLM/CosyVoice2-0.5B）。';
+      notifyListeners();
+      return false;
+    }
+
+    if (newTtsApiKey != null && newTtsApiKey.trim().isNotEmpty) {
+      try {
+        await _keyStore.saveTtsApiKey(newTtsApiKey.trim());
+        _hasTtsApiKey = await _keyStore.hasTtsApiKey();
+      } catch (_) {
+        _error = '無法將雲端語音 API Key 寫入安全鑰匙圈，請重試。';
+        notifyListeners();
+        return false;
+      }
+    }
+
+    _settings = _settings.copyWith(
+      audioCloudBaseUrl: trimmedUrl,
+      audioCloudModel: trimmedModel,
+      audioCloudConsentedHost: nextConsentedHost,
+      clearAudioCloudConsentedHost: nextConsentedHost == null,
+    );
+    notifyListeners();
+
+    final prefs = await _prefs();
+    await prefs.setString(_kAudioCloudBaseUrl, _settings.audioCloudBaseUrl);
+    await prefs.setString(_kAudioCloudModel, _settings.audioCloudModel);
+    if (nextConsentedHost == null) {
+      await prefs.remove(_kAudioCloudConsentedHost);
+    } else {
+      await prefs.setString(_kAudioCloudConsentedHost, nextConsentedHost);
+    }
+    return true;
+  }
+
+  Future<void> grantAudioCloudConsentForHost(String host) async {
+    final normalized = host.trim().toLowerCase();
+    _settings = _settings.copyWith(audioCloudConsentedHost: normalized);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.setString(_kAudioCloudConsentedHost, normalized);
+  }
+
+  Future<void> revokeAudioCloudConsent() async {
+    _settings = _settings.copyWith(clearAudioCloudConsentedHost: true);
+    notifyListeners();
+    final prefs = await _prefs();
+    await prefs.remove(_kAudioCloudConsentedHost);
+  }
+
+  Future<String?> readTtsApiKey() async {
+    try {
+      return await _keyStore.readTtsApiKey();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Returns dedicated TTS API key when configured, or falls back to the
+  /// primary BYOK AI API key when reusing the same provider account.
+  Future<String?> readEffectiveTtsApiKey() async {
+    final dedicated = await readTtsApiKey();
+    if (dedicated != null && dedicated.isNotEmpty) {
+      return dedicated;
+    }
+    return readApiKey();
+  }
+
+  Future<void> clearTtsApiKey() async {
+    await _keyStore.clearTtsApiKey();
+    _hasTtsApiKey = false;
     notifyListeners();
   }
 

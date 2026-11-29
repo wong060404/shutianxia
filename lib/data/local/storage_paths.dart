@@ -73,8 +73,11 @@ class StoragePaths {
   /// Temporary exported `.wbook.zip` files (Caches — never backed up).
   Directory get packsCacheDir => Directory(p.join(cacheRoot.path, 'packs'));
 
-  /// Reserved directory for future multi-role TTS audio clips (Caches — never backed up).
+  /// Cached TTS audio clips (Caches — excluded from iOS backup).
   Directory get audioCacheDir => Directory(p.join(cacheRoot.path, 'audio'));
+
+  /// On-demand downloaded neural TTS voice models (e.g. Kokoro int8).
+  Directory get ttsModelsDir => Directory(p.join(cacheRoot.path, 'tts_models'));
 
   File userBookFile(String bookId) =>
       File(p.join(userBooksDir.path, '$bookId.json'));
@@ -103,10 +106,19 @@ class StoragePaths {
     await catalogBooksDir.create(recursive: true);
     await packsCacheDir.create(recursive: true);
     await audioCacheDir.create(recursive: true);
+    await ttsModelsDir.create(recursive: true);
 
-    // Exclude re-downloadable catalog books from iOS iCloud device backup.
+    // Exclude re-downloadable catalog books and caches from iOS iCloud backup.
     await backupControl.setExcludedFromBackup(
       catalogBooksDir.path,
+      excluded: true,
+    );
+    await backupControl.setExcludedFromBackup(
+      audioCacheDir.path,
+      excluded: true,
+    );
+    await backupControl.setExcludedFromBackup(
+      ttsModelsDir.path,
       excluded: true,
     );
   }

@@ -15,6 +15,13 @@ abstract interface class AiKeyStore {
   Future<bool> hasSearchApiKey();
   Future<void> saveSearchApiKey(String apiKey);
   Future<void> clearSearchApiKey();
+
+  /// Optional dedicated Cloud BYOK TTS API key (if unset, callers may reuse
+  /// the main BYOK AI key when the provider uses the same account).
+  Future<String?> readTtsApiKey();
+  Future<bool> hasTtsApiKey();
+  Future<void> saveTtsApiKey(String apiKey);
+  Future<void> clearTtsApiKey();
 }
 
 /// Production [AiKeyStore] backed by `flutter_secure_storage`.
@@ -36,6 +43,7 @@ class SecureAiKeyStore implements AiKeyStore {
 
   static const String keyName = 'ai.apiKey';
   static const String searchKeyName = 'ai.searchApiKey';
+  static const String ttsKeyName = 'ai.ttsApiKey';
 
   final FlutterSecureStorage _storage;
 
@@ -76,6 +84,25 @@ class SecureAiKeyStore implements AiKeyStore {
 
   @override
   Future<void> clearSearchApiKey() => _safeDelete(searchKeyName);
+
+  @override
+  Future<String?> readTtsApiKey() => _safeRead(ttsKeyName);
+
+  @override
+  Future<bool> hasTtsApiKey() async => (await readTtsApiKey()) != null;
+
+  @override
+  Future<void> saveTtsApiKey(String apiKey) async {
+    final trimmed = apiKey.trim();
+    if (trimmed.isEmpty) {
+      await clearTtsApiKey();
+      return;
+    }
+    await _safeWrite(ttsKeyName, trimmed);
+  }
+
+  @override
+  Future<void> clearTtsApiKey() => _safeDelete(ttsKeyName);
 
   Future<String?> _safeRead(String key) async {
     try {
@@ -119,6 +146,7 @@ class SecureAiKeyStore implements AiKeyStore {
 class InMemoryAiKeyStore implements AiKeyStore {
   String? _key;
   String? _searchKey;
+  String? _ttsKey;
 
   @override
   Future<String?> readApiKey() async => _key;
@@ -153,5 +181,22 @@ class InMemoryAiKeyStore implements AiKeyStore {
   @override
   Future<void> clearSearchApiKey() async {
     _searchKey = null;
+  }
+
+  @override
+  Future<String?> readTtsApiKey() async => _ttsKey;
+
+  @override
+  Future<bool> hasTtsApiKey() async => _ttsKey != null && _ttsKey!.isNotEmpty;
+
+  @override
+  Future<void> saveTtsApiKey(String apiKey) async {
+    final trimmed = apiKey.trim();
+    _ttsKey = trimmed.isEmpty ? null : trimmed;
+  }
+
+  @override
+  Future<void> clearTtsApiKey() async {
+    _ttsKey = null;
   }
 }

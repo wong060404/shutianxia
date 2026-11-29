@@ -1305,6 +1305,273 @@ class AppLocalizationsZh extends AppLocalizations {
   String readingStatsGoalProgressLabel(int today, int goal) {
     return '今日進度 $today / $goal 分鐘';
   }
+
+  @override
+  String get bookDetailStartListeningButton => '開始聽書';
+
+  @override
+  String bookDetailContinueListeningButton(String chapter) {
+    return '繼續聽書（$chapter）';
+  }
+
+  @override
+  String get readerListenTooltip => '聽書朗讀';
+
+  @override
+  String readerAudioPlayingBanner(String speaker) {
+    return '朗讀中 · $speaker';
+  }
+
+  @override
+  String readerAudioPausedBanner(String speaker) {
+    return '已暫停 · $speaker';
+  }
+
+  @override
+  String get readerAudioStopTooltip => '結束聽書';
+
+  @override
+  String get audioStageSubtitleIdle => '隨時從書籍章節開啟沉浸式多角色有聲書';
+
+  @override
+  String get audioStageCurrentBookLabel => '正在聆聽';
+
+  @override
+  String get audioStageTranscriptTitle => '同步字幕與段落（點擊跳轉）';
+
+  @override
+  String get audioStageBookshelfQuickStart => '選擇書架書籍開始聽書';
+
+  @override
+  String get audioStageEmptyBookshelf => '書架目前為空，先匯入或搜尋小說後即可一鍵聽書。';
+
+  @override
+  String get audioStagePreviousSegment => '上一句';
+
+  @override
+  String get audioStageNextSegment => '下一句';
+
+  @override
+  String get audioStagePreviousChapter => '上一章';
+
+  @override
+  String get audioStageNextChapter => '下一章';
+
+  @override
+  String audioStageSpeedButton(String rate) {
+    return '${rate}x';
+  }
+
+  @override
+  String get audioStageSleepButton => '定時';
+
+  @override
+  String audioStageSleepRemaining(String time) {
+    return '定時 $time';
+  }
+
+  @override
+  String get audioStageCastButton => '音色與角色';
+
+  @override
+  String get audioStageEngineSettingsButton => '語音引擎';
+
+  @override
+  String get audioMiniPlayTooltip => '播放';
+
+  @override
+  String get audioMiniPauseTooltip => '暫停';
+
+  @override
+  String get audioMiniCloseTooltip => '關閉聽書';
+
+  @override
+  String get audioVoiceCastSheetTitle => '音色配置與多角色旁白';
+
+  @override
+  String get audioNarrationModeLabel => '配音模式';
+
+  @override
+  String get audioNarrationModeSingle => '單一旁白';
+
+  @override
+  String get audioNarrationModeMultiRule => '雙聲對話（0 消耗）';
+
+  @override
+  String get audioNarrationModeMultiAi => 'AI 角色辨識';
+
+  @override
+  String get audioNarrationModeSingleDesc => '全章節使用同一位沉穩旁白音色朗讀，流暢穩定。';
+
+  @override
+  String get audioNarrationModeMultiRuleDesc =>
+      '自動區分正文旁白與引號對白，無須消耗任何 AI Token。';
+
+  @override
+  String get audioNarrationModeMultiAiDesc =>
+      '搭配已設定的 AI 模型分析本章角色，為不同角色自動分配專屬音色。';
+
+  @override
+  String get audioCastNarratorLabel => '旁白音色';
+
+  @override
+  String get audioCastDialogueDefaultLabel => '預設對白音色';
+
+  @override
+  String audioCastCharactersHeader(int count) {
+    return '本書角色聲線（$count）';
+  }
+
+  @override
+  String get audioCastAiAnalyzeButton => 'AI 辨識本章角色';
+
+  @override
+  String get audioCastAiAnalyzing => '正在辨識對話角色…';
+
+  @override
+  String get audioCastPreviewTooltip => '試聽音色';
+
+  @override
+  String audioCastSelectPresetTitle(String roleName) {
+    return '為「$roleName」選擇音色';
+  }
+
+  @override
+  String get audioSpeedSheetTitle => '朗讀倍速';
+
+  @override
+  String get audioSleepSheetTitle => '睡眠定時關閉';
+
+  @override
+  String get audioSleepOff => '不開啟定時';
+
+  @override
+  String audioSleepMinutes(int minutes) {
+    return '$minutes 分鐘後停止';
+  }
+
+  @override
+  String get audioSleepEndOfChapter => '播完本章後停止';
+
+  @override
+  String get audioSleepEndOfTwoChapters => '播完兩章後停止';
+
+  @override
+  String get settingsCatAudioTitle => '聽書與語音引擎';
+
+  @override
+  String settingsCatAudioSubtitleSystem(String rate) {
+    return '系統原生 Siri 語音 · ${rate}x';
+  }
+
+  @override
+  String settingsCatAudioSubtitleKokoro(String rate) {
+    return '離線 AI 多音色（Kokoro）· ${rate}x';
+  }
+
+  @override
+  String settingsCatAudioSubtitleCloud(String rate) {
+    return '雲端 BYOK 語音 · ${rate}x';
+  }
+
+  @override
+  String get audioSettingsTitle => '聽書與語音引擎';
+
+  @override
+  String get audioEngineSectionTitle => '選擇語音合成引擎';
+
+  @override
+  String get audioEngineIosSystemTitle => 'iOS 系統原生語音（免下載）';
+
+  @override
+  String get audioEngineIosSystemDesc => '採用系統內建 Siri / 優化中文語音，即時反應、零額外空間。';
+
+  @override
+  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（Kokoro-82M）';
+
+  @override
+  String get audioEngineLocalKokoroDesc =>
+      '開源神經網路多角色音色，支援 8 種小說聲線預覽與離線高自然度合成（約 140 MB）。';
+
+  @override
+  String get audioEngineCloudByokTitle => '雲端自訂 TTS API（BYOK）';
+
+  @override
+  String get audioEngineCloudByokDesc =>
+      '連接您的 OpenAI Audio、SiliconFlow CosyVoice2 或相容 /audio/speech HTTPS 服務。';
+
+  @override
+  String get audioKokoroCardTitle => '離線 AI 語音包（Kokoro v1.1）';
+
+  @override
+  String audioKokoroStatusInstalled(String mb) {
+    return '已就緒（約 $mb MB）';
+  }
+
+  @override
+  String get audioKokoroStatusNotInstalled => '尚未下載（約 140 MB，解壓後約 320 MB）';
+
+  @override
+  String audioKokoroStatusDownloading(int percent) {
+    return '正在下載語音包… $percent%';
+  }
+
+  @override
+  String get audioKokoroStatusExtracting => '正在於背景解壓模型檔案…';
+
+  @override
+  String get audioKokoroDownloadButton => '下載並安裝語音包';
+
+  @override
+  String get audioKokoroCancelButton => '取消下載';
+
+  @override
+  String get audioKokoroDeleteButton => '移除離線語音包';
+
+  @override
+  String get audioSystemVoiceSectionTitle => '系統中文語音選擇';
+
+  @override
+  String get audioSystemVoiceAuto => '自動選擇最佳系統語音（推薦）';
+
+  @override
+  String get audioSystemVoiceHint =>
+      '若希望更自然的音質，可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載 Siri 或增強版中文語音。';
+
+  @override
+  String get audioCloudSectionTitle => '雲端 BYOK 語音設定';
+
+  @override
+  String get audioCloudPresetLabel => '快速套用服務商';
+
+  @override
+  String get audioCloudBaseUrlLabel => 'API Base URL（僅限 HTTPS）';
+
+  @override
+  String get audioCloudModelLabel => 'TTS 模型名稱';
+
+  @override
+  String get audioCloudApiKeyLabel => 'TTS API Key（加密儲存在系統鑰匙圈）';
+
+  @override
+  String get audioCloudSaveAndTestButton => '儲存設定並試聽測試';
+
+  @override
+  String get audioCloudSavedToast => '已儲存雲端語音設定';
+
+  @override
+  String get audioCacheSectionTitle => '音訊快取管理（上限 300 MB）';
+
+  @override
+  String audioCacheCurrentUsage(String mb) {
+    return '目前已用空間：$mb MB';
+  }
+
+  @override
+  String get audioCacheClearButton => '清除所有音訊快取';
+
+  @override
+  String get audioCacheClearedToast => '已清除離線音訊快取';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2607,6 +2874,273 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String readingStatsGoalProgressLabel(int today, int goal) {
     return '今日进度 $today / $goal 分钟';
   }
+
+  @override
+  String get bookDetailStartListeningButton => '开始听书';
+
+  @override
+  String bookDetailContinueListeningButton(String chapter) {
+    return '继续听书（$chapter）';
+  }
+
+  @override
+  String get readerListenTooltip => '听书朗读';
+
+  @override
+  String readerAudioPlayingBanner(String speaker) {
+    return '朗读中 · $speaker';
+  }
+
+  @override
+  String readerAudioPausedBanner(String speaker) {
+    return '已暂停 · $speaker';
+  }
+
+  @override
+  String get readerAudioStopTooltip => '结束听书';
+
+  @override
+  String get audioStageSubtitleIdle => '随时从书籍章节开启沉浸式多角色有声书';
+
+  @override
+  String get audioStageCurrentBookLabel => '正在聆听';
+
+  @override
+  String get audioStageTranscriptTitle => '同步字幕与段落（点击跳转）';
+
+  @override
+  String get audioStageBookshelfQuickStart => '选择书架书籍开始听书';
+
+  @override
+  String get audioStageEmptyBookshelf => '书架目前为空，先导入或搜索小说后即可一键听书。';
+
+  @override
+  String get audioStagePreviousSegment => '上一句';
+
+  @override
+  String get audioStageNextSegment => '下一句';
+
+  @override
+  String get audioStagePreviousChapter => '上一章';
+
+  @override
+  String get audioStageNextChapter => '下一章';
+
+  @override
+  String audioStageSpeedButton(String rate) {
+    return '${rate}x';
+  }
+
+  @override
+  String get audioStageSleepButton => '定时';
+
+  @override
+  String audioStageSleepRemaining(String time) {
+    return '定时 $time';
+  }
+
+  @override
+  String get audioStageCastButton => '音色与角色';
+
+  @override
+  String get audioStageEngineSettingsButton => '语音引擎';
+
+  @override
+  String get audioMiniPlayTooltip => '播放';
+
+  @override
+  String get audioMiniPauseTooltip => '暂停';
+
+  @override
+  String get audioMiniCloseTooltip => '关闭听书';
+
+  @override
+  String get audioVoiceCastSheetTitle => '音色配置与多角色旁白';
+
+  @override
+  String get audioNarrationModeLabel => '配音模式';
+
+  @override
+  String get audioNarrationModeSingle => '单一旁白';
+
+  @override
+  String get audioNarrationModeMultiRule => '双声对话（0 消耗）';
+
+  @override
+  String get audioNarrationModeMultiAi => 'AI 角色识别';
+
+  @override
+  String get audioNarrationModeSingleDesc => '全章节使用同一位沉稳旁白音色朗读，流畅稳定。';
+
+  @override
+  String get audioNarrationModeMultiRuleDesc =>
+      '自动区分正文旁白与引号对话，无需消耗任何 AI Token。';
+
+  @override
+  String get audioNarrationModeMultiAiDesc =>
+      '搭配已设置的 AI 模型分析本章角色，为不同角色自动分配专属音色。';
+
+  @override
+  String get audioCastNarratorLabel => '旁白音色';
+
+  @override
+  String get audioCastDialogueDefaultLabel => '默认对话音色';
+
+  @override
+  String audioCastCharactersHeader(int count) {
+    return '本书角色声线（$count）';
+  }
+
+  @override
+  String get audioCastAiAnalyzeButton => 'AI 识别本章角色';
+
+  @override
+  String get audioCastAiAnalyzing => '正在识别对话角色…';
+
+  @override
+  String get audioCastPreviewTooltip => '试听音色';
+
+  @override
+  String audioCastSelectPresetTitle(String roleName) {
+    return '为“$roleName”选择音色';
+  }
+
+  @override
+  String get audioSpeedSheetTitle => '朗读倍速';
+
+  @override
+  String get audioSleepSheetTitle => '睡眠定时关闭';
+
+  @override
+  String get audioSleepOff => '不开启定时';
+
+  @override
+  String audioSleepMinutes(int minutes) {
+    return '$minutes 分钟后停止';
+  }
+
+  @override
+  String get audioSleepEndOfChapter => '播完本章后停止';
+
+  @override
+  String get audioSleepEndOfTwoChapters => '播完两章后停止';
+
+  @override
+  String get settingsCatAudioTitle => '听书与语音引擎';
+
+  @override
+  String settingsCatAudioSubtitleSystem(String rate) {
+    return '系统原生 Siri 语音 · ${rate}x';
+  }
+
+  @override
+  String settingsCatAudioSubtitleKokoro(String rate) {
+    return '离线 AI 多音色（Kokoro）· ${rate}x';
+  }
+
+  @override
+  String settingsCatAudioSubtitleCloud(String rate) {
+    return '云端 BYOK 语音 · ${rate}x';
+  }
+
+  @override
+  String get audioSettingsTitle => '听书与语音引擎';
+
+  @override
+  String get audioEngineSectionTitle => '选择语音合成引擎';
+
+  @override
+  String get audioEngineIosSystemTitle => 'iOS 系统原生语音（免下载）';
+
+  @override
+  String get audioEngineIosSystemDesc => '采用系统内置 Siri / 优化中文语音，即时响应、零额外空间。';
+
+  @override
+  String get audioEngineLocalKokoroTitle => '本地离线 AI 语音（Kokoro-82M）';
+
+  @override
+  String get audioEngineLocalKokoroDesc =>
+      '开源神经网络多角色音色，支持 8 种小说声线预览与离线高自然度合成（约 140 MB）。';
+
+  @override
+  String get audioEngineCloudByokTitle => '云端自定义 TTS API（BYOK）';
+
+  @override
+  String get audioEngineCloudByokDesc =>
+      '连接您的 OpenAI Audio、SiliconFlow CosyVoice2 或兼容 /audio/speech HTTPS 服务。';
+
+  @override
+  String get audioKokoroCardTitle => '离线 AI 语音包（Kokoro v1.1）';
+
+  @override
+  String audioKokoroStatusInstalled(String mb) {
+    return '已就绪（约 $mb MB）';
+  }
+
+  @override
+  String get audioKokoroStatusNotInstalled => '尚未下载（约 140 MB，解压后约 320 MB）';
+
+  @override
+  String audioKokoroStatusDownloading(int percent) {
+    return '正在下载语音包… $percent%';
+  }
+
+  @override
+  String get audioKokoroStatusExtracting => '正在后台解压模型文件…';
+
+  @override
+  String get audioKokoroDownloadButton => '下载并安装语音包';
+
+  @override
+  String get audioKokoroCancelButton => '取消下载';
+
+  @override
+  String get audioKokoroDeleteButton => '移除离线语音包';
+
+  @override
+  String get audioSystemVoiceSectionTitle => '系统中文语音选择';
+
+  @override
+  String get audioSystemVoiceAuto => '自动选择最佳系统语音（推荐）';
+
+  @override
+  String get audioSystemVoiceHint =>
+      '若希望更自然的音质，可在 iPhone“设置 → 辅助功能 → 朗读内容 → 声音”下载 Siri 或增强版中文语音。';
+
+  @override
+  String get audioCloudSectionTitle => '云端 BYOK 语音设置';
+
+  @override
+  String get audioCloudPresetLabel => '快速套用服务商';
+
+  @override
+  String get audioCloudBaseUrlLabel => 'API Base URL（仅限 HTTPS）';
+
+  @override
+  String get audioCloudModelLabel => 'TTS 模型名称';
+
+  @override
+  String get audioCloudApiKeyLabel => 'TTS API Key（加密存储在系统钥匙串）';
+
+  @override
+  String get audioCloudSaveAndTestButton => '保存设置并试听测试';
+
+  @override
+  String get audioCloudSavedToast => '已保存云端语音设置';
+
+  @override
+  String get audioCacheSectionTitle => '音频缓存管理（上限 300 MB）';
+
+  @override
+  String audioCacheCurrentUsage(String mb) {
+    return '当前已用空间：$mb MB';
+  }
+
+  @override
+  String get audioCacheClearButton => '清除所有音频缓存';
+
+  @override
+  String get audioCacheClearedToast => '已清除离线音频缓存';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3909,4 +4443,271 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String readingStatsGoalProgressLabel(int today, int goal) {
     return '今日進度 $today / $goal 分鐘';
   }
+
+  @override
+  String get bookDetailStartListeningButton => '開始聽書';
+
+  @override
+  String bookDetailContinueListeningButton(String chapter) {
+    return '繼續聽書（$chapter）';
+  }
+
+  @override
+  String get readerListenTooltip => '聽書朗讀';
+
+  @override
+  String readerAudioPlayingBanner(String speaker) {
+    return '朗讀中 · $speaker';
+  }
+
+  @override
+  String readerAudioPausedBanner(String speaker) {
+    return '已暫停 · $speaker';
+  }
+
+  @override
+  String get readerAudioStopTooltip => '結束聽書';
+
+  @override
+  String get audioStageSubtitleIdle => '隨時從書籍章節開啟沉浸式多角色有聲書';
+
+  @override
+  String get audioStageCurrentBookLabel => '正在聆聽';
+
+  @override
+  String get audioStageTranscriptTitle => '同步字幕與段落（點擊跳轉）';
+
+  @override
+  String get audioStageBookshelfQuickStart => '選擇書架書籍開始聽書';
+
+  @override
+  String get audioStageEmptyBookshelf => '書架目前為空，先匯入或搜尋小說後即可一鍵聽書。';
+
+  @override
+  String get audioStagePreviousSegment => '上一句';
+
+  @override
+  String get audioStageNextSegment => '下一句';
+
+  @override
+  String get audioStagePreviousChapter => '上一章';
+
+  @override
+  String get audioStageNextChapter => '下一章';
+
+  @override
+  String audioStageSpeedButton(String rate) {
+    return '${rate}x';
+  }
+
+  @override
+  String get audioStageSleepButton => '定時';
+
+  @override
+  String audioStageSleepRemaining(String time) {
+    return '定時 $time';
+  }
+
+  @override
+  String get audioStageCastButton => '音色與角色';
+
+  @override
+  String get audioStageEngineSettingsButton => '語音引擎';
+
+  @override
+  String get audioMiniPlayTooltip => '播放';
+
+  @override
+  String get audioMiniPauseTooltip => '暫停';
+
+  @override
+  String get audioMiniCloseTooltip => '關閉聽書';
+
+  @override
+  String get audioVoiceCastSheetTitle => '音色配置與多角色旁白';
+
+  @override
+  String get audioNarrationModeLabel => '配音模式';
+
+  @override
+  String get audioNarrationModeSingle => '單一旁白';
+
+  @override
+  String get audioNarrationModeMultiRule => '雙聲對話（0 消耗）';
+
+  @override
+  String get audioNarrationModeMultiAi => 'AI 角色辨識';
+
+  @override
+  String get audioNarrationModeSingleDesc => '全章節使用同一位沉穩旁白音色朗讀，流暢穩定。';
+
+  @override
+  String get audioNarrationModeMultiRuleDesc =>
+      '自動區分正文旁白與引號對白，無須消耗任何 AI Token。';
+
+  @override
+  String get audioNarrationModeMultiAiDesc =>
+      '搭配已設定的 AI 模型分析本章角色，為不同角色自動分配專屬音色。';
+
+  @override
+  String get audioCastNarratorLabel => '旁白音色';
+
+  @override
+  String get audioCastDialogueDefaultLabel => '預設對白音色';
+
+  @override
+  String audioCastCharactersHeader(int count) {
+    return '本書角色聲線（$count）';
+  }
+
+  @override
+  String get audioCastAiAnalyzeButton => 'AI 辨識本章角色';
+
+  @override
+  String get audioCastAiAnalyzing => '正在辨識對話角色…';
+
+  @override
+  String get audioCastPreviewTooltip => '試聽音色';
+
+  @override
+  String audioCastSelectPresetTitle(String roleName) {
+    return '為「$roleName」選擇音色';
+  }
+
+  @override
+  String get audioSpeedSheetTitle => '朗讀倍速';
+
+  @override
+  String get audioSleepSheetTitle => '睡眠定時關閉';
+
+  @override
+  String get audioSleepOff => '不開啟定時';
+
+  @override
+  String audioSleepMinutes(int minutes) {
+    return '$minutes 分鐘後停止';
+  }
+
+  @override
+  String get audioSleepEndOfChapter => '播完本章後停止';
+
+  @override
+  String get audioSleepEndOfTwoChapters => '播完兩章後停止';
+
+  @override
+  String get settingsCatAudioTitle => '聽書與語音引擎';
+
+  @override
+  String settingsCatAudioSubtitleSystem(String rate) {
+    return '系統原生 Siri 語音 · ${rate}x';
+  }
+
+  @override
+  String settingsCatAudioSubtitleKokoro(String rate) {
+    return '離線 AI 多音色（Kokoro）· ${rate}x';
+  }
+
+  @override
+  String settingsCatAudioSubtitleCloud(String rate) {
+    return '雲端 BYOK 語音 · ${rate}x';
+  }
+
+  @override
+  String get audioSettingsTitle => '聽書與語音引擎';
+
+  @override
+  String get audioEngineSectionTitle => '選擇語音合成引擎';
+
+  @override
+  String get audioEngineIosSystemTitle => 'iOS 系統原生語音（免下載）';
+
+  @override
+  String get audioEngineIosSystemDesc => '採用系統內建 Siri / 優化中文語音，即時反應、零額外空間。';
+
+  @override
+  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（Kokoro-82M）';
+
+  @override
+  String get audioEngineLocalKokoroDesc =>
+      '開源神經網路多角色音色，支援 8 種小說聲線預覽與離線高自然度合成（約 140 MB）。';
+
+  @override
+  String get audioEngineCloudByokTitle => '雲端自訂 TTS API（BYOK）';
+
+  @override
+  String get audioEngineCloudByokDesc =>
+      '連接您的 OpenAI Audio、SiliconFlow CosyVoice2 或相容 /audio/speech HTTPS 服務。';
+
+  @override
+  String get audioKokoroCardTitle => '離線 AI 語音包（Kokoro v1.1）';
+
+  @override
+  String audioKokoroStatusInstalled(String mb) {
+    return '已就緒（約 $mb MB）';
+  }
+
+  @override
+  String get audioKokoroStatusNotInstalled => '尚未下載（約 140 MB，解壓後約 320 MB）';
+
+  @override
+  String audioKokoroStatusDownloading(int percent) {
+    return '正在下載語音包… $percent%';
+  }
+
+  @override
+  String get audioKokoroStatusExtracting => '正在於背景解壓模型檔案…';
+
+  @override
+  String get audioKokoroDownloadButton => '下載並安裝語音包';
+
+  @override
+  String get audioKokoroCancelButton => '取消下載';
+
+  @override
+  String get audioKokoroDeleteButton => '移除離線語音包';
+
+  @override
+  String get audioSystemVoiceSectionTitle => '系統中文語音選擇';
+
+  @override
+  String get audioSystemVoiceAuto => '自動選擇最佳系統語音（推薦）';
+
+  @override
+  String get audioSystemVoiceHint =>
+      '若希望更自然的音質，可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載 Siri 或增強版中文語音。';
+
+  @override
+  String get audioCloudSectionTitle => '雲端 BYOK 語音設定';
+
+  @override
+  String get audioCloudPresetLabel => '快速套用服務商';
+
+  @override
+  String get audioCloudBaseUrlLabel => 'API Base URL（僅限 HTTPS）';
+
+  @override
+  String get audioCloudModelLabel => 'TTS 模型名稱';
+
+  @override
+  String get audioCloudApiKeyLabel => 'TTS API Key（加密儲存在系統鑰匙圈）';
+
+  @override
+  String get audioCloudSaveAndTestButton => '儲存設定並試聽測試';
+
+  @override
+  String get audioCloudSavedToast => '已儲存雲端語音設定';
+
+  @override
+  String get audioCacheSectionTitle => '音訊快取管理（上限 300 MB）';
+
+  @override
+  String audioCacheCurrentUsage(String mb) {
+    return '目前已用空間：$mb MB';
+  }
+
+  @override
+  String get audioCacheClearButton => '清除所有音訊快取';
+
+  @override
+  String get audioCacheClearedToast => '已清除離線音訊快取';
 }

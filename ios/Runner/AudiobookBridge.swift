@@ -1,0 +1,446 @@
+import AVFoundation
+import Flutter
+import MediaPlayer
+import UIKit
+
+/// Native iOS audiobook engine bridging:
+/// - `AVAudioSession` background playback + interruption / headphone-unplug handling
+/// - `AVSpeechSynthesizer` zero-download Chinese speech synthesis with live word offsets
+/// - `AVAudioPlayer` variable-rate local WAV/MP3 playback (for Kokoro & Cloud TTS clips)
+/// - `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` for Lock Screen & AirPods controls
+final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate, FlutterStreamHandler {
+  static let methodChannelName = "app.shutianxia/audiobook"
+  static let eventChannelName = "app.shutianxia/audiobook_events"
+
+  private let synthesizer = AVSpeechSynthesizer()
+  private var audioPlayer: AVAudioPlayer?
+  private var eventSink: FlutterEventSink?
+  private var remoteCommandsConfigured = false
+  private var activeSystemUtteranceId: String?
+  private var activeFilePlaybackId: String?
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    let instance = AudiobookBridge()
+    let methodChannel = FlutterMethodChannel(
+      name: methodChannelName,
+      binaryMessenger: messenger
+    )
+    let eventChannel = FlutterEventChannel(
+      name: eventChannelName,
+      binaryMessenger: messenger
+    )
+    eventChannel.setStreamHandler(instance)
+    methodChannel.setMethodCallHandler { call, result in
+      instance.handle(call: call, result: result)
+    }
+  }
+
+  override init() {
+    super.init()
+    synthesizer.delegate = self
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleInterruption(_:)),
+      name: AVAudioSession.interruptionNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(handleRouteChange(_:)),
+      name: AVAudioSession.routeChangeNotification,
+      object: nil
+    )
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  // MARK: - FlutterStreamHandler
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    self.eventSink = events
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    self.eventSink = nil
+    return nil
+  }
+
+  private func emit(_ payload: [String: Any]) {
+    DispatchQueue.main.async { [weak self] in
+      self?.eventSink?(payload)
+    }
+  }
+
+  // MARK: - MethodCall Router
+
+  private func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "listSystemVoices":
+      result(listChineseSystemVoices())
+    case "configureSession":
+      activateAudioSession()
+      configureRemoteCommandsIfNeeded()
+      result(true)
+    case "updateNowPlaying":
+      if let args = call.arguments as? [String: Any] {
+        updateNowPlayingInfo(args)
+      }
+      result(true)
+    case "speakSystemText":
+      guard let args = call.arguments as? [String: Any],
+            let text = args["text"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing text", details: nil))
+        return
+      }
+      let playbackId = (args["playbackId"] as? String) ?? UUID().uuidString
+      let voiceId = args["voiceId"] as? String
+      let gender = (args["gender"] as? String) ?? "unspecified"
+      let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 1.0
+      let pitch = (args["pitch"] as? NSNumber)?.doubleValue ?? 1.0
+      speakSystemText(
+        playbackId: playbackId,
+        text: text,
+        voiceId: voiceId,
+        gender: gender,
+        rate: rate,
+        pitch: pitch
+      )
+      result(true)
+    case "playAudioFile":
+      guard let args = call.arguments as? [String: Any],
+            let path = args["path"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing path", details: nil))
+        return
+      }
+      let playbackId = (args["playbackId"] as? String) ?? UUID().uuidString
+      let rate = (args["rate"] as? NSNumber)?.doubleValue ?? 1.0
+      do {
+        try playAudioFile(playbackId: playbackId, path: path, rate: rate)
+        result(true)
+      } catch {
+        result(FlutterError(code: "AUDIO_PLAY_ERROR", message: error.localizedDescription, details: path))
+      }
+    case "pause":
+      pausePlayback()
+      result(true)
+    case "resume":
+      resumePlayback(rate: (call.arguments as? [String: Any])?["rate"] as? Double)
+      result(true)
+    case "setRate":
+      if let rate = (call.arguments as? [String: Any])?["rate"] as? Double {
+        applyRate(rate)
+      }
+      result(true)
+    case "stop":
+      stopPlayback(clearNowPlaying: true)
+      result(true)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // MARK: - AVAudioSession & Remote Controls
+
+  private func activateAudioSession() {
+    let session = AVAudioSession.sharedInstance()
+    do {
+      try session.setCategory(
+        .playback,
+        mode: .spokenAudio,
+        options: [.allowBluetoothA2DP, .allowAirPlay]
+      )
+      try session.setActive(true)
+    } catch {
+      emit(["type": "error", "message": "音訊工作階段啟動失敗：\(error.localizedDescription)"])
+    }
+  }
+
+  private func configureRemoteCommandsIfNeeded() {
+    guard !remoteCommandsConfigured else { return }
+    remoteCommandsConfigured = true
+    DispatchQueue.main.async {
+      UIApplication.shared.beginReceivingRemoteControlEvents()
+    }
+    let center = MPRemoteCommandCenter.shared()
+    center.playCommand.isEnabled = true
+    center.playCommand.addTarget { [weak self] _ in
+      self?.emit(["type": "remote", "command": "play"])
+      return .success
+    }
+    center.pauseCommand.isEnabled = true
+    center.pauseCommand.addTarget { [weak self] _ in
+      self?.emit(["type": "remote", "command": "pause"])
+      return .success
+    }
+    center.togglePlayPauseCommand.isEnabled = true
+    center.togglePlayPauseCommand.addTarget { [weak self] _ in
+      self?.emit(["type": "remote", "command": "toggle"])
+      return .success
+    }
+    center.nextTrackCommand.isEnabled = true
+    center.nextTrackCommand.addTarget { [weak self] _ in
+      self?.emit(["type": "remote", "command": "next"])
+      return .success
+    }
+    center.previousTrackCommand.isEnabled = true
+    center.previousTrackCommand.addTarget { [weak self] _ in
+      self?.emit(["type": "remote", "command": "previous"])
+      return .success
+    }
+  }
+
+  private func updateNowPlayingInfo(_ args: [String: Any]) {
+    var info: [String: Any] = [
+      MPMediaItemPropertyTitle: (args["chapterTitle"] as? String) ?? "有聲聽書",
+      MPMediaItemPropertyAlbumTitle: (args["bookTitle"] as? String) ?? "書天下",
+      MPMediaItemPropertyArtist: (args["speakerName"] as? String) ?? "書天下朗讀",
+      MPNowPlayingInfoPropertyPlaybackRate: (args["isPlaying"] as? Bool == true)
+        ? ((args["rate"] as? NSNumber)?.doubleValue ?? 1.0)
+        : 0.0,
+    ]
+    if let duration = (args["duration"] as? NSNumber)?.doubleValue, duration > 0 {
+      info[MPMediaItemPropertyPlaybackDuration] = duration
+    }
+    if let elapsed = (args["elapsed"] as? NSNumber)?.doubleValue {
+      info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
+    }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+  }
+
+  @objc private func handleInterruption(_ notification: Notification) {
+    guard let info = notification.userInfo,
+          let rawType = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
+      return
+    }
+    if type == .began {
+      pausePlayback()
+      emit(["type": "remote", "command": "pause"])
+    } else if type == .ended,
+              let rawOpt = info[AVAudioSessionInterruptionOptionKey] as? UInt {
+      let options = AVAudioSession.InterruptionOptions(rawValue: rawOpt)
+      if options.contains(.shouldResume) {
+        emit(["type": "remote", "command": "play"])
+      }
+    }
+  }
+
+  @objc private func handleRouteChange(_ notification: Notification) {
+    guard let info = notification.userInfo,
+          let rawReason = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else {
+      return
+    }
+    if reason == .oldDeviceUnavailable {
+      pausePlayback()
+      emit(["type": "remote", "command": "pause"])
+    }
+  }
+
+  // MARK: - iOS System Voices (AVSpeechSynthesizer)
+
+  private func listChineseSystemVoices() -> [[String: Any]] {
+    let voices = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+      voice.language.lowercased().hasPrefix("zh")
+    }
+    let sorted = voices.sorted { lhs, rhs in
+      if lhs.quality != rhs.quality {
+        return lhs.quality.rawValue > rhs.quality.rawValue
+      }
+      return lhs.name < rhs.name
+    }
+    return sorted.map { v in
+      let genderString: String
+      switch v.gender {
+      case .female:
+        genderString = "female"
+      case .male:
+        genderString = "male"
+      default:
+        genderString = "unspecified"
+      }
+      let qualityLabel: String
+      switch v.quality {
+      case .premium:
+        qualityLabel = "premium"
+      case .enhanced:
+        qualityLabel = "enhanced"
+      default:
+        qualityLabel = "default"
+      }
+      return [
+        "identifier": v.identifier,
+        "name": v.name,
+        "language": v.language,
+        "quality": qualityLabel,
+        "gender": genderString,
+      ]
+    }
+  }
+
+  private func resolveSystemVoice(voiceId: String?, gender: String) -> AVSpeechSynthesisVoice? {
+    if let voiceId = voiceId, !voiceId.isEmpty,
+       let explicit = AVSpeechSynthesisVoice(identifier: voiceId) {
+      return explicit
+    }
+    let zhVoices = AVSpeechSynthesisVoice.speechVoices().filter {
+      $0.language.lowercased().hasPrefix("zh")
+    }
+    let targetGender: AVSpeechSynthesisVoiceGender?
+    if gender == "female" {
+      targetGender = .female
+    } else if gender == "male" {
+      targetGender = .male
+    } else {
+      targetGender = nil
+    }
+    let matching = zhVoices.filter { v in
+      if let g = targetGender {
+        return v.gender == g
+      }
+      return true
+    }.sorted { lhs, rhs in
+      if lhs.quality != rhs.quality {
+        return lhs.quality.rawValue > rhs.quality.rawValue
+      }
+      return lhs.language < rhs.language
+    }
+    if let best = matching.first {
+      return best
+    }
+    return AVSpeechSynthesisVoice(language: "zh-TW")
+      ?? AVSpeechSynthesisVoice(language: "zh-CN")
+  }
+
+  private func mapLogicalRateToAvSpeech(_ logicalRate: Double) -> Float {
+    let clamped = min(max(logicalRate, 0.5), 2.0)
+    // AVSpeechUtteranceDefaultSpeechRate (~0.5) maps to 1.0x;
+    // scale gently in [0.36, 0.66] so 1.5x–2.0x stays crisp and intelligible.
+    let mapped = Float(AVSpeechUtteranceDefaultSpeechRate) + Float(clamped - 1.0) * 0.14
+    return min(max(mapped, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+  }
+
+  private func speakSystemText(
+    playbackId: String,
+    text: String,
+    voiceId: String?,
+    gender: String,
+    rate: Double,
+    pitch: Double
+  ) {
+    activateAudioSession()
+    configureRemoteCommandsIfNeeded()
+    stopPlayback(clearNowPlaying: false)
+
+    activeSystemUtteranceId = playbackId
+    let utterance = AVSpeechUtterance(string: text)
+    utterance.voice = resolveSystemVoice(voiceId: voiceId, gender: gender)
+    utterance.rate = mapLogicalRateToAvSpeech(rate)
+    utterance.pitchMultiplier = Float(min(max(pitch, 0.75), 1.35))
+    utterance.postUtteranceDelay = 0.08
+    synthesizer.speak(utterance)
+  }
+
+  func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer,
+    willSpeakRangeOfSpeechString characterRange: NSRange,
+    utterance: AVSpeechUtterance
+  ) {
+    guard let id = activeSystemUtteranceId else { return }
+    emit([
+      "type": "wordRange",
+      "playbackId": id,
+      "location": characterRange.location,
+      "length": characterRange.length,
+    ])
+  }
+
+  func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer,
+    didFinish utterance: AVSpeechUtterance
+  ) {
+    guard let id = activeSystemUtteranceId else { return }
+    activeSystemUtteranceId = nil
+    emit(["type": "completed", "playbackId": id])
+  }
+
+  func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer,
+    didCancel utterance: AVSpeechUtterance
+  ) {
+    activeSystemUtteranceId = nil
+  }
+
+  // MARK: - File Playback (Kokoro WAV & Cloud BYOK MP3/WAV)
+
+  private func playAudioFile(playbackId: String, path: String, rate: Double) throws {
+    activateAudioSession()
+    configureRemoteCommandsIfNeeded()
+    stopPlayback(clearNowPlaying: false)
+
+    let url = URL(fileURLWithPath: path)
+    let player = try AVAudioPlayer(contentsOf: url)
+    player.delegate = self
+    player.enableRate = true
+    player.rate = Float(min(max(rate, 0.5), 2.0))
+    player.prepareToPlay()
+    activeFilePlaybackId = playbackId
+    audioPlayer = player
+    player.play()
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    guard let id = activeFilePlaybackId else { return }
+    activeFilePlaybackId = nil
+    audioPlayer = nil
+    emit(["type": "completed", "playbackId": id, "success": flag])
+  }
+
+  // MARK: - Playback Controls
+
+  private func pausePlayback() {
+    if synthesizer.isSpeaking {
+      synthesizer.pauseSpeaking(at: .immediate)
+    }
+    if let player = audioPlayer, player.isPlaying {
+      player.pause()
+    }
+  }
+
+  private func resumePlayback(rate: Double?) {
+    activateAudioSession()
+    if synthesizer.isPaused {
+      synthesizer.continueSpeaking()
+    } else if let player = audioPlayer, !player.isPlaying {
+      if let rate = rate {
+        player.rate = Float(min(max(rate, 0.5), 2.0))
+      }
+      player.play()
+    }
+  }
+
+  private func applyRate(_ rate: Double) {
+    if let player = audioPlayer {
+      player.rate = Float(min(max(rate, 0.5), 2.0))
+    }
+  }
+
+  private func stopPlayback(clearNowPlaying: Bool) {
+    activeSystemUtteranceId = nil
+    activeFilePlaybackId = nil
+    if synthesizer.isSpeaking || synthesizer.isPaused {
+      synthesizer.stopSpeaking(at: .immediate)
+    }
+    if let player = audioPlayer {
+      player.delegate = nil
+      player.stop()
+      audioPlayer = nil
+    }
+    if clearNowPlaying {
+      MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+  }
+}

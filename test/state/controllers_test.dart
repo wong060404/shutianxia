@@ -28,10 +28,16 @@ class _FailingAiKeyStore implements AiKeyStore {
   Future<void> clearSearchApiKey() async {}
 
   @override
+  Future<void> clearTtsApiKey() async {}
+
+  @override
   Future<bool> hasApiKey() async => false;
 
   @override
   Future<bool> hasSearchApiKey() async => false;
+
+  @override
+  Future<bool> hasTtsApiKey() async => false;
 
   @override
   Future<String?> readApiKey() async => null;
@@ -40,12 +46,20 @@ class _FailingAiKeyStore implements AiKeyStore {
   Future<String?> readSearchApiKey() async => null;
 
   @override
+  Future<String?> readTtsApiKey() async => null;
+
+  @override
   Future<void> saveApiKey(String apiKey) async {
     throw Exception('PlatformException(-25299, errSecDuplicateItem)');
   }
 
   @override
   Future<void> saveSearchApiKey(String apiKey) async {
+    throw Exception('PlatformException(-25299, errSecDuplicateItem)');
+  }
+
+  @override
+  Future<void> saveTtsApiKey(String apiKey) async {
     throw Exception('PlatformException(-25299, errSecDuplicateItem)');
   }
 }

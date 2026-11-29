@@ -5,6 +5,7 @@ import '../../app/widgets/editorial_art.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/library_controller.dart';
 import '../audio/audio_tab_screen.dart';
+import '../audio/mini_audio_bar.dart';
 import '../discover/discover_screen.dart';
 import '../library/library_screen.dart';
 import '../settings/settings_screen.dart';
@@ -59,7 +60,17 @@ class _HomeShellState extends State<HomeShell> {
           child: Divider(height: 1, color: scheme.outlineVariant),
         ),
       ),
-      body: IndexedStack(index: _selectedIndex, children: pages),
+      body: Column(
+        children: [
+          Expanded(
+            child: IndexedStack(index: _selectedIndex, children: pages),
+          ),
+          MiniAudioBar(
+            visible: _selectedIndex != 2,
+            onOpenAudioTab: () => _switchTab(2),
+          ),
+        ],
+      ),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: scheme.outlineVariant)),

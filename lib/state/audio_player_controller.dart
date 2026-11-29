@@ -1,50 +1,205 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/audio/cloud_openai_tts_engine.dart';
+import '../data/audio/disk_audio_cache_store.dart';
+import '../data/audio/kokoro_model_manager.dart';
+import '../data/audio/native_audiobook_bridge.dart';
+import '../data/audio/sherpa_kokoro_tts_engine.dart';
+import '../data/remote/ai_client.dart';
 import '../domain/models/audio_models.dart';
 import '../domain/models/book.dart';
 import '../domain/services/audiobook_interfaces.dart';
 import '../domain/services/rule_dialogue_analyzer.dart';
+import '../domain/services/speech_sentence_chunker.dart';
+import '../domain/services/voice_preset_catalog.dart';
+import 'library_controller.dart';
+import 'reader_session_controller.dart';
+import 'settings_controller.dart';
 
-/// Reserved multi-role AI audiobook controller.
-///
-/// In v1, audio synthesis / playback is intentionally deferred (so iOS does
-/// NOT declare unused `UIBackgroundModes: audio` prior to review), while the
-/// dialogue segmentation pipeline ([VoiceScriptAnalyzer]) and cast model
-/// ([AudiobookCast]) are already live and testable.
+/// Result returned when starting playback, previewing a voice, or invoking
+/// optional AI speaker attribution so UI can present Apple 5.1.2(i) host consent
+/// dialogs or inline errors cleanly.
+@immutable
+class AudioActionResult {
+  const AudioActionResult({
+    this.ok = false,
+    this.consentRequiredHost,
+    this.errorMessage,
+    this.discoveredSpeakersCount = 0,
+  });
+
+  final bool ok;
+  final String? consentRequiredHost;
+  final String? errorMessage;
+  final int discoveredSpeakersCount;
+
+  bool get needsConsent => consentRequiredHost != null;
+}
+
+/// Complete multi-role audiobook playback controller orchestrating:
+/// - Three pluggable TTS engines: iOS native `AVSpeechSynthesizer`, offline
+///   open-source Kokoro neural (`sherpa_onnx`), and Cloud BYOK (`/audio/speech`)
+/// - Look-ahead 2-segment audio prefetching + 300 MB LRU disk cache
+/// - Verbatim `charOffset` bidirectional sync with [ReaderSessionController]
+/// - Lock-screen Now Playing & AirPods remote control commands
+/// - Configurable Sleep Timer (`15/30/45/60 min` & end-of-chapter)
+/// - Per-book multi-role [AudiobookCast] & optional low-token AI attribution
 class AudioPlayerController extends ChangeNotifier {
-  AudioPlayerController({VoiceScriptAnalyzer? scriptAnalyzer})
-    : _scriptAnalyzer = scriptAnalyzer ?? const RuleDialogueAnalyzer();
+  AudioPlayerController({
+    VoiceScriptAnalyzer? scriptAnalyzer,
+    LibraryController? libraryController,
+    ReaderSessionController? readerSessionController,
+    SettingsController? settingsController,
+    AudiobookBridgeClient? bridge,
+    DiskAudioCacheStore? cacheStore,
+    KokoroModelManager? kokoroModelManager,
+    this._kokoroEngine,
+    this._cloudEngine,
+    AiStructurer? aiStructurer,
+  }) : _scriptAnalyzer = scriptAnalyzer ?? const RuleDialogueAnalyzer(),
+       _library = libraryController,
+       _reader = readerSessionController,
+       _settings = settingsController,
+       _bridge = bridge ?? MethodChannelAudiobookBridge(),
+       _cache = cacheStore,
+       _kokoroManager = kokoroModelManager,
+       _ai = aiStructurer;
+
+  static const Uuid _uuid = Uuid();
 
   final VoiceScriptAnalyzer _scriptAnalyzer;
+  final LibraryController? _library;
+  final ReaderSessionController? _reader;
+  final SettingsController? _settings;
+  final AudiobookBridgeClient _bridge;
+  final DiskAudioCacheStore? _cache;
+  final KokoroModelManager? _kokoroManager;
+  final MultiRoleTtsEngine? _kokoroEngine;
+  final MultiRoleTtsEngine? _cloudEngine;
+  final AiStructurer? _ai;
 
   AudioPlaybackState _state = AudioPlaybackState.idle;
   ChapterAudioScript? _previewScript;
+  Book? _activeBook;
   String? _previewBookTitle;
   String? _previewChapterTitle;
   String? _previewChapterContent;
-  AudiobookCast _activeCast = AudiobookCast.defaultCast();
+  AudiobookCast _activeCast = VoicePresetCatalog.buildBookCast();
+  List<SpeechSegment> _segments = const [];
+  final Map<String, ChapterAudioScript> _chapterScriptCache =
+      <String, ChapterAudioScript>{};
+
+  List<SystemVoiceInfo> _systemVoices = const [];
+  KokoroModelStatus _kokoroStatus = const KokoroModelStatus();
+  int _cacheBytes = 0;
+
+  StreamSubscription<AudiobookBridgeEvent>? _eventSub;
+  Timer? _sleepCountdownTimer;
+  String? _activePlaybackId;
+  int _playGeneration = 0;
+  int _remainingChaptersForSleep = 0;
+  bool _isBusyAttributing = false;
+  bool _disposed = false;
 
   AudioPlaybackState get state => _state;
+  Book? get activeBook => _activeBook;
   ChapterAudioScript? get previewScript => _previewScript;
   String? get previewBookTitle => _previewBookTitle;
   String? get previewChapterTitle => _previewChapterTitle;
   String? get previewChapterContent => _previewChapterContent;
   AudiobookCast get activeCast => _activeCast;
+  List<SpeechSegment> get segments => List.unmodifiable(_segments);
+  List<SystemVoiceInfo> get systemVoices => List.unmodifiable(_systemVoices);
+  KokoroModelStatus get kokoroStatus => _kokoroStatus;
+  int get cacheBytes => _cacheBytes;
+  bool get isBusyAttributing => _isBusyAttributing;
+
+  SpeechSegment? get currentSegment {
+    final idx = _state.activeSegmentIndex;
+    if (idx < 0 || idx >= _segments.length) {
+      return null;
+    }
+    return _segments[idx];
+  }
+
+  Future<void> initialize() async {
+    try {
+      _eventSub ??= _bridge.events.listen(_onBridgeEvent, onError: (_) {});
+    } catch (_) {
+      // Safe no-op in pure-Dart unit tests without ServicesBinding.
+    }
+    await refreshSystemState();
+  }
+
+  Future<void> refreshSystemState() async {
+    try {
+      _systemVoices = await _bridge.listSystemVoices();
+    } catch (_) {
+      _systemVoices = const [];
+    }
+    if (_kokoroManager != null) {
+      try {
+        final nextStatus = await _kokoroManager.checkStatus();
+        if (!_kokoroStatus.isBusy) {
+          _kokoroStatus = nextStatus;
+        }
+      } catch (_) {}
+    }
+    await refreshCacheSize();
+    _safeNotify();
+  }
+
+  Future<void> refreshCacheSize() async {
+    if (_cache == null) {
+      return;
+    }
+    try {
+      _cacheBytes = await _cache.computeTotalCacheBytes();
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  /// Resolves which TTS engine is currently active based on user settings and
+  /// whether offline Kokoro weights are installed.
+  TtsEngineType resolveEffectiveEngine() {
+    final configured =
+        _settings?.settings.audioTtsEngine ?? TtsEngineType.iosSystem;
+    if (configured == TtsEngineType.localKokoro && !_kokoroStatus.isInstalled) {
+      return TtsEngineType.iosSystem;
+    }
+    return configured;
+  }
 
   /// Analyzes [chapter] into verbatim narration + dialogue spans aligned to
-  /// exact `charOffset` positions for future Tomato-novel style multi-role
-  /// narration.
+  /// exact `charOffset` positions for multi-role narration preview & playback.
   Future<ChapterAudioScript> previewChapterScript({
     required Book book,
     required int chapterIndex,
   }) async {
     final safeIndex = chapterIndex.clamp(0, book.chapters.length - 1);
     final chapter = book.chapters[safeIndex];
-    _activeCast = book.audiobookCast ?? AudiobookCast.defaultCast();
-    final script = await _scriptAnalyzer.analyze(
+    _activeBook = book;
+    _activeCast = _effectiveCastForBook(book);
+    final scriptKey = '${book.id}:${chapter.id}';
+    final cached = _chapterScriptCache[scriptKey];
+    final script =
+        cached ??
+        await _scriptAnalyzer.analyze(chapter: chapter, cast: _activeCast);
+    _chapterScriptCache[scriptKey] = script;
+
+    final narrationMode =
+        _settings?.settings.audioNarrationMode ??
+        AudioNarrationMode.multiRoleRule;
+    _segments = SpeechSentenceChunker.buildSegments(
       chapter: chapter,
-      cast: _activeCast,
+      script: script,
+      singleVoiceOnly: narrationMode == AudioNarrationMode.singleVoice,
+      narratorRoleId: _activeCast.narratorRoleId,
     );
+
     _previewScript = script;
     _previewBookTitle = book.title;
     _previewChapterTitle = chapter.title;
@@ -52,24 +207,1048 @@ class AudioPlayerController extends ChangeNotifier {
     _state = _state.copyWith(
       bookId: book.id,
       chapterIndex: safeIndex,
-      status: AudioPlaybackStatus.idle,
+      totalSegments: _segments.length,
+      activeEngine: resolveEffectiveEngine(),
+      narrationMode: narrationMode,
+      status: _state.isPlaying ? _state.status : AudioPlaybackStatus.idle,
+      clearError: true,
     );
-    notifyListeners();
+    _safeNotify();
     return script;
+  }
+
+  AudiobookCast _effectiveCastForBook(Book book) {
+    if (book.audiobookCast != null) {
+      return book.audiobookCast!;
+    }
+    final appSettings = _settings?.settings;
+    return VoicePresetCatalog.buildBookCast(
+      narratorPresetId:
+          appSettings?.audioDefaultNarratorPresetId ??
+          VoicePresetCatalog.defaultNarratorId,
+      dialoguePresetId:
+          appSettings?.audioDefaultDialoguePresetId ??
+          VoicePresetCatalog.defaultDialogueId,
+    );
+  }
+
+  /// Begins listening to [book] at [chapterIndex] and [charOffset], synchronizing
+  /// highlight offsets and persisting `PlaybackMode.listen` progress.
+  Future<AudioActionResult> startListening({
+    required Book book,
+    required int chapterIndex,
+    int charOffset = 0,
+    AudioNarrationMode? overrideMode,
+  }) async {
+    if (_disposed) {
+      return const AudioActionResult(ok: false);
+    }
+    if (book.chapters.isEmpty) {
+      return const AudioActionResult(errorMessage: '此書沒有可朗讀的章節內容。');
+    }
+
+    final safeChapterIdx = chapterIndex.clamp(0, book.chapters.length - 1);
+    final chapter = book.chapters[safeChapterIdx];
+    final generation = ++_playGeneration;
+
+    _activeBook = book;
+    _activeCast = _effectiveCastForBook(book);
+    final narrationMode =
+        overrideMode ??
+        _settings?.settings.audioNarrationMode ??
+        AudioNarrationMode.multiRoleRule;
+    final engineType = resolveEffectiveEngine();
+    final playbackRate = _settings?.settings.audioPlaybackRate ?? 1.0;
+
+    final scriptKey = '${book.id}:${chapter.id}';
+    final script =
+        _chapterScriptCache[scriptKey] ??
+        await _scriptAnalyzer.analyze(chapter: chapter, cast: _activeCast);
+    _chapterScriptCache[scriptKey] = script;
+    if (_disposed || generation != _playGeneration) {
+      return const AudioActionResult(ok: false);
+    }
+
+    final builtSegments = SpeechSentenceChunker.buildSegments(
+      chapter: chapter,
+      script: script,
+      singleVoiceOnly: narrationMode == AudioNarrationMode.singleVoice,
+      narratorRoleId: _activeCast.narratorRoleId,
+    );
+
+    _previewScript = script;
+    _previewBookTitle = book.title;
+    _previewChapterTitle = chapter.title;
+    _previewChapterContent = chapter.content;
+    _segments = builtSegments;
+
+    if (builtSegments.isEmpty) {
+      if (safeChapterIdx + 1 < book.chapters.length) {
+        return startListening(
+          book: book,
+          chapterIndex: safeChapterIdx + 1,
+          charOffset: 0,
+          overrideMode: overrideMode,
+        );
+      }
+      await stop();
+      return const AudioActionResult(errorMessage: '目前章節沒有可朗讀文字。');
+    }
+
+    final startSegIdx = SpeechSentenceChunker.segmentIndexForOffset(
+      builtSegments,
+      charOffset,
+    ).clamp(0, builtSegments.length - 1);
+
+    await _bridge.configureSession();
+    _state = _state.copyWith(
+      bookId: book.id,
+      chapterIndex: safeChapterIdx,
+      charOffset: builtSegments[startSegIdx].startCharOffset,
+      status: AudioPlaybackStatus.preparing,
+      playbackRate: playbackRate,
+      activeEngine: engineType,
+      narrationMode: narrationMode,
+      totalSegments: builtSegments.length,
+      isBuffering: true,
+      clearError: true,
+    );
+    _safeNotify();
+
+    return _playSegmentAt(startSegIdx, generation: generation);
+  }
+
+  /// Convenience helper: opens a book by [bookId] from [LibraryController] at
+  /// its saved progress and immediately starts listening.
+  Future<AudioActionResult> startListeningById(
+    String bookId, {
+    int? chapterIndex,
+    int? charOffset,
+  }) async {
+    final library = _library;
+    if (library == null) {
+      return const AudioActionResult(errorMessage: '書庫尚未就緒。');
+    }
+    final loaded = (_activeBook != null && _activeBook!.id == bookId)
+        ? _activeBook!
+        : await library.loadFullBook(bookId);
+    if (loaded == null) {
+      return const AudioActionResult(errorMessage: '找不到此書本內容，無法開始聽書。');
+    }
+    final saved = library.progressFor(bookId);
+    return startListening(
+      book: loaded,
+      chapterIndex: chapterIndex ?? saved?.chapterIndex ?? 0,
+      charOffset: charOffset ?? saved?.charOffset ?? 0,
+    );
+  }
+
+  Future<AudioActionResult> _playSegmentAt(
+    int segmentIndex, {
+    required int generation,
+  }) async {
+    if (_disposed || generation != _playGeneration) {
+      return const AudioActionResult(ok: false);
+    }
+    final book = _activeBook;
+    if (book == null || segmentIndex < 0 || segmentIndex >= _segments.length) {
+      return const AudioActionResult(ok: false);
+    }
+
+    final seg = _segments[segmentIndex];
+    final role = _activeCast.roleById(seg.speakerRoleId);
+    final preset = VoicePresetCatalog.resolveForRole(role);
+    final chapter = book.chapters[_state.chapterIndex];
+    final engineType = resolveEffectiveEngine();
+    final rate = _settings?.settings.audioPlaybackRate ?? _state.playbackRate;
+    final playbackId = _uuid.v4();
+    _activePlaybackId = playbackId;
+
+    _state = _state.copyWith(
+      chapterIndex: _state.chapterIndex,
+      charOffset: seg.startCharOffset,
+      activeSpeakerRoleId: role.id,
+      activeSegmentIndex: segmentIndex,
+      activeSegmentStartOffset: seg.startCharOffset,
+      activeSegmentEndOffset: seg.endCharOffset,
+      totalSegments: _segments.length,
+      playbackRate: rate,
+      activeEngine: engineType,
+      isBuffering: engineType != TtsEngineType.iosSystem,
+      clearError: true,
+    );
+    _safeNotify();
+
+    // Sync unified reading/listening progress immediately.
+    if (_reader != null && _reader.openBook?.id == book.id) {
+      final frac = chapter.content.isEmpty
+          ? 0.0
+          : (seg.startCharOffset / chapter.content.length).clamp(0.0, 1.0);
+      _reader.saveProgress(
+        chapterIndex: _state.chapterIndex,
+        charOffset: seg.startCharOffset,
+        percent: (_state.chapterIndex + frac) / book.chapters.length,
+        mode: PlaybackMode.listen,
+      );
+    }
+
+    try {
+      if (engineType == TtsEngineType.iosSystem) {
+        final effectiveGender = role.gender == VoiceGender.unspecified
+            ? preset.gender
+            : role.gender;
+        final configuredVoiceId =
+            _settings?.settings.audioNarrationMode ==
+                    AudioNarrationMode.singleVoice &&
+                role.type == VoiceRoleType.narrator
+            ? _settings?.settings.audioSystemVoiceId
+            : (role.type == VoiceRoleType.narrator
+                  ? _settings?.settings.audioSystemVoiceId
+                  : null);
+
+        await _bridge.speakSystemText(
+          playbackId: playbackId,
+          text: seg.text,
+          voiceId: configuredVoiceId,
+          gender: effectiveGender.name,
+          rate: (rate * role.speed).clamp(0.5, 2.0),
+          pitch: role.pitch,
+        );
+      } else {
+        final clipPath = await _synthesizeOrGetCachedClip(
+          book: book,
+          chapter: chapter,
+          segment: seg,
+          role: role,
+          engineType: engineType,
+          rate: rate,
+        );
+        if (_disposed || generation != _playGeneration) {
+          return const AudioActionResult(ok: false);
+        }
+        await _bridge.playAudioFile(
+          playbackId: playbackId,
+          path: clipPath,
+          rate: rate,
+        );
+        unawaited(
+          _prefetchUpcoming(
+            book,
+            chapter,
+            segmentIndex,
+            engineType,
+            rate,
+            generation,
+          ),
+        );
+      }
+
+      if (_disposed || generation != _playGeneration) {
+        return const AudioActionResult(ok: false);
+      }
+      _state = _state.copyWith(
+        status: AudioPlaybackStatus.playing,
+        isBuffering: false,
+      );
+      _safeNotify();
+
+      await _bridge.updateNowPlaying(
+        bookTitle: book.title,
+        chapterTitle: chapter.title,
+        speakerName: role.name,
+        isPlaying: true,
+        rate: rate,
+      );
+      return const AudioActionResult(ok: true);
+    } on AiConsentRequiredException catch (e) {
+      _activePlaybackId = null;
+      _state = _state.copyWith(
+        status: AudioPlaybackStatus.paused,
+        isBuffering: false,
+      );
+      _safeNotify();
+      return AudioActionResult(consentRequiredHost: e.targetHost);
+    } catch (e) {
+      _activePlaybackId = null;
+      _state = _state.copyWith(
+        status: AudioPlaybackStatus.error,
+        isBuffering: false,
+        errorMessage: '$e',
+      );
+      _safeNotify();
+      return AudioActionResult(errorMessage: '$e');
+    }
+  }
+
+  Future<String> _synthesizeOrGetCachedClip({
+    required Book book,
+    required Chapter chapter,
+    required SpeechSegment segment,
+    required VoiceRole role,
+    required TtsEngineType engineType,
+    required double rate,
+  }) async {
+    final engine = await _prepareNeuralEngine(engineType);
+    final voiceId =
+        role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
+    final synthRate = engineType == TtsEngineType.localKokoro ? rate : 1.0;
+    final key = DiskAudioCacheStore.buildCacheKey(
+      engineId: engine.engineId,
+      voiceId: voiceId,
+      playbackRate: synthRate,
+      pitch: role.pitch,
+      text: segment.text,
+    );
+
+    if (_cache != null) {
+      final existing = await _cache.getCachedClipPath(
+        bookId: book.id,
+        chapterId: chapter.id,
+        cacheKey: key,
+      );
+      if (existing != null) {
+        return existing;
+      }
+    }
+
+    final chunk = await engine.synthesize(
+      text: segment.text,
+      role: role,
+      playbackRate: synthRate,
+    );
+
+    if (_cache == null) {
+      throw StateError('找不到本地音訊快取儲存區。');
+    }
+    final savedPath = await _cache.putCachedClip(
+      bookId: book.id,
+      chapterId: chapter.id,
+      cacheKey: key,
+      chunk: chunk,
+    );
+    unawaited(refreshCacheSize());
+    return savedPath;
+  }
+
+  Future<MultiRoleTtsEngine> _prepareNeuralEngine(TtsEngineType type) async {
+    if (type == TtsEngineType.localKokoro) {
+      if (_kokoroEngine == null) {
+        throw StateError('離線 Kokoro 語音引擎尚未初始化。');
+      }
+      return _kokoroEngine;
+    }
+    if (type == TtsEngineType.cloudByok) {
+      final cloud = _cloudEngine;
+      if (cloud == null) {
+        throw StateError('雲端語音引擎尚未初始化。');
+      }
+      if (cloud is CloudOpenAiTtsEngine && _settings != null) {
+        final s = _settings.settings;
+        final key = (await _settings.readEffectiveTtsApiKey()) ?? '';
+        cloud.configure(
+          baseUrl: s.audioCloudBaseUrl,
+          apiKey: key,
+          model: s.audioCloudModel,
+          consentedHost: s.audioCloudConsentedHost,
+        );
+      }
+      return cloud;
+    }
+    throw StateError('目前引擎不需要離線音檔合成。');
+  }
+
+  Future<void> _prefetchUpcoming(
+    Book book,
+    Chapter chapter,
+    int currentIdx,
+    TtsEngineType engineType,
+    double rate,
+    int generation,
+  ) async {
+    if (_cache == null || engineType == TtsEngineType.iosSystem) {
+      return;
+    }
+    for (final offset in const [1, 2]) {
+      final nextIdx = currentIdx + offset;
+      if (_disposed ||
+          generation != _playGeneration ||
+          nextIdx >= _segments.length) {
+        return;
+      }
+      final seg = _segments[nextIdx];
+      final role = _activeCast.roleById(seg.speakerRoleId);
+      try {
+        await _synthesizeOrGetCachedClip(
+          book: book,
+          chapter: chapter,
+          segment: seg,
+          role: role,
+          engineType: engineType,
+          rate: rate,
+        );
+      } catch (_) {
+        // Prefetch failure is non-fatal; primary playback surfaces errors.
+        return;
+      }
+    }
+  }
+
+  void _onBridgeEvent(AudiobookBridgeEvent event) {
+    if (_disposed) {
+      return;
+    }
+    switch (event) {
+      case BridgeWordRangeEvent():
+        if (event.playbackId != _activePlaybackId) {
+          return;
+        }
+        final seg = currentSegment;
+        final book = _activeBook;
+        if (seg == null || book == null) {
+          return;
+        }
+        final liveOffset = (seg.startCharOffset + event.location).clamp(
+          seg.startCharOffset,
+          seg.endCharOffset,
+        );
+        if (liveOffset != _state.charOffset) {
+          _state = _state.copyWith(charOffset: liveOffset);
+          _safeNotify();
+        }
+      case BridgeCompletedEvent():
+        if (event.playbackId != _activePlaybackId) {
+          return;
+        }
+        _activePlaybackId = null;
+        unawaited(_advanceAfterSegmentCompleted());
+      case BridgeRemoteCommandEvent():
+        switch (event.command) {
+          case 'play':
+            if (_state.isPaused) {
+              unawaited(resume());
+            } else if (!_state.isPlaying && _activeBook != null) {
+              unawaited(
+                startListening(
+                  book: _activeBook!,
+                  chapterIndex: _state.chapterIndex,
+                  charOffset: _state.charOffset,
+                ),
+              );
+            }
+          case 'pause':
+            if (_state.isPlaying) {
+              unawaited(pause());
+            }
+          case 'toggle':
+            unawaited(togglePlayPause());
+          case 'next':
+            unawaited(nextSegment());
+          case 'previous':
+            unawaited(previousSegment());
+        }
+      case BridgeErrorEvent():
+        _activePlaybackId = null;
+        _state = _state.copyWith(
+          status: AudioPlaybackStatus.error,
+          isBuffering: false,
+          errorMessage: event.message,
+        );
+        _safeNotify();
+    }
+  }
+
+  Future<void> _advanceAfterSegmentCompleted() async {
+    if (_disposed || _state.status != AudioPlaybackStatus.playing) {
+      return;
+    }
+    final generation = _playGeneration;
+    final nextSegIdx = _state.activeSegmentIndex + 1;
+    if (nextSegIdx < _segments.length) {
+      await _playSegmentAt(nextSegIdx, generation: generation);
+      return;
+    }
+
+    // Reached end of chapter! Check chapter-count sleep timer first.
+    if (_state.sleepTimerMode == SleepTimerMode.endOfChapter ||
+        _state.sleepTimerMode == SleepTimerMode.endOfTwoChapters) {
+      _remainingChaptersForSleep--;
+      if (_remainingChaptersForSleep <= 0) {
+        await pause();
+        setSleepTimer(SleepTimerMode.off);
+        return;
+      }
+    }
+
+    final book = _activeBook;
+    if (book != null && _state.chapterIndex + 1 < book.chapters.length) {
+      await startListening(
+        book: book,
+        chapterIndex: _state.chapterIndex + 1,
+        charOffset: 0,
+      );
+      return;
+    }
+
+    // Finished entire book cleanly.
+    await stop();
+  }
+
+  Future<void> togglePlayPause() async {
+    if (_state.isPlaying) {
+      await pause();
+    } else if (_state.isPaused && _activeBook != null) {
+      await resume();
+    } else if (_activeBook != null) {
+      await startListening(
+        book: _activeBook!,
+        chapterIndex: _state.chapterIndex,
+        charOffset: _state.charOffset,
+      );
+    }
+  }
+
+  Future<void> pause() async {
+    if (!_state.isPlaying && !_state.isPreparing) {
+      return;
+    }
+    _playGeneration++;
+    await _bridge.pause();
+    _state = _state.copyWith(
+      status: AudioPlaybackStatus.paused,
+      isBuffering: false,
+    );
+    _safeNotify();
+    final book = _activeBook;
+    if (book != null) {
+      final chapter = book.chapters[_state.chapterIndex];
+      final role = _activeCast.roleById(
+        _state.activeSpeakerRoleId ?? 'narrator',
+      );
+      await _bridge.updateNowPlaying(
+        bookTitle: book.title,
+        chapterTitle: chapter.title,
+        speakerName: role.name,
+        isPlaying: false,
+        rate: _state.playbackRate,
+      );
+    }
+  }
+
+  Future<void> resume() async {
+    final book = _activeBook;
+    if (book == null) {
+      return;
+    }
+    // If paused mid-utterance in native bridge with matching activePlaybackId,
+    // resume directly; otherwise replay current segment cleanly.
+    if (_activePlaybackId != null) {
+      final generation = ++_playGeneration;
+      await _bridge.resume(rate: _state.playbackRate);
+      if (_disposed || generation != _playGeneration) return;
+      _state = _state.copyWith(status: AudioPlaybackStatus.playing);
+      _safeNotify();
+      final chapter = book.chapters[_state.chapterIndex];
+      final role = _activeCast.roleById(
+        _state.activeSpeakerRoleId ?? 'narrator',
+      );
+      await _bridge.updateNowPlaying(
+        bookTitle: book.title,
+        chapterTitle: chapter.title,
+        speakerName: role.name,
+        isPlaying: true,
+        rate: _state.playbackRate,
+      );
+    } else {
+      await startListening(
+        book: book,
+        chapterIndex: _state.chapterIndex,
+        charOffset: _state.charOffset,
+      );
+    }
+  }
+
+  Future<void> stop() async {
+    _playGeneration++;
+    _activePlaybackId = null;
+    _sleepCountdownTimer?.cancel();
+    _sleepCountdownTimer = null;
+    await _bridge.stop();
+    _state = _state.copyWith(
+      status: AudioPlaybackStatus.idle,
+      activeSegmentIndex: -1,
+      activeSegmentStartOffset: 0,
+      activeSegmentEndOffset: 0,
+      isBuffering: false,
+      sleepTimerMode: SleepTimerMode.off,
+      sleepRemainingSeconds: 0,
+      clearActiveSpeakerRoleId: true,
+      clearError: true,
+    );
+    _safeNotify();
+  }
+
+  Future<void> jumpToSegment(int index) async {
+    if (_activeBook == null || index < 0 || index >= _segments.length) {
+      return;
+    }
+    final generation = ++_playGeneration;
+    await _bridge.stop();
+    await _playSegmentAt(index, generation: generation);
+  }
+
+  Future<void> nextSegment() async {
+    if (_activeBook == null) return;
+    final nextIdx = _state.activeSegmentIndex + 1;
+    if (nextIdx < _segments.length) {
+      await jumpToSegment(nextIdx);
+    } else {
+      await nextChapter();
+    }
+  }
+
+  Future<void> previousSegment() async {
+    if (_activeBook == null) return;
+    final prevIdx = _state.activeSegmentIndex - 1;
+    if (prevIdx >= 0) {
+      await jumpToSegment(prevIdx);
+    } else {
+      await previousChapter();
+    }
+  }
+
+  Future<void> nextChapter() async {
+    final book = _activeBook;
+    if (book == null || _state.chapterIndex + 1 >= book.chapters.length) {
+      return;
+    }
+    await startListening(
+      book: book,
+      chapterIndex: _state.chapterIndex + 1,
+      charOffset: 0,
+    );
+  }
+
+  Future<void> previousChapter() async {
+    final book = _activeBook;
+    if (book == null || _state.chapterIndex <= 0) {
+      return;
+    }
+    await startListening(
+      book: book,
+      chapterIndex: _state.chapterIndex - 1,
+      charOffset: 0,
+    );
+  }
+
+  Future<void> setPlaybackRate(double rate) async {
+    final clamped = rate.clamp(0.5, 2.0);
+    await _settings?.updateAudioSettings(playbackRate: clamped);
+    _state = _state.copyWith(playbackRate: clamped);
+    await _bridge.setRate(clamped);
+    _safeNotify();
+  }
+
+  Future<void> setNarrationMode(AudioNarrationMode mode) async {
+    await _settings?.updateAudioSettings(narrationMode: mode);
+    _state = _state.copyWith(narrationMode: mode);
+    if (_activeBook != null && _state.hasActiveSession) {
+      await startListening(
+        book: _activeBook!,
+        chapterIndex: _state.chapterIndex,
+        charOffset: _state.charOffset,
+        overrideMode: mode,
+      );
+    } else if (_activeBook != null) {
+      await previewChapterScript(
+        book: _activeBook!,
+        chapterIndex: _state.chapterIndex,
+      );
+    }
+    _safeNotify();
+  }
+
+  void setSleepTimer(SleepTimerMode mode) {
+    _sleepCountdownTimer?.cancel();
+    _sleepCountdownTimer = null;
+
+    if (mode == SleepTimerMode.off) {
+      _remainingChaptersForSleep = 0;
+      _state = _state.copyWith(
+        sleepTimerMode: SleepTimerMode.off,
+        sleepRemainingSeconds: 0,
+      );
+      _safeNotify();
+      return;
+    }
+
+    if (mode == SleepTimerMode.endOfChapter) {
+      _remainingChaptersForSleep = 1;
+      _state = _state.copyWith(sleepTimerMode: mode, sleepRemainingSeconds: 0);
+      _safeNotify();
+      return;
+    }
+    if (mode == SleepTimerMode.endOfTwoChapters) {
+      _remainingChaptersForSleep = 2;
+      _state = _state.copyWith(sleepTimerMode: mode, sleepRemainingSeconds: 0);
+      _safeNotify();
+      return;
+    }
+
+    final mins = mode.durationMinutes ?? 15;
+    _remainingChaptersForSleep = 0;
+    _state = _state.copyWith(
+      sleepTimerMode: mode,
+      sleepRemainingSeconds: mins * 60,
+    );
+    _safeNotify();
+
+    _sleepCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_disposed) return;
+      final nextSec = _state.sleepRemainingSeconds - 1;
+      if (nextSec <= 0) {
+        _sleepCountdownTimer?.cancel();
+        _sleepCountdownTimer = null;
+        _state = _state.copyWith(
+          sleepTimerMode: SleepTimerMode.off,
+          sleepRemainingSeconds: 0,
+        );
+        unawaited(pause());
+      } else {
+        _state = _state.copyWith(sleepRemainingSeconds: nextSec);
+        _safeNotify();
+      }
+    });
+  }
+
+  /// Previews one short sample sentence with [preset] using the active engine
+  /// (falling back to iOS native speech when Kokoro/Cloud isn't ready).
+  Future<AudioActionResult> previewVoicePreset(
+    VoicePreset preset, {
+    bool preferTraditional = true,
+  }) async {
+    _playGeneration++;
+    await _bridge.configureSession();
+    final sampleText = preset.sampleLine(preferTraditional);
+    final role = preset.toVoiceRole(
+      roleId: 'preview_${preset.id}',
+      roleName: preset.displayName(preferTraditional),
+      type: VoiceRoleType.character,
+    );
+    final engineType = resolveEffectiveEngine();
+    final playbackId = _uuid.v4();
+    _activePlaybackId = playbackId;
+
+    try {
+      if (engineType == TtsEngineType.iosSystem) {
+        await _bridge.speakSystemText(
+          playbackId: playbackId,
+          text: sampleText,
+          voiceId: null,
+          gender: preset.gender.name,
+          rate: preset.defaultSpeed,
+          pitch: preset.defaultPitch,
+        );
+      } else {
+        final engine = await _prepareNeuralEngine(engineType);
+        final chunk = await engine.synthesize(
+          text: sampleText,
+          role: role,
+          playbackRate: 1.0,
+        );
+        if (_cache != null) {
+          final key = DiskAudioCacheStore.buildCacheKey(
+            engineId: engine.engineId,
+            voiceId: preset.id,
+            playbackRate: 1.0,
+            pitch: role.pitch,
+            text: sampleText,
+          );
+          final path = await _cache.putCachedClip(
+            bookId: '_voice_previews',
+            chapterId: 'samples',
+            cacheKey: key,
+            chunk: chunk,
+          );
+          await _bridge.playAudioFile(
+            playbackId: playbackId,
+            path: path,
+            rate: 1.0,
+          );
+        }
+      }
+      return const AudioActionResult(ok: true);
+    } on AiConsentRequiredException catch (e) {
+      return AudioActionResult(consentRequiredHost: e.targetHost);
+    } catch (e) {
+      return AudioActionResult(errorMessage: '$e');
+    }
+  }
+
+  /// Updates and persists a book's custom narrator / character voice cast table.
+  Future<void> updateBookCast(Book book, AudiobookCast cast) async {
+    final updatedBook = book.copyWith(audiobookCast: cast);
+    _activeBook = updatedBook;
+    _activeCast = cast;
+    await _library?.saveUpdatedBook(updatedBook);
+    _reader?.syncOpenBook(updatedBook);
+
+    // Remap active segments so switching character voices applies immediately.
+    if (_segments.isNotEmpty) {
+      await previewChapterScript(
+        book: updatedBook,
+        chapterIndex: _state.chapterIndex,
+      );
+    } else {
+      _safeNotify();
+    }
+  }
+
+  /// Explicit opt-in AI speaker attribution for dialogue spans in [chapterIndex].
+  /// Sends ONLY quoted dialogue + 40-char preceding cue to save 90%+ tokens and
+  /// NEVER modifies original book prose.
+  Future<AudioActionResult> runAiSpeakerAttribution({
+    required Book book,
+    required int chapterIndex,
+  }) async {
+    if (_isBusyAttributing) {
+      return const AudioActionResult(errorMessage: 'AI 正在識別章節角色，請稍候。');
+    }
+    final settingsCtrl = _settings;
+    final ai = _ai;
+    if (settingsCtrl == null || ai == null) {
+      return const AudioActionResult(errorMessage: 'AI 服務尚未初始化。');
+    }
+    if (!settingsCtrl.settings.aiEnabled) {
+      return const AudioActionResult(errorMessage: '請先在設定頁啟用 AI 模型整理功能。');
+    }
+    final apiKey = await settingsCtrl.readApiKey();
+    if (apiKey == null || apiKey.isEmpty) {
+      return const AudioActionResult(errorMessage: '請先在設定頁填入遠端 AI API Key。');
+    }
+
+    final safeIdx = chapterIndex.clamp(0, book.chapters.length - 1);
+    final chapter = book.chapters[safeIdx];
+    final currentCast = _effectiveCastForBook(book);
+    final baseScript = await _scriptAnalyzer.analyze(
+      chapter: chapter,
+      cast: currentCast,
+    );
+
+    final dialogueEntries = <({int index, String context, String dialogue})>[];
+    for (var i = 0; i < baseScript.spans.length; i++) {
+      final span = baseScript.spans[i];
+      if (!span.isDialogue) continue;
+      final ctxStart = (span.startCharOffset - 40).clamp(
+        0,
+        span.startCharOffset,
+      );
+      dialogueEntries.add((
+        index: i,
+        context: chapter.content.substring(ctxStart, span.startCharOffset),
+        dialogue: span.extractText(chapter.content),
+      ));
+    }
+
+    if (dialogueEntries.isEmpty) {
+      return const AudioActionResult(ok: true, discoveredSpeakersCount: 0);
+    }
+
+    _isBusyAttributing = true;
+    _safeNotify();
+    try {
+      final attributed = await ai.attributeDialogueSpeakers(
+        baseUrl: settingsCtrl.settings.aiBaseUrl,
+        apiKey: apiKey,
+        model: settingsCtrl.settings.aiModel,
+        consentedHost: settingsCtrl.settings.aiConsentedHost,
+        bookTitle: book.title,
+        items: dialogueEntries,
+      );
+
+      var nextCast = currentCast;
+      final roleIdsBySpeaker = <String, String>{};
+      final spanUpdates = <int, String>{};
+      var discovered = 0;
+
+      for (final item in attributed) {
+        var roleId = roleIdsBySpeaker[item.speaker];
+        if (roleId == null) {
+          final existingMatch = nextCast.roles.where(
+            (r) => r.name == item.speaker,
+          );
+          if (existingMatch.isNotEmpty) {
+            roleId = existingMatch.first.id;
+          } else {
+            final gender = switch (item.gender) {
+              'female' => VoiceGender.female,
+              'male' => VoiceGender.male,
+              _ => VoiceGender.neutral,
+            };
+            final preset = VoicePresetCatalog.pickPresetForCharacter(
+              gender: gender,
+              characterOrdinal: discovered,
+            );
+            roleId = 'char_${discovered + 1}_${item.speaker.hashCode.abs()}';
+            nextCast = nextCast.upsertRole(
+              preset.toVoiceRole(
+                roleId: roleId,
+                roleName: item.speaker,
+                type: VoiceRoleType.character,
+              ),
+            );
+            discovered++;
+          }
+          roleIdsBySpeaker[item.speaker] = roleId;
+        }
+        spanUpdates[item.index] = roleId;
+      }
+
+      final newSpans = <DialogueSpan>[];
+      for (var i = 0; i < baseScript.spans.length; i++) {
+        final orig = baseScript.spans[i];
+        final assigned = spanUpdates[i];
+        if (assigned != null) {
+          newSpans.add(
+            DialogueSpan(
+              startCharOffset: orig.startCharOffset,
+              endCharOffset: orig.endCharOffset,
+              speakerRoleId: assigned,
+              isDialogue: true,
+              emotionTag: orig.emotionTag,
+            ),
+          );
+        } else {
+          newSpans.add(orig);
+        }
+      }
+
+      final nextScript = ChapterAudioScript(
+        chapterId: chapter.id,
+        spans: newSpans,
+        analyzedByAi: true,
+        analyzedAt: DateTime.now().toUtc(),
+      );
+      _chapterScriptCache['${book.id}:${chapter.id}'] = nextScript;
+      await _settings?.updateAudioSettings(
+        narrationMode: AudioNarrationMode.multiRoleAi,
+      );
+      await updateBookCast(book, nextCast);
+      _previewScript = nextScript;
+      _segments = SpeechSentenceChunker.buildSegments(
+        chapter: chapter,
+        script: nextScript,
+        singleVoiceOnly: false,
+        narratorRoleId: nextCast.narratorRoleId,
+      );
+      _state = _state.copyWith(
+        narrationMode: AudioNarrationMode.multiRoleAi,
+        totalSegments: _segments.length,
+      );
+      _safeNotify();
+
+      return AudioActionResult(
+        ok: true,
+        discoveredSpeakersCount: roleIdsBySpeaker.length,
+      );
+    } on AiConsentRequiredException catch (e) {
+      return AudioActionResult(consentRequiredHost: e.targetHost);
+    } catch (e) {
+      return AudioActionResult(errorMessage: '$e');
+    } finally {
+      _isBusyAttributing = false;
+      _safeNotify();
+    }
+  }
+
+  Future<KokoroModelStatus> downloadKokoroModel() async {
+    final manager = _kokoroManager;
+    if (manager == null || _kokoroStatus.isBusy) {
+      return _kokoroStatus;
+    }
+    final result = await manager.downloadAndInstall(
+      onStatus: (status) {
+        _kokoroStatus = status;
+        _safeNotify();
+      },
+    );
+    _kokoroStatus = result;
+    if (result.isInstalled) {
+      await _settings?.updateAudioSettings(
+        ttsEngine: TtsEngineType.localKokoro,
+      );
+    }
+    _safeNotify();
+    return result;
+  }
+
+  void cancelKokoroDownload() {
+    _kokoroManager?.cancelDownload();
+  }
+
+  Future<void> deleteKokoroModel() async {
+    if (_kokoroEngine is SherpaKokoroTtsEngine) {
+      await _kokoroEngine.dispose();
+    }
+    await _kokoroManager?.deleteModel();
+    if (_settings?.settings.audioTtsEngine == TtsEngineType.localKokoro) {
+      await _settings?.updateAudioSettings(ttsEngine: TtsEngineType.iosSystem);
+    }
+    await refreshSystemState();
+  }
+
+  Future<void> clearAudioCache() async {
+    await _cache?.clearAllCache();
+    await refreshCacheSize();
+  }
+
+  Future<void> clearCacheForBook(String bookId) async {
+    await _cache?.clearBookAudioCache(bookId);
+    await refreshCacheSize();
   }
 
   void clearPreviewForBook(String bookId) {
     if (_state.bookId == bookId) {
+      if (_state.hasActiveSession) {
+        unawaited(stop());
+      }
       clearPreview();
+      unawaited(clearCacheForBook(bookId));
     }
   }
 
   void clearPreview() {
+    _activeBook = null;
     _previewScript = null;
     _previewBookTitle = null;
     _previewChapterTitle = null;
     _previewChapterContent = null;
+    _segments = const [];
     _state = AudioPlaybackState.idle;
-    notifyListeners();
+    _safeNotify();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _playGeneration++;
+    _sleepCountdownTimer?.cancel();
+    _sleepCountdownTimer = null;
+    _eventSub?.cancel();
+    _eventSub = null;
+    _bridge.dispose();
+    if (_kokoroEngine is SherpaKokoroTtsEngine) {
+      unawaited(_kokoroEngine.dispose());
+    }
+    if (_cloudEngine is CloudOpenAiTtsEngine) {
+      _cloudEngine.dispose();
+    }
+    _kokoroManager?.dispose();
+    super.dispose();
   }
 }

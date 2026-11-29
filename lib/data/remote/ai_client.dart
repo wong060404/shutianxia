@@ -738,6 +738,97 @@ class AiStructurer {
     return (dropIds: dropIds, edits: edits);
   }
 
+  /// Low-token dialogue speaker attribution: sends ONLY quoted dialogue lines
+  /// with ~28-char preceding narration context (never full narration prose)
+  /// and returns speaker names & inferred gender for each dialogue item.
+  Future<List<({int index, String speaker, String gender})>>
+  attributeDialogueSpeakers({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+    required String? consentedHost,
+    required String bookTitle,
+    required List<({int index, String context, String dialogue})> items,
+  }) async {
+    final baseUri = _validateConsentAndInputs(
+      baseUrl: baseUrl,
+      apiKey: apiKey,
+      model: model,
+      consentedHost: consentedHost,
+    );
+
+    if (items.isEmpty) {
+      return const [];
+    }
+
+    final capped = items.take(32).toList(growable: false);
+    const systemPrompt =
+        '你是中文小說角色辨識員。根據每段對白及其前文短語，判斷說話角色名稱與性別。'
+        '僅輸出合法 JSON：{"r":[{"i":0,"s":"角色名","g":"female|male|neutral"}]}。'
+        '無法確定角色名時填入「男角」或「女角」。嚴禁改寫或輸出正文。';
+
+    final userPayload = jsonEncode({
+      'book': bookTitle,
+      'd': capped
+          .map(
+            (e) => {
+              'i': e.index,
+              'c': e.context.length <= 40
+                  ? e.context
+                  : e.context.substring(e.context.length - 40),
+              'q': e.dialogue.length <= 120
+                  ? e.dialogue
+                  : e.dialogue.substring(0, 120),
+            },
+          )
+          .toList(),
+    });
+
+    final completion = await _sendChatCompletionFull(
+      baseUrl: baseUrl,
+      apiKey: apiKey,
+      model: model,
+      consentedHost: consentedHost,
+      systemPrompt: systemPrompt,
+      userPayload: userPayload,
+      temperature: 0.0,
+      extraBody: _buildFastNonThinkingExtras(baseUri),
+      emptyMessageError: 'AI 沒有回傳有效的角色辨識結果。',
+    );
+
+    final obj = _decodeJsonObject(completion.content);
+    final rawList = obj?['r'] ?? obj?['roles'];
+    if (rawList is! List) {
+      return const [];
+    }
+
+    final validIndices = capped.map((e) => e.index).toSet();
+    final results = <({int index, String speaker, String gender})>[];
+    for (final entry in rawList) {
+      if (entry is! Map) continue;
+      final idx = entry['i'] is int
+          ? entry['i'] as int
+          : int.tryParse('${entry['i']}');
+      final speaker = ((entry['s'] ?? entry['speaker']) as String? ?? '')
+          .trim();
+      final genderRaw = ((entry['g'] ?? entry['gender']) as String? ?? '')
+          .toLowerCase()
+          .trim();
+      if (idx != null && validIndices.contains(idx) && speaker.isNotEmpty) {
+        final safeSpeaker = speaker.length <= 14
+            ? speaker
+            : speaker.substring(0, 14);
+        final gender = switch (genderRaw) {
+          'female' || 'f' || '女' => 'female',
+          'male' || 'm' || '男' => 'male',
+          _ => 'neutral',
+        };
+        results.add((index: idx, speaker: safeSpeaker, gender: gender));
+      }
+    }
+    return results;
+  }
+
   /// Cleans and organizes a single bounded chapter text chunk using the user's
   /// BYOK AI endpoint (optional full-text deep rewrite mode), returning both
   /// cleaned text and reported token usage.

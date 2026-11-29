@@ -2,6 +2,11 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/audio/cloud_openai_tts_engine.dart';
+import '../data/audio/disk_audio_cache_store.dart';
+import '../data/audio/kokoro_model_manager.dart';
+import '../data/audio/native_audiobook_bridge.dart';
+import '../data/audio/sherpa_kokoro_tts_engine.dart';
 import '../data/booksource/book_source_client.dart';
 import '../data/booksource/book_source_repository.dart';
 import '../data/local/ai_key_store.dart';
@@ -74,9 +79,15 @@ class AppContainer {
     BookSourceRepository? bookSourceRepository,
     BookSourceClient? bookSourceClient,
     VoiceScriptAnalyzer? scriptAnalyzer,
+    AudiobookBridgeClient? audioBridge,
+    KokoroModelManager? kokoroModelManager,
+    MultiRoleTtsEngine? kokoroEngine,
+    MultiRoleTtsEngine? cloudTtsEngine,
     Duration progressDebounce = const Duration(milliseconds: 500),
   }) async {
     final paths = storagePaths ?? await StoragePaths.resolvePlatform();
+    final effectiveBackupControl =
+        backupControl ?? const PlatformBackupExclusionControl();
     final registry =
         catalogRegistry ??
         CatalogRegistry([
@@ -96,13 +107,24 @@ class AppContainer {
 
     final libraryStore = LibraryStore(
       paths: paths,
-      backupControl: backupControl,
+      backupControl: effectiveBackupControl,
     );
     final progressStore = ProgressStore(paths: paths);
     final annotationStore = AnnotationStore(paths: paths);
     final statsStore = ReadingStatsStore(paths: paths);
 
     final customFontStore = CustomFontStore(paths: paths);
+    final audioCacheStore = DiskAudioCacheStore(
+      paths: paths,
+      backupControl: effectiveBackupControl,
+    );
+    final resolvedKokoroManager =
+        kokoroModelManager ??
+        KokoroModelManager(paths: paths, backupControl: effectiveBackupControl);
+    final resolvedKokoroEngine =
+        kokoroEngine ??
+        SherpaKokoroTtsEngine(modelManager: resolvedKokoroManager);
+    final resolvedCloudEngine = cloudTtsEngine ?? CloudOpenAiTtsEngine();
 
     final localeController = LocaleController(preferences: preferences);
     final settingsController = SettingsController(
@@ -145,6 +167,15 @@ class AppContainer {
     );
     final audioPlayerController = AudioPlayerController(
       scriptAnalyzer: scriptAnalyzer,
+      libraryController: libraryController,
+      readerSessionController: readerSessionController,
+      settingsController: settingsController,
+      bridge: audioBridge ?? MethodChannelAudiobookBridge(),
+      cacheStore: audioCacheStore,
+      kokoroModelManager: resolvedKokoroManager,
+      kokoroEngine: resolvedKokoroEngine,
+      cloudEngine: resolvedCloudEngine,
+      aiStructurer: sharedAi,
     );
 
     await localeController.initialize();
@@ -152,6 +183,7 @@ class AppContainer {
     await bookSourceController.initialize();
     await libraryController.initialize();
     await readerSessionController.initialize();
+    await audioPlayerController.initialize();
 
     return AppContainer(
       localeController: localeController,

@@ -57,7 +57,10 @@ import UIKit
       }
     }
 
-    // Future hook (Audiobook Milestone): configure AVAudioSession (.playback) and
-    // enable UIBackgroundModes=audio in Info.plist only once playback is implemented.
+    // Register native audiobook playback, AVSpeechSynthesizer, Lock Screen, and
+    // AirPods remote command bridge.
+    AudiobookBridge.register(
+      with: engineBridge.applicationRegistrar.messenger()
+    )
   }
 }

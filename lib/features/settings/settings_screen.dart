@@ -7,6 +7,7 @@ import '../../app/widgets/motion.dart';
 import '../../core/locale_preference.dart';
 import '../../data/remote/ai_client.dart';
 import '../../domain/models/app_settings.dart';
+import '../../domain/models/audio_models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/book_source_controller.dart';
 import '../../state/locale_controller.dart';
@@ -14,6 +15,7 @@ import '../../state/settings_controller.dart';
 import '../book_source/book_source_screen.dart';
 import 'ai_settings_screen.dart';
 import 'appearance_settings_screen.dart';
+import 'audio_settings_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'reading_settings_screen.dart';
 
@@ -157,6 +159,18 @@ class SettingsScreen extends StatelessWidget {
       }
     }
 
+    final rateText = settings.audioPlaybackRate
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0$'), '')
+        .replaceFirst(RegExp(r'\.$'), '.0');
+    final audioSubtitle = switch (settings.audioTtsEngine) {
+      TtsEngineType.iosSystem => l10n.settingsCatAudioSubtitleSystem(rateText),
+      TtsEngineType.localKokoro => l10n.settingsCatAudioSubtitleKokoro(
+        rateText,
+      ),
+      TtsEngineType.cloudByok => l10n.settingsCatAudioSubtitleCloud(rateText),
+    };
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
       children: [
@@ -175,6 +189,12 @@ class SettingsScreen extends StatelessWidget {
               title: l10n.settingsCatReadingTitle,
               subtitle: readingSubtitle,
               onTap: () => _open(context, const ReadingSettingsScreen()),
+            ),
+            _SettingsCategoryRow(
+              icon: Icons.headphones_outlined,
+              title: l10n.settingsCatAudioTitle,
+              subtitle: audioSubtitle,
+              onTap: () => _open(context, const AudioSettingsScreen()),
             ),
           ],
         ),

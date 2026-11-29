@@ -359,7 +359,106 @@ class AudiobookCast {
   }
 }
 
-/// Runtime state snapshot reserved for the future audiobook player controller.
+/// Selectable speech synthesis backend for audiobooks.
+enum TtsEngineType {
+  /// Zero-download on-device iOS `AVSpeechSynthesizer` (Siri / system voices).
+  iosSystem,
+
+  /// On-demand open-source neural multi-voice synthesis via `sherpa_onnx`
+  /// (`kokoro-int8-multi-lang-v1_1`, ~140 MB cached locally).
+  localKokoro,
+
+  /// Optional remote BYOK OpenAI-compatible `/audio/speech` endpoint.
+  cloudByok;
+
+  static TtsEngineType fromName(String? value) {
+    return switch (value) {
+      'localKokoro' => TtsEngineType.localKokoro,
+      'cloudByok' => TtsEngineType.cloudByok,
+      _ => TtsEngineType.iosSystem,
+    };
+  }
+}
+
+/// Strategy for assigning voices across narration and character dialogue.
+enum AudioNarrationMode {
+  /// Uses the single narrator preset for the entire chapter.
+  singleVoice,
+
+  /// Zero-token deterministic quote splitter: alternates between narrator and
+  /// dialogue voice presets automatically.
+  multiRoleRule,
+
+  /// Uses AI-attributed speaker roles per chapter (explicit user action) with
+  /// rule fallback for unattributed dialogue.
+  multiRoleAi;
+
+  static AudioNarrationMode fromName(String? value) {
+    return switch (value) {
+      'singleVoice' => AudioNarrationMode.singleVoice,
+      'multiRoleAi' => AudioNarrationMode.multiRoleAi,
+      _ => AudioNarrationMode.multiRoleRule,
+    };
+  }
+}
+
+/// Audiobook sleep timer preset modes.
+enum SleepTimerMode {
+  off,
+  minutes15,
+  minutes30,
+  minutes45,
+  minutes60,
+  endOfChapter,
+  endOfTwoChapters;
+
+  int? get durationMinutes => switch (this) {
+    SleepTimerMode.minutes15 => 15,
+    SleepTimerMode.minutes30 => 30,
+    SleepTimerMode.minutes45 => 45,
+    SleepTimerMode.minutes60 => 60,
+    _ => null,
+  };
+
+  static SleepTimerMode fromName(String? value) {
+    return switch (value) {
+      'minutes15' => SleepTimerMode.minutes15,
+      'minutes30' => SleepTimerMode.minutes30,
+      'minutes45' => SleepTimerMode.minutes45,
+      'minutes60' => SleepTimerMode.minutes60,
+      'endOfChapter' => SleepTimerMode.endOfChapter,
+      'endOfTwoChapters' => SleepTimerMode.endOfTwoChapters,
+      _ => SleepTimerMode.off,
+    };
+  }
+}
+
+/// Fine-grained speakable sentence segment carved out of a [DialogueSpan],
+/// keeping segments concise (<= 110 chars) for low-latency neural synthesis
+/// and exact `charOffset` reading-listening synchronization.
+@immutable
+class SpeechSegment {
+  const SpeechSegment({
+    required this.segmentIndex,
+    required this.startCharOffset,
+    required this.endCharOffset,
+    required this.speakerRoleId,
+    required this.isDialogue,
+    required this.text,
+  });
+
+  final int segmentIndex;
+  final int startCharOffset;
+  final int endCharOffset;
+  final String speakerRoleId;
+  final bool isDialogue;
+  final String text;
+
+  bool containsOffset(int charOffset) =>
+      charOffset >= startCharOffset && charOffset < endCharOffset;
+}
+
+/// Runtime state snapshot for [AudioPlayerController].
 @immutable
 class AudioPlaybackState {
   const AudioPlaybackState({
@@ -369,6 +468,15 @@ class AudioPlaybackState {
     this.status = AudioPlaybackStatus.idle,
     this.playbackRate = 1.0,
     this.activeSpeakerRoleId,
+    this.activeSegmentIndex = -1,
+    this.activeSegmentStartOffset = 0,
+    this.activeSegmentEndOffset = 0,
+    this.totalSegments = 0,
+    this.activeEngine = TtsEngineType.iosSystem,
+    this.narrationMode = AudioNarrationMode.multiRoleRule,
+    this.sleepTimerMode = SleepTimerMode.off,
+    this.sleepRemainingSeconds = 0,
+    this.isBuffering = false,
     this.errorMessage,
   });
 
@@ -378,9 +486,27 @@ class AudioPlaybackState {
   final AudioPlaybackStatus status;
   final double playbackRate;
   final String? activeSpeakerRoleId;
+  final int activeSegmentIndex;
+  final int activeSegmentStartOffset;
+  final int activeSegmentEndOffset;
+  final int totalSegments;
+  final TtsEngineType activeEngine;
+  final AudioNarrationMode narrationMode;
+  final SleepTimerMode sleepTimerMode;
+  final int sleepRemainingSeconds;
+  final bool isBuffering;
   final String? errorMessage;
 
   static const AudioPlaybackState idle = AudioPlaybackState();
+
+  bool get isPlaying => status == AudioPlaybackStatus.playing;
+  bool get isPaused => status == AudioPlaybackStatus.paused;
+  bool get isPreparing => status == AudioPlaybackStatus.preparing;
+  bool get hasActiveSession =>
+      bookId != null &&
+      (status == AudioPlaybackStatus.playing ||
+          status == AudioPlaybackStatus.paused ||
+          status == AudioPlaybackStatus.preparing);
 
   AudioPlaybackState copyWith({
     String? bookId,
@@ -389,6 +515,16 @@ class AudioPlaybackState {
     AudioPlaybackStatus? status,
     double? playbackRate,
     String? activeSpeakerRoleId,
+    bool clearActiveSpeakerRoleId = false,
+    int? activeSegmentIndex,
+    int? activeSegmentStartOffset,
+    int? activeSegmentEndOffset,
+    int? totalSegments,
+    TtsEngineType? activeEngine,
+    AudioNarrationMode? narrationMode,
+    SleepTimerMode? sleepTimerMode,
+    int? sleepRemainingSeconds,
+    bool? isBuffering,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -398,7 +534,21 @@ class AudioPlaybackState {
       charOffset: charOffset ?? this.charOffset,
       status: status ?? this.status,
       playbackRate: playbackRate ?? this.playbackRate,
-      activeSpeakerRoleId: activeSpeakerRoleId ?? this.activeSpeakerRoleId,
+      activeSpeakerRoleId: clearActiveSpeakerRoleId
+          ? null
+          : (activeSpeakerRoleId ?? this.activeSpeakerRoleId),
+      activeSegmentIndex: activeSegmentIndex ?? this.activeSegmentIndex,
+      activeSegmentStartOffset:
+          activeSegmentStartOffset ?? this.activeSegmentStartOffset,
+      activeSegmentEndOffset:
+          activeSegmentEndOffset ?? this.activeSegmentEndOffset,
+      totalSegments: totalSegments ?? this.totalSegments,
+      activeEngine: activeEngine ?? this.activeEngine,
+      narrationMode: narrationMode ?? this.narrationMode,
+      sleepTimerMode: sleepTimerMode ?? this.sleepTimerMode,
+      sleepRemainingSeconds:
+          sleepRemainingSeconds ?? this.sleepRemainingSeconds,
+      isBuffering: isBuffering ?? this.isBuffering,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }

@@ -2442,6 +2442,474 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'今日進度 {today} / {goal} 分鐘'**
   String readingStatsGoalProgressLabel(int today, int goal);
+
+  /// No description provided for @bookDetailStartListeningButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始聽書'**
+  String get bookDetailStartListeningButton;
+
+  /// No description provided for @bookDetailContinueListeningButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'繼續聽書（{chapter}）'**
+  String bookDetailContinueListeningButton(String chapter);
+
+  /// No description provided for @readerListenTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽書朗讀'**
+  String get readerListenTooltip;
+
+  /// No description provided for @readerAudioPlayingBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'朗讀中 · {speaker}'**
+  String readerAudioPlayingBanner(String speaker);
+
+  /// No description provided for @readerAudioPausedBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'已暫停 · {speaker}'**
+  String readerAudioPausedBanner(String speaker);
+
+  /// No description provided for @readerAudioStopTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束聽書'**
+  String get readerAudioStopTooltip;
+
+  /// No description provided for @audioStageSubtitleIdle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隨時從書籍章節開啟沉浸式多角色有聲書'**
+  String get audioStageSubtitleIdle;
+
+  /// No description provided for @audioStageCurrentBookLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在聆聽'**
+  String get audioStageCurrentBookLabel;
+
+  /// No description provided for @audioStageTranscriptTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步字幕與段落（點擊跳轉）'**
+  String get audioStageTranscriptTitle;
+
+  /// No description provided for @audioStageBookshelfQuickStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇書架書籍開始聽書'**
+  String get audioStageBookshelfQuickStart;
+
+  /// No description provided for @audioStageEmptyBookshelf.
+  ///
+  /// In zh, this message translates to:
+  /// **'書架目前為空，先匯入或搜尋小說後即可一鍵聽書。'**
+  String get audioStageEmptyBookshelf;
+
+  /// No description provided for @audioStagePreviousSegment.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一句'**
+  String get audioStagePreviousSegment;
+
+  /// No description provided for @audioStageNextSegment.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一句'**
+  String get audioStageNextSegment;
+
+  /// No description provided for @audioStagePreviousChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一章'**
+  String get audioStagePreviousChapter;
+
+  /// No description provided for @audioStageNextChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一章'**
+  String get audioStageNextChapter;
+
+  /// No description provided for @audioStageSpeedButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'{rate}x'**
+  String audioStageSpeedButton(String rate);
+
+  /// No description provided for @audioStageSleepButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'定時'**
+  String get audioStageSleepButton;
+
+  /// No description provided for @audioStageSleepRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'定時 {time}'**
+  String audioStageSleepRemaining(String time);
+
+  /// No description provided for @audioStageCastButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'音色與角色'**
+  String get audioStageCastButton;
+
+  /// No description provided for @audioStageEngineSettingsButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'語音引擎'**
+  String get audioStageEngineSettingsButton;
+
+  /// No description provided for @audioMiniPlayTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放'**
+  String get audioMiniPlayTooltip;
+
+  /// No description provided for @audioMiniPauseTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'暫停'**
+  String get audioMiniPauseTooltip;
+
+  /// No description provided for @audioMiniCloseTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉聽書'**
+  String get audioMiniCloseTooltip;
+
+  /// No description provided for @audioVoiceCastSheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'音色配置與多角色旁白'**
+  String get audioVoiceCastSheetTitle;
+
+  /// No description provided for @audioNarrationModeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'配音模式'**
+  String get audioNarrationModeLabel;
+
+  /// No description provided for @audioNarrationModeSingle.
+  ///
+  /// In zh, this message translates to:
+  /// **'單一旁白'**
+  String get audioNarrationModeSingle;
+
+  /// No description provided for @audioNarrationModeMultiRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'雙聲對話（0 消耗）'**
+  String get audioNarrationModeMultiRule;
+
+  /// No description provided for @audioNarrationModeMultiAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 角色辨識'**
+  String get audioNarrationModeMultiAi;
+
+  /// No description provided for @audioNarrationModeSingleDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'全章節使用同一位沉穩旁白音色朗讀，流暢穩定。'**
+  String get audioNarrationModeSingleDesc;
+
+  /// No description provided for @audioNarrationModeMultiRuleDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動區分正文旁白與引號對白，無須消耗任何 AI Token。'**
+  String get audioNarrationModeMultiRuleDesc;
+
+  /// No description provided for @audioNarrationModeMultiAiDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'搭配已設定的 AI 模型分析本章角色，為不同角色自動分配專屬音色。'**
+  String get audioNarrationModeMultiAiDesc;
+
+  /// No description provided for @audioCastNarratorLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'旁白音色'**
+  String get audioCastNarratorLabel;
+
+  /// No description provided for @audioCastDialogueDefaultLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'預設對白音色'**
+  String get audioCastDialogueDefaultLabel;
+
+  /// No description provided for @audioCastCharactersHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'本書角色聲線（{count}）'**
+  String audioCastCharactersHeader(int count);
+
+  /// No description provided for @audioCastAiAnalyzeButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 辨識本章角色'**
+  String get audioCastAiAnalyzeButton;
+
+  /// No description provided for @audioCastAiAnalyzing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在辨識對話角色…'**
+  String get audioCastAiAnalyzing;
+
+  /// No description provided for @audioCastPreviewTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'試聽音色'**
+  String get audioCastPreviewTooltip;
+
+  /// No description provided for @audioCastSelectPresetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'為「{roleName}」選擇音色'**
+  String audioCastSelectPresetTitle(String roleName);
+
+  /// No description provided for @audioSpeedSheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'朗讀倍速'**
+  String get audioSpeedSheetTitle;
+
+  /// No description provided for @audioSleepSheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡眠定時關閉'**
+  String get audioSleepSheetTitle;
+
+  /// No description provided for @audioSleepOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'不開啟定時'**
+  String get audioSleepOff;
+
+  /// No description provided for @audioSleepMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘後停止'**
+  String audioSleepMinutes(int minutes);
+
+  /// No description provided for @audioSleepEndOfChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'播完本章後停止'**
+  String get audioSleepEndOfChapter;
+
+  /// No description provided for @audioSleepEndOfTwoChapters.
+  ///
+  /// In zh, this message translates to:
+  /// **'播完兩章後停止'**
+  String get audioSleepEndOfTwoChapters;
+
+  /// No description provided for @settingsCatAudioTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽書與語音引擎'**
+  String get settingsCatAudioTitle;
+
+  /// No description provided for @settingsCatAudioSubtitleSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統原生 Siri 語音 · {rate}x'**
+  String settingsCatAudioSubtitleSystem(String rate);
+
+  /// No description provided for @settingsCatAudioSubtitleKokoro.
+  ///
+  /// In zh, this message translates to:
+  /// **'離線 AI 多音色（Kokoro）· {rate}x'**
+  String settingsCatAudioSubtitleKokoro(String rate);
+
+  /// No description provided for @settingsCatAudioSubtitleCloud.
+  ///
+  /// In zh, this message translates to:
+  /// **'雲端 BYOK 語音 · {rate}x'**
+  String settingsCatAudioSubtitleCloud(String rate);
+
+  /// No description provided for @audioSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽書與語音引擎'**
+  String get audioSettingsTitle;
+
+  /// No description provided for @audioEngineSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇語音合成引擎'**
+  String get audioEngineSectionTitle;
+
+  /// No description provided for @audioEngineIosSystemTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'iOS 系統原生語音（免下載）'**
+  String get audioEngineIosSystemTitle;
+
+  /// No description provided for @audioEngineIosSystemDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'採用系統內建 Siri / 優化中文語音，即時反應、零額外空間。'**
+  String get audioEngineIosSystemDesc;
+
+  /// No description provided for @audioEngineLocalKokoroTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地離線 AI 語音（Kokoro-82M）'**
+  String get audioEngineLocalKokoroTitle;
+
+  /// No description provided for @audioEngineLocalKokoroDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'開源神經網路多角色音色，支援 8 種小說聲線預覽與離線高自然度合成（約 140 MB）。'**
+  String get audioEngineLocalKokoroDesc;
+
+  /// No description provided for @audioEngineCloudByokTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'雲端自訂 TTS API（BYOK）'**
+  String get audioEngineCloudByokTitle;
+
+  /// No description provided for @audioEngineCloudByokDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'連接您的 OpenAI Audio、SiliconFlow CosyVoice2 或相容 /audio/speech HTTPS 服務。'**
+  String get audioEngineCloudByokDesc;
+
+  /// No description provided for @audioKokoroCardTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'離線 AI 語音包（Kokoro v1.1）'**
+  String get audioKokoroCardTitle;
+
+  /// No description provided for @audioKokoroStatusInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已就緒（約 {mb} MB）'**
+  String audioKokoroStatusInstalled(String mb);
+
+  /// No description provided for @audioKokoroStatusNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未下載（約 140 MB，解壓後約 320 MB）'**
+  String get audioKokoroStatusNotInstalled;
+
+  /// No description provided for @audioKokoroStatusDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下載語音包… {percent}%'**
+  String audioKokoroStatusDownloading(int percent);
+
+  /// No description provided for @audioKokoroStatusExtracting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在於背景解壓模型檔案…'**
+  String get audioKokoroStatusExtracting;
+
+  /// No description provided for @audioKokoroDownloadButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載並安裝語音包'**
+  String get audioKokoroDownloadButton;
+
+  /// No description provided for @audioKokoroCancelButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消下載'**
+  String get audioKokoroCancelButton;
+
+  /// No description provided for @audioKokoroDeleteButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除離線語音包'**
+  String get audioKokoroDeleteButton;
+
+  /// No description provided for @audioSystemVoiceSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統中文語音選擇'**
+  String get audioSystemVoiceSectionTitle;
+
+  /// No description provided for @audioSystemVoiceAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動選擇最佳系統語音（推薦）'**
+  String get audioSystemVoiceAuto;
+
+  /// No description provided for @audioSystemVoiceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'若希望更自然的音質，可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載 Siri 或增強版中文語音。'**
+  String get audioSystemVoiceHint;
+
+  /// No description provided for @audioCloudSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'雲端 BYOK 語音設定'**
+  String get audioCloudSectionTitle;
+
+  /// No description provided for @audioCloudPresetLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'快速套用服務商'**
+  String get audioCloudPresetLabel;
+
+  /// No description provided for @audioCloudBaseUrlLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'API Base URL（僅限 HTTPS）'**
+  String get audioCloudBaseUrlLabel;
+
+  /// No description provided for @audioCloudModelLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'TTS 模型名稱'**
+  String get audioCloudModelLabel;
+
+  /// No description provided for @audioCloudApiKeyLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'TTS API Key（加密儲存在系統鑰匙圈）'**
+  String get audioCloudApiKeyLabel;
+
+  /// No description provided for @audioCloudSaveAndTestButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存設定並試聽測試'**
+  String get audioCloudSaveAndTestButton;
+
+  /// No description provided for @audioCloudSavedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存雲端語音設定'**
+  String get audioCloudSavedToast;
+
+  /// No description provided for @audioCacheSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'音訊快取管理（上限 300 MB）'**
+  String get audioCacheSectionTitle;
+
+  /// No description provided for @audioCacheCurrentUsage.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前已用空間：{mb} MB'**
+  String audioCacheCurrentUsage(String mb);
+
+  /// No description provided for @audioCacheClearButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除所有音訊快取'**
+  String get audioCacheClearButton;
+
+  /// No description provided for @audioCacheClearedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清除離線音訊快取'**
+  String get audioCacheClearedToast;
 }
 
 class _AppLocalizationsDelegate

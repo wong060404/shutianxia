@@ -1,0 +1,135 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shutianxia/domain/models/audio_models.dart';
+import 'package:shutianxia/domain/models/book.dart';
+import 'package:shutianxia/domain/services/rule_dialogue_analyzer.dart';
+import 'package:shutianxia/domain/services/speech_sentence_chunker.dart';
+
+void main() {
+  group('SpeechSentenceChunker', () {
+    test(
+      'preserves exact char offsets across multi-role narration and dialogue',
+      () async {
+        const content = '夜色低垂。\n「你是誰？」林墨問道。「我是路過之人。」老者緩緩點頭，轉身走入風雪之中。';
+        const chapter = Chapter(id: 'ch1', title: '第一章', content: content);
+        const analyzer = RuleDialogueAnalyzer();
+        final script = await analyzer.analyze(
+          chapter: chapter,
+          cast: AudiobookCast.defaultCast(),
+        );
+
+        final segments = SpeechSentenceChunker.buildSegments(
+          chapter: chapter,
+          script: script,
+        );
+
+        expect(segments.length, greaterThanOrEqualTo(4));
+        for (var i = 0; i < segments.length; i++) {
+          final seg = segments[i];
+          expect(
+            content.substring(seg.startCharOffset, seg.endCharOffset).trim(),
+            seg.text,
+          );
+          if (i > 0) {
+            expect(
+              seg.startCharOffset,
+              greaterThanOrEqualTo(segments[i - 1].endCharOffset),
+            );
+          }
+        }
+        expect(segments.any((s) => s.isDialogue), isTrue);
+        expect(segments.any((s) => !s.isDialogue), isTrue);
+      },
+    );
+
+    test(
+      'splits overly long narration at commas within maxSegmentChars cap',
+      () {
+        final longLine = List.filled(12, '風起青萍之末，長安城外古道綿延千里，馬蹄聲碎').join('，');
+        final chapter = Chapter(
+          id: 'ch_long',
+          title: '長段章節',
+          content: longLine,
+        );
+        final script = ChapterAudioScript(
+          chapterId: chapter.id,
+          spans: [
+            DialogueSpan(
+              startCharOffset: 0,
+              endCharOffset: longLine.length,
+              speakerRoleId: 'narrator',
+              isDialogue: false,
+            ),
+          ],
+        );
+
+        final segments = SpeechSentenceChunker.buildSegments(
+          chapter: chapter,
+          script: script,
+          maxSegmentChars: 90,
+        );
+
+        expect(segments.length, greaterThan(2));
+        for (final seg in segments) {
+          expect(seg.text.length, lessThanOrEqualTo(90));
+          expect(
+            longLine.substring(seg.startCharOffset, seg.endCharOffset).trim(),
+            seg.text,
+          );
+        }
+      },
+    );
+
+    test('singleVoiceOnly forces every segment onto narratorRoleId', () async {
+      const content = '林墨說：「劍來！」天地變色。';
+      const chapter = Chapter(id: 'ch_sv', title: '單人旁白', content: content);
+      const analyzer = RuleDialogueAnalyzer();
+      final script = await analyzer.analyze(
+        chapter: chapter,
+        cast: AudiobookCast.defaultCast(),
+      );
+
+      final segments = SpeechSentenceChunker.buildSegments(
+        chapter: chapter,
+        script: script,
+        singleVoiceOnly: true,
+        narratorRoleId: 'narrator_custom',
+      );
+
+      expect(segments, isNotEmpty);
+      expect(
+        segments.every(
+          (s) => s.speakerRoleId == 'narrator_custom' && !s.isDialogue,
+        ),
+        isTrue,
+      );
+    });
+
+    test('segmentIndexForOffset locates exact or nearest upcoming segment', () {
+      const segments = [
+        SpeechSegment(
+          segmentIndex: 0,
+          startCharOffset: 0,
+          endCharOffset: 10,
+          text: '第一句測試。',
+          speakerRoleId: 'narrator',
+          isDialogue: false,
+        ),
+        SpeechSegment(
+          segmentIndex: 1,
+          startCharOffset: 15,
+          endCharOffset: 30,
+          text: '第二句測試。',
+          speakerRoleId: 'dialogue_default',
+          isDialogue: true,
+        ),
+      ];
+
+      expect(SpeechSentenceChunker.segmentIndexForOffset(segments, 0), 0);
+      expect(SpeechSentenceChunker.segmentIndexForOffset(segments, 5), 0);
+      expect(SpeechSentenceChunker.segmentIndexForOffset(segments, 12), 1);
+      expect(SpeechSentenceChunker.segmentIndexForOffset(segments, 25), 1);
+      expect(SpeechSentenceChunker.segmentIndexForOffset(segments, 99), 1);
+      expect(SpeechSentenceChunker.segmentIndexForOffset(const [], 5), -1);
+    });
+  });
+}

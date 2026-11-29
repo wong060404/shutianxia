@@ -20,6 +20,7 @@ import '../../state/library_controller.dart';
 import '../../state/locale_controller.dart';
 import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
+import '../audio/audio_sheets.dart';
 import '../reader/reader_screen.dart';
 import '../reader/reader_sheets.dart';
 
@@ -547,6 +548,86 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                                   : l10n.bookDetailStartReading,
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 10),
+                        Builder(
+                          builder: (ctx) {
+                            final audioCtrl = ctx
+                                .watch<AudioPlayerController>();
+                            final audioState = audioCtrl.state;
+                            final isThisBookSession =
+                                audioState.bookId == activeBook.id &&
+                                audioState.hasActiveSession;
+                            final chapterIdx = progress?.chapterIndex ?? 0;
+                            final chapterTitle =
+                                (chapterIdx >= 0 &&
+                                    chapterIdx < activeBook.chapters.length)
+                                ? activeBook.chapters[chapterIdx].title
+                                : '';
+                            return SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.tonalIcon(
+                                onPressed: () async {
+                                  if (isThisBookSession) {
+                                    await audioCtrl.togglePlayPause();
+                                    return;
+                                  }
+                                  var res = await audioCtrl.startListening(
+                                    book: activeBook,
+                                    chapterIndex: chapterIdx,
+                                    charOffset: progress?.charOffset ?? 0,
+                                  );
+                                  if (!ctx.mounted) return;
+                                  if (res.needsConsent &&
+                                      res.consentRequiredHost != null) {
+                                    final agreed =
+                                        await showAudioThirdPartyConsentDialog(
+                                          ctx,
+                                          host: res.consentRequiredHost!,
+                                          isCloudTts: true,
+                                        );
+                                    if (agreed && ctx.mounted) {
+                                      res = await audioCtrl.startListening(
+                                        book: activeBook,
+                                        chapterIndex: chapterIdx,
+                                        charOffset: progress?.charOffset ?? 0,
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  if (!res.ok &&
+                                      res.errorMessage != null &&
+                                      ctx.mounted) {
+                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                      SnackBar(
+                                        content: Text(res.errorMessage!),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: Icon(
+                                  isThisBookSession && audioState.isPlaying
+                                      ? Icons.pause_circle_outline_rounded
+                                      : Icons.headphones_rounded,
+                                ),
+                                label: Text(
+                                  isThisBookSession
+                                      ? (audioState.isPlaying
+                                            ? l10n.audioMiniPauseTooltip
+                                            : l10n.audioMiniPlayTooltip)
+                                      : (progress != null &&
+                                            progress.percent > 0 &&
+                                            chapterTitle.isNotEmpty)
+                                      ? l10n.bookDetailContinueListeningButton(
+                                          chapterTitle,
+                                        )
+                                      : l10n.bookDetailStartListeningButton,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

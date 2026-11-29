@@ -1,0 +1,439 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:meta/meta.dart';
+
+/// Metadata for a system-installed iOS Chinese voice returned by
+/// `AVSpeechSynthesisVoice.speechVoices()`.
+@immutable
+class SystemVoiceInfo {
+  const SystemVoiceInfo({
+    required this.identifier,
+    required this.name,
+    required this.language,
+    required this.quality,
+    required this.gender,
+  });
+
+  final String identifier;
+  final String name;
+  final String language;
+
+  /// `'default'`, `'enhanced'`, or `'premium'`.
+  final String quality;
+
+  /// `'female'`, `'male'`, or `'unspecified'`.
+  final String gender;
+
+  bool get isEnhancedOrBetter => quality == 'enhanced' || quality == 'premium';
+
+  factory SystemVoiceInfo.fromMap(Map<Object?, Object?> map) {
+    return SystemVoiceInfo(
+      identifier: (map['identifier'] as String?) ?? '',
+      name: (map['name'] as String?) ?? '',
+      language: (map['language'] as String?) ?? 'zh-TW',
+      quality: (map['quality'] as String?) ?? 'default',
+      gender: (map['gender'] as String?) ?? 'unspecified',
+    );
+  }
+}
+
+sealed class AudiobookBridgeEvent {
+  const AudiobookBridgeEvent();
+}
+
+final class BridgeWordRangeEvent extends AudiobookBridgeEvent {
+  const BridgeWordRangeEvent({
+    required this.playbackId,
+    required this.location,
+    required this.length,
+  });
+
+  final String playbackId;
+  final int location;
+  final int length;
+}
+
+final class BridgeCompletedEvent extends AudiobookBridgeEvent {
+  const BridgeCompletedEvent({required this.playbackId, this.success = true});
+
+  final String playbackId;
+  final bool success;
+}
+
+final class BridgeRemoteCommandEvent extends AudiobookBridgeEvent {
+  const BridgeRemoteCommandEvent(this.command);
+
+  /// One of `'play'`, `'pause'`, `'toggle'`, `'next'`, `'previous'`.
+  final String command;
+}
+
+final class BridgeErrorEvent extends AudiobookBridgeEvent {
+  const BridgeErrorEvent(this.message);
+
+  final String message;
+}
+
+/// Platform interface decoupling [AudioPlayerController] from native iOS
+/// `AVFoundation` / `MediaPlayer` channels so playback is 100% unit-testable.
+abstract interface class AudiobookBridgeClient {
+  Stream<AudiobookBridgeEvent> get events;
+
+  Future<List<SystemVoiceInfo>> listSystemVoices();
+
+  Future<void> configureSession();
+
+  Future<void> updateNowPlaying({
+    required String bookTitle,
+    required String chapterTitle,
+    required String speakerName,
+    required bool isPlaying,
+    required double rate,
+    double? durationSeconds,
+    double? elapsedSeconds,
+  });
+
+  Future<void> speakSystemText({
+    required String playbackId,
+    required String text,
+    String? voiceId,
+    String gender = 'unspecified',
+    double rate = 1.0,
+    double pitch = 1.0,
+  });
+
+  Future<void> playAudioFile({
+    required String playbackId,
+    required String path,
+    double rate = 1.0,
+  });
+
+  Future<void> pause();
+
+  Future<void> resume({double? rate});
+
+  Future<void> setRate(double rate);
+
+  Future<void> stop();
+
+  void dispose();
+}
+
+/// Production [AudiobookBridgeClient] backed by `AudiobookBridge.swift`.
+class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
+  MethodChannelAudiobookBridge({
+    MethodChannel? methodChannel,
+    EventChannel? eventChannel,
+  }) : _method = methodChannel ?? const MethodChannel(_methodName),
+       _eventsChannel = eventChannel ?? const EventChannel(_eventsName);
+
+  static const String _methodName = 'app.shutianxia/audiobook';
+  static const String _eventsName = 'app.shutianxia/audiobook_events';
+
+  final MethodChannel _method;
+  final EventChannel _eventsChannel;
+  Stream<AudiobookBridgeEvent>? _parsedEvents;
+
+  @override
+  Stream<AudiobookBridgeEvent> get events {
+    if (!Platform.isIOS) {
+      return const Stream<AudiobookBridgeEvent>.empty();
+    }
+    return _parsedEvents ??= _eventsChannel
+        .receiveBroadcastStream()
+        .map<AudiobookBridgeEvent?>((raw) {
+          if (raw is! Map) {
+            return null;
+          }
+          final type = raw['type'] as String?;
+          return switch (type) {
+            'wordRange' => BridgeWordRangeEvent(
+              playbackId: (raw['playbackId'] as String?) ?? '',
+              location: (raw['location'] as num?)?.toInt() ?? 0,
+              length: (raw['length'] as num?)?.toInt() ?? 0,
+            ),
+            'completed' => BridgeCompletedEvent(
+              playbackId: (raw['playbackId'] as String?) ?? '',
+              success: (raw['success'] as bool?) ?? true,
+            ),
+            'remote' => BridgeRemoteCommandEvent(
+              (raw['command'] as String?) ?? '',
+            ),
+            'error' => BridgeErrorEvent((raw['message'] as String?) ?? '音訊錯誤'),
+            _ => null,
+          };
+        })
+        .where((e) => e != null)
+        .cast<AudiobookBridgeEvent>()
+        .asBroadcastStream();
+  }
+
+  @override
+  Future<List<SystemVoiceInfo>> listSystemVoices() async {
+    if (!Platform.isIOS) {
+      return const [];
+    }
+    try {
+      final raw = await _method.invokeMethod<List<Object?>>('listSystemVoices');
+      if (raw == null) {
+        return const [];
+      }
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(SystemVoiceInfo.fromMap)
+          .where((v) => v.identifier.isNotEmpty)
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> configureSession() async {
+    if (!Platform.isIOS) {
+      return;
+    }
+    try {
+      await _method.invokeMethod<void>('configureSession');
+    } on MissingPluginException {
+      // Non-iOS environments / tests safely ignore native session setup.
+    }
+  }
+
+  @override
+  Future<void> updateNowPlaying({
+    required String bookTitle,
+    required String chapterTitle,
+    required String speakerName,
+    required bool isPlaying,
+    required double rate,
+    double? durationSeconds,
+    double? elapsedSeconds,
+  }) async {
+    try {
+      await _method.invokeMethod<void>('updateNowPlaying', {
+        'bookTitle': bookTitle,
+        'chapterTitle': chapterTitle,
+        'speakerName': speakerName,
+        'isPlaying': isPlaying,
+        'rate': rate,
+        'duration': ?durationSeconds,
+        'elapsed': ?elapsedSeconds,
+      });
+    } on MissingPluginException {
+      // Safe no-op in tests / non-iOS hosts.
+    }
+  }
+
+  @override
+  Future<void> speakSystemText({
+    required String playbackId,
+    required String text,
+    String? voiceId,
+    String gender = 'unspecified',
+    double rate = 1.0,
+    double pitch = 1.0,
+  }) async {
+    await _method.invokeMethod<void>('speakSystemText', {
+      'playbackId': playbackId,
+      'text': text,
+      'voiceId': voiceId,
+      'gender': gender,
+      'rate': rate,
+      'pitch': pitch,
+    });
+  }
+
+  @override
+  Future<void> playAudioFile({
+    required String playbackId,
+    required String path,
+    double rate = 1.0,
+  }) async {
+    await _method.invokeMethod<void>('playAudioFile', {
+      'playbackId': playbackId,
+      'path': path,
+      'rate': rate,
+    });
+  }
+
+  @override
+  Future<void> pause() async {
+    try {
+      await _method.invokeMethod<void>('pause');
+    } on MissingPluginException {
+      // Safe no-op on non-iOS or headless test hosts.
+    }
+  }
+
+  @override
+  Future<void> resume({double? rate}) async {
+    try {
+      await _method.invokeMethod<void>('resume', {'rate': ?rate});
+    } on MissingPluginException {
+      // Safe no-op on non-iOS or headless test hosts.
+    }
+  }
+
+  @override
+  Future<void> setRate(double rate) async {
+    try {
+      await _method.invokeMethod<void>('setRate', {'rate': rate});
+    } on MissingPluginException {
+      // Safe no-op on non-iOS or headless test hosts.
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    try {
+      await _method.invokeMethod<void>('stop');
+    } on MissingPluginException {
+      // Safe no-op on non-iOS or headless test hosts.
+    }
+  }
+
+  @override
+  void dispose() {}
+}
+
+/// Deterministic in-memory test double for [AudiobookBridgeClient].
+class FakeAudiobookBridge implements AudiobookBridgeClient {
+  FakeAudiobookBridge({
+    List<SystemVoiceInfo>? systemVoices,
+    this.autoComplete = false,
+  }) : _voices = systemVoices ?? _defaultVoices;
+
+  static const List<SystemVoiceInfo> _defaultVoices = [
+    SystemVoiceInfo(
+      identifier: 'com.apple.voice.enhanced.zh-TW.Meijia',
+      name: '美佳（增強）',
+      language: 'zh-TW',
+      quality: 'enhanced',
+      gender: 'female',
+    ),
+    SystemVoiceInfo(
+      identifier: 'com.apple.ttsbundle.siri_Han_zh-CN_compact',
+      name: '翰（男聲）',
+      language: 'zh-CN',
+      quality: 'default',
+      gender: 'male',
+    ),
+  ];
+
+  final List<SystemVoiceInfo> _voices;
+  final bool autoComplete;
+  final StreamController<AudiobookBridgeEvent> _controller =
+      StreamController<AudiobookBridgeEvent>.broadcast();
+
+  final List<String> spokenTexts = [];
+  final List<String> playedFilePaths = [];
+  String? activePlaybackId;
+  bool paused = false;
+  bool stopped = false;
+  double currentRate = 1.0;
+  String? lastNowPlayingTitle;
+
+  @override
+  Stream<AudiobookBridgeEvent> get events => _controller.stream;
+
+  void emitEvent(AudiobookBridgeEvent event) {
+    if (!_controller.isClosed) {
+      _controller.add(event);
+    }
+  }
+
+  void completeCurrent({bool success = true}) {
+    final id = activePlaybackId;
+    if (id != null) {
+      activePlaybackId = null;
+      emitEvent(BridgeCompletedEvent(playbackId: id, success: success));
+    }
+  }
+
+  @override
+  Future<List<SystemVoiceInfo>> listSystemVoices() async => _voices;
+
+  @override
+  Future<void> configureSession() async {}
+
+  @override
+  Future<void> updateNowPlaying({
+    required String bookTitle,
+    required String chapterTitle,
+    required String speakerName,
+    required bool isPlaying,
+    required double rate,
+    double? durationSeconds,
+    double? elapsedSeconds,
+  }) async {
+    lastNowPlayingTitle = '$bookTitle · $chapterTitle ($speakerName)';
+  }
+
+  @override
+  Future<void> speakSystemText({
+    required String playbackId,
+    required String text,
+    String? voiceId,
+    String gender = 'unspecified',
+    double rate = 1.0,
+    double pitch = 1.0,
+  }) async {
+    activePlaybackId = playbackId;
+    paused = false;
+    stopped = false;
+    currentRate = rate;
+    spokenTexts.add(text);
+    if (autoComplete) {
+      scheduleMicrotask(() => completeCurrent());
+    }
+  }
+
+  @override
+  Future<void> playAudioFile({
+    required String playbackId,
+    required String path,
+    double rate = 1.0,
+  }) async {
+    activePlaybackId = playbackId;
+    paused = false;
+    stopped = false;
+    currentRate = rate;
+    playedFilePaths.add(path);
+    if (autoComplete) {
+      scheduleMicrotask(() => completeCurrent());
+    }
+  }
+
+  @override
+  Future<void> pause() async {
+    paused = true;
+  }
+
+  @override
+  Future<void> resume({double? rate}) async {
+    paused = false;
+    if (rate != null) {
+      currentRate = rate;
+    }
+  }
+
+  @override
+  Future<void> setRate(double rate) async {
+    currentRate = rate;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopped = true;
+    activePlaybackId = null;
+  }
+
+  @override
+  void dispose() {
+    _controller.close();
+  }
+}

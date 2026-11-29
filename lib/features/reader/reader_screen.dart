@@ -9,14 +9,17 @@ import '../../app/theme.dart';
 import '../../core/locale_preference.dart';
 import '../../domain/models/annotation.dart';
 import '../../domain/models/app_settings.dart';
+import '../../domain/models/audio_models.dart';
 import '../../domain/models/book.dart';
 import '../../domain/models/paginated_page.dart';
 import '../../domain/services/chinese_script_converter.dart';
 import '../../l10n/app_localizations.dart';
+import '../../state/audio_player_controller.dart';
 import '../../state/book_organize_controller.dart';
 import '../../state/locale_controller.dart';
 import '../../state/reader_session_controller.dart';
 import '../../state/settings_controller.dart';
+import '../audio/audio_sheets.dart';
 import 'pagination/text_painter_paginator.dart';
 import 'reader_page_turn.dart';
 import 'reader_settings_sheet.dart';
@@ -82,6 +85,8 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   String? _scrollParagraphsKey;
   List<({String text, int startOffset})> _scrollParagraphs = const [];
+  int _lastSyncedAudioChapter = -1;
+  int _lastSyncedAudioSegment = -1;
 
   Timer? _readingTimer;
   DateTime _lastTickAt = DateTime.now();
@@ -706,20 +711,149 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  AudioPlayerController? _watchOptionalAudio(BuildContext context) {
+    try {
+      return Provider.of<AudioPlayerController>(context);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  Future<void> _toggleReaderListening({
+    required Book book,
+    required int safeChapterIndex,
+    required Chapter chapter,
+    required AppSettings settings,
+    required AudioPlayerController audioController,
+  }) async {
+    final state = audioController.state;
+    final isActiveHere = state.bookId == book.id && state.hasActiveSession;
+    if (isActiveHere) {
+      await audioController.stop();
+      return;
+    }
+    if (_autoReadActive) {
+      _stopAutoRead();
+    }
+    final slice = _currentVisibleSlice(chapter, settings.readerFlowMode);
+    var res = await audioController.startListening(
+      book: book,
+      chapterIndex: safeChapterIndex,
+      charOffset: slice.startOffset,
+    );
+    if (!mounted) return;
+    if (res.needsConsent && res.consentRequiredHost != null) {
+      final agreed = await showAudioThirdPartyConsentDialog(
+        context,
+        host: res.consentRequiredHost!,
+        isCloudTts: true,
+      );
+      if (agreed && mounted) {
+        res = await audioController.startListening(
+          book: book,
+          chapterIndex: safeChapterIndex,
+          charOffset: slice.startOffset,
+        );
+      }
+      return;
+    }
+    if (!res.ok && res.errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(res.errorMessage!)));
+    }
+  }
+
+  void _syncPageWithAudio(
+    Book book,
+    AudioPlaybackState audioState,
+    Chapter chapter,
+    AppSettings settings,
+  ) {
+    if (_lastSyncedAudioChapter == audioState.chapterIndex &&
+        _lastSyncedAudioSegment == audioState.activeSegmentIndex) {
+      return;
+    }
+    _lastSyncedAudioChapter = audioState.chapterIndex;
+    _lastSyncedAudioSegment = audioState.activeSegmentIndex;
+
+    final targetOffset = audioState.activeSegmentStartOffset;
+    if (audioState.chapterIndex != _chapterIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _jumpToLocation(
+          book,
+          audioState.chapterIndex,
+          charOffset: targetOffset,
+        );
+      });
+      return;
+    }
+
+    if (settings.readerFlowMode == ReaderFlowMode.paginated &&
+        _cachedPages.isNotEmpty) {
+      final targetPage = _cachedPages.indexWhere(
+        (p) =>
+            targetOffset >= p.startCharOffset && targetOffset < p.endCharOffset,
+      );
+      if (targetPage != -1 && targetPage != _currentPageIndex) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final pc = _pageController;
+          if (pc != null && pc.hasClients) {
+            pc.animateToPage(
+              targetPage,
+              duration: _turnDurationFor(settings),
+              curve: DesignTokens.motionCurve,
+            );
+          }
+        });
+      }
+    } else if (settings.readerFlowMode == ReaderFlowMode.scrolled &&
+        _verticalScrollController.hasClients &&
+        chapter.content.isNotEmpty) {
+      final maxExtent = _verticalScrollController.position.maxScrollExtent;
+      if (maxExtent > 0) {
+        final targetPx =
+            ((targetOffset / chapter.content.length).clamp(0.0, 1.0)) *
+            maxExtent;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_verticalScrollController.hasClients) return;
+          if ((_verticalScrollController.offset - targetPx).abs() > 140) {
+            _verticalScrollController.animateTo(
+              targetPx,
+              duration: DesignTokens.motionStandard,
+              curve: Curves.easeOutCubic,
+            );
+          }
+        });
+      }
+    }
+  }
+
   /// Renders page or chapter text with translucent ink-wash highlight spans
-  /// for every saved [BookNote] overlapping `[baseCharOffset, baseCharOffset + text.length)`.
+  /// for saved [BookNote] ranges and optional live audiobook spoken range.
   TextSpan _buildHighlightedTextSpan({
     required String text,
     required int baseCharOffset,
     required List<BookNote> chapterNotes,
     required TextStyle baseStyle,
     required ReaderTheme readerTheme,
+    int? activeSpeechStart,
+    int? activeSpeechEnd,
+    Color? activeSpeechColor,
   }) {
-    if (text.isEmpty || chapterNotes.isEmpty) {
+    final pageEnd = baseCharOffset + text.length;
+    final hasSpeechOverlap =
+        activeSpeechStart != null &&
+        activeSpeechEnd != null &&
+        activeSpeechColor != null &&
+        activeSpeechEnd > baseCharOffset &&
+        activeSpeechStart < pageEnd;
+
+    if (text.isEmpty || (chapterNotes.isEmpty && !hasSpeechOverlap)) {
       return TextSpan(text: text, style: baseStyle);
     }
 
-    final pageEnd = baseCharOffset + text.length;
     final overlapping =
         chapterNotes
             .where(
@@ -728,41 +862,56 @@ class _ReaderScreenState extends State<ReaderScreen>
             .toList()
           ..sort((a, b) => a.startOffset.compareTo(b.startOffset));
 
-    if (overlapping.isEmpty) {
+    if (overlapping.isEmpty && !hasSpeechOverlap) {
       return TextSpan(text: text, style: baseStyle);
     }
 
-    final spans = <InlineSpan>[];
-    var cursor = 0;
-
+    final boundaries = <int>{0, text.length};
     for (final note in overlapping) {
-      final relStart = (note.startOffset - baseCharOffset).clamp(
-        0,
-        text.length,
-      );
-      final relEnd = (note.endOffset - baseCharOffset).clamp(0, text.length);
-      if (relEnd <= cursor) {
-        continue;
-      }
-      final effectiveStart = relStart < cursor ? cursor : relStart;
-      if (effectiveStart > cursor) {
-        spans.add(TextSpan(text: text.substring(cursor, effectiveStart)));
-      }
-      if (relEnd > effectiveStart) {
-        spans.add(
-          TextSpan(
-            text: text.substring(effectiveStart, relEnd),
-            style: TextStyle(
-              backgroundColor: highlightTintFor(note.color, readerTheme),
-            ),
-          ),
-        );
-      }
-      cursor = relEnd;
+      boundaries.add((note.startOffset - baseCharOffset).clamp(0, text.length));
+      boundaries.add((note.endOffset - baseCharOffset).clamp(0, text.length));
+    }
+    final int speechRelStart = hasSpeechOverlap
+        ? (activeSpeechStart - baseCharOffset).clamp(0, text.length)
+        : 0;
+    final int speechRelEnd = hasSpeechOverlap
+        ? (activeSpeechEnd - baseCharOffset).clamp(0, text.length)
+        : 0;
+    if (hasSpeechOverlap) {
+      boundaries.add(speechRelStart);
+      boundaries.add(speechRelEnd);
     }
 
-    if (cursor < text.length) {
-      spans.add(TextSpan(text: text.substring(cursor)));
+    final sortedBounds = boundaries.toList()..sort();
+    final spans = <InlineSpan>[];
+
+    for (var i = 0; i < sortedBounds.length - 1; i++) {
+      final start = sortedBounds[i];
+      final end = sortedBounds[i + 1];
+      if (end <= start) continue;
+
+      final inSpeech =
+          hasSpeechOverlap && start >= speechRelStart && end <= speechRelEnd;
+      Color? noteColor;
+      for (final note in overlapping) {
+        final nStart = (note.startOffset - baseCharOffset).clamp(
+          0,
+          text.length,
+        );
+        final nEnd = (note.endOffset - baseCharOffset).clamp(0, text.length);
+        if (start >= nStart && end <= nEnd) {
+          noteColor = highlightTintFor(note.color, readerTheme);
+          break;
+        }
+      }
+
+      final bgColor = inSpeech ? activeSpeechColor : noteColor;
+      spans.add(
+        TextSpan(
+          text: text.substring(start, end),
+          style: bgColor == null ? null : TextStyle(backgroundColor: bgColor),
+        ),
+      );
     }
 
     return TextSpan(style: baseStyle, children: spans);
@@ -851,6 +1000,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     final settings = context.select<SettingsController, AppSettings>(
       (controller) => controller.settings,
     );
+    final audioController = _watchOptionalAudio(context);
+    final audioState = audioController?.state;
 
     if (book == null || book.id != widget.bookId) {
       return Scaffold(
@@ -861,6 +1012,22 @@ class _ReaderScreenState extends State<ReaderScreen>
 
     final safeChapterIndex = _chapterIndex.clamp(0, book.chapters.length - 1);
     final chapter = book.chapters[safeChapterIndex];
+    final isAudioActive =
+        audioState != null &&
+        audioState.bookId == book.id &&
+        audioState.hasActiveSession;
+    final bool hasSpeechHighlight =
+        isAudioActive &&
+        audioState.chapterIndex == safeChapterIndex &&
+        audioState.activeSegmentIndex >= 0 &&
+        audioState.activeSegmentEndOffset > audioState.activeSegmentStartOffset;
+    final int? activeSpeechStart = hasSpeechHighlight
+        ? audioState.activeSegmentStartOffset
+        : null;
+    final int? activeSpeechEnd = hasSpeechHighlight
+        ? audioState.activeSegmentEndOffset
+        : null;
+
     final palette = readerPaletteFor(settings.readerTheme);
     final textStyle = readerTextStyleFor(settings, palette);
     final horizontalMargin = settings.readerMarginPreset.horizontalPadding;
@@ -909,6 +1076,12 @@ class _ReaderScreenState extends State<ReaderScreen>
                   settings: settings,
                   palette: palette,
                 );
+              }
+
+              if (audioState != null &&
+                  audioState.bookId == book.id &&
+                  audioState.isPlaying) {
+                _syncPageWithAudio(book, audioState, chapter, settings);
               }
 
               final slice = _currentVisibleSlice(
@@ -1014,6 +1187,8 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   palette: palette,
                                   settings: settings,
                                   l10n: l10n,
+                                  activeSpeechStart: activeSpeechStart,
+                                  activeSpeechEnd: activeSpeechEnd,
                                 )
                               : _buildPaginatedReader(
                                   book: book,
@@ -1024,6 +1199,8 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   palette: palette,
                                   settings: settings,
                                   l10n: l10n,
+                                  activeSpeechStart: activeSpeechStart,
+                                  activeSpeechEnd: activeSpeechEnd,
                                 ),
                         ),
                         // Fixed-height persistent reading progress & ambient info strip.
@@ -1218,6 +1395,106 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   ),
                                   onPressed: () => _stopAutoRead(),
                                   child: Text(l10n.readerAutoReadExit),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // Floating Audiobook listen-along control pill when active.
+                  if (audioController != null &&
+                      audioState != null &&
+                      audioState.bookId == book.id &&
+                      audioState.hasActiveSession)
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: _chromeVisible ? _bottomChromeHeight + 14 : 24,
+                      child: Center(
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.15,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              border: Border.all(color: palette.border),
+                              borderRadius: BorderRadius.circular(
+                                DesignTokens.radiusPill,
+                              ),
+                            ),
+                            child: Wrap(
+                              spacing: 2,
+                              runSpacing: 2,
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: audioState.isPlaying
+                                      ? l10n.audioMiniPauseTooltip
+                                      : l10n.audioMiniPlayTooltip,
+                                  icon: Icon(
+                                    audioState.isPlaying
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: palette.accent,
+                                  ),
+                                  onPressed: () =>
+                                      audioController.togglePlayPause(),
+                                ),
+                                ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(
+                                    '${audioState.playbackRate.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '').replaceFirst(RegExp(r'\.$'), '.0')}x',
+                                  ),
+                                  onPressed: () => showAudioSpeedSheet(context),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: l10n.audioStageCastButton,
+                                  icon: Icon(
+                                    Icons.record_voice_over_outlined,
+                                    size: 19,
+                                    color: palette.text,
+                                  ),
+                                  onPressed: () => showAudioVoiceCastSheet(
+                                    context,
+                                    book: book,
+                                    chapterIndex: safeChapterIndex,
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: l10n.audioStageSleepButton,
+                                  icon: Icon(
+                                    audioState.sleepTimerMode !=
+                                            SleepTimerMode.off
+                                        ? Icons.bedtime_rounded
+                                        : Icons.bedtime_outlined,
+                                    size: 19,
+                                    color:
+                                        audioState.sleepTimerMode !=
+                                            SleepTimerMode.off
+                                        ? palette.accent
+                                        : palette.text,
+                                  ),
+                                  onPressed: () =>
+                                      showAudioSleepTimerSheet(context),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: l10n.readerAudioStopTooltip,
+                                  icon: Icon(
+                                    Icons.stop_circle_outlined,
+                                    size: 19,
+                                    color: palette.text,
+                                  ),
+                                  onPressed: () => audioController.stop(),
                                 ),
                               ],
                             ),
@@ -1602,6 +1879,29 @@ class _ReaderScreenState extends State<ReaderScreen>
                                               ),
                                             ),
                                           ),
+                                          if (audioController != null)
+                                            IconButton(
+                                              tooltip: l10n.readerListenTooltip,
+                                              icon: Icon(
+                                                isAudioActive
+                                                    ? Icons.headphones_rounded
+                                                    : Icons.headphones_outlined,
+                                                size: 20,
+                                                color: isAudioActive
+                                                    ? palette.accent
+                                                    : palette.text,
+                                              ),
+                                              onPressed: () =>
+                                                  _toggleReaderListening(
+                                                    book: book,
+                                                    safeChapterIndex:
+                                                        safeChapterIndex,
+                                                    chapter: chapter,
+                                                    settings: settings,
+                                                    audioController:
+                                                        audioController,
+                                                  ),
+                                            ),
                                           IconButton(
                                             tooltip:
                                                 l10n.readerNightToggleTooltip,
@@ -1690,6 +1990,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     required ReaderPalette palette,
     required AppSettings settings,
     required AppLocalizations l10n,
+    int? activeSpeechStart,
+    int? activeSpeechEnd,
   }) {
     if (_cachedPages.isEmpty) {
       return Center(
@@ -1743,6 +2045,11 @@ class _ReaderScreenState extends State<ReaderScreen>
                             chapterNotes: chapterNotes,
                             baseStyle: textStyle,
                             readerTheme: settings.readerTheme,
+                            activeSpeechStart: activeSpeechStart,
+                            activeSpeechEnd: activeSpeechEnd,
+                            activeSpeechColor: palette.accent.withValues(
+                              alpha: 0.22,
+                            ),
                           ),
                           textAlign: textAlign,
                         ),
@@ -1757,6 +2064,9 @@ class _ReaderScreenState extends State<ReaderScreen>
                     chapterNotes: chapterNotes,
                     baseStyle: textStyle,
                     readerTheme: settings.readerTheme,
+                    activeSpeechStart: activeSpeechStart,
+                    activeSpeechEnd: activeSpeechEnd,
+                    activeSpeechColor: palette.accent.withValues(alpha: 0.22),
                   ),
                   textAlign: textAlign,
                 );
@@ -1800,6 +2110,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     required ReaderPalette palette,
     required AppSettings settings,
     required AppLocalizations l10n,
+    int? activeSpeechStart,
+    int? activeSpeechEnd,
   }) {
     if (chapter.content.trim().isEmpty) {
       return Center(
@@ -1922,6 +2234,9 @@ class _ReaderScreenState extends State<ReaderScreen>
                     chapterNotes: chapterNotes,
                     baseStyle: textStyle,
                     readerTheme: settings.readerTheme,
+                    activeSpeechStart: activeSpeechStart,
+                    activeSpeechEnd: activeSpeechEnd,
+                    activeSpeechColor: palette.accent.withValues(alpha: 0.22),
                   ),
                   textAlign: textAlign,
                 ),

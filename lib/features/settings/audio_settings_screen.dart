@@ -1,0 +1,623 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../app/widgets/state_banner.dart';
+import '../../data/audio/kokoro_model_manager.dart';
+import '../../domain/models/audio_models.dart';
+import '../../domain/services/voice_preset_catalog.dart';
+import '../../l10n/app_localizations.dart';
+import '../../state/audio_player_controller.dart';
+import '../../state/settings_controller.dart';
+import '../audio/audio_sheets.dart';
+
+typedef _CloudTtsPreset = ({String label, String baseUrl, String model});
+
+/// Dedicated settings sub-page for selecting the TTS engine (iOS System,
+/// Offline Kokoro Neural, Cloud BYOK), managing the 140 MB Kokoro download,
+/// picking iOS system Chinese voices, testing 8 voice presets, and clearing
+/// cached audiobook clips.
+class AudioSettingsScreen extends StatefulWidget {
+  const AudioSettingsScreen({super.key});
+
+  @override
+  State<AudioSettingsScreen> createState() => _AudioSettingsScreenState();
+}
+
+class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
+  static const List<_CloudTtsPreset> _cloudPresets = [
+    (
+      label: 'OpenAI TTS',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini-tts',
+    ),
+    (
+      label: 'SiliconFlow CosyVoice2',
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      model: 'FunAudioLLM/CosyVoice2-0.5B',
+    ),
+    (
+      label: 'SiliconFlow FishSpeech',
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      model: 'fishaudio/fish-speech-1.5',
+    ),
+    (
+      label: 'OpenAI TTS-1 HD',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'tts-1-hd',
+    ),
+  ];
+
+  late final TextEditingController _baseUrlController;
+  late final TextEditingController _modelController;
+  final TextEditingController _apiKeyController = TextEditingController();
+  bool _syncedInitial = false;
+  bool _obscureKey = true;
+  bool _testingCloud = false;
+  String? _previewingPresetId;
+
+  @override
+  void initState() {
+    super.initState();
+    final settings = context.read<SettingsController>().settings;
+    _baseUrlController = TextEditingController(
+      text: settings.audioCloudBaseUrl,
+    );
+    _modelController = TextEditingController(text: settings.audioCloudModel);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<AudioPlayerController>().refreshSystemState();
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_syncedInitial) {
+      _syncedInitial = true;
+      final settings = context.read<SettingsController>().settings;
+      _baseUrlController.text = settings.audioCloudBaseUrl;
+      _modelController.text = settings.audioCloudModel;
+    }
+  }
+
+  @override
+  void dispose() {
+    _baseUrlController.dispose();
+    _modelController.dispose();
+    _apiKeyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _previewPreset(VoicePreset preset) async {
+    final audio = context.read<AudioPlayerController>();
+    setState(() => _previewingPresetId = preset.id);
+    final result = await audio.previewVoicePreset(preset);
+    if (!mounted) return;
+    setState(() => _previewingPresetId = null);
+    if (result.needsConsent && result.consentRequiredHost != null) {
+      final consented = await showAudioThirdPartyConsentDialog(
+        context,
+        host: result.consentRequiredHost!,
+        isCloudTts: true,
+      );
+      if (consented && mounted) {
+        await audio.previewVoicePreset(preset);
+      }
+      return;
+    }
+    if (!result.ok && result.errorMessage != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.errorMessage!)));
+    }
+  }
+
+  Future<void> _saveAndTestCloud() async {
+    final l10n = AppLocalizations.of(context);
+    final settings = context.read<SettingsController>();
+    final audio = context.read<AudioPlayerController>();
+
+    setState(() => _testingCloud = true);
+    final ok = await settings.saveAudioCloudConfig(
+      baseUrl: _baseUrlController.text,
+      model: _modelController.text,
+      newTtsApiKey: _apiKeyController.text,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _testingCloud = false);
+      final err = settings.error;
+      if (err != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err)));
+        settings.clearError();
+      }
+      return;
+    }
+
+    _apiKeyController.clear();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.audioCloudSavedToast)));
+
+    await settings.updateAudioSettings(ttsEngine: TtsEngineType.cloudByok);
+    final preset = VoicePresetCatalog.byId(
+      settings.settings.audioDefaultNarratorPresetId,
+    );
+    var preview = await audio.previewVoicePreset(preset);
+    if (!mounted) return;
+    if (preview.needsConsent && preview.consentRequiredHost != null) {
+      final agreed = await showAudioThirdPartyConsentDialog(
+        context,
+        host: preview.consentRequiredHost!,
+        isCloudTts: true,
+      );
+      if (agreed && mounted) {
+        preview = await audio.previewVoicePreset(preset);
+      }
+    }
+    if (!mounted) return;
+    setState(() => _testingCloud = false);
+    if (!preview.ok && preview.errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(preview.errorMessage!)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final settingsController = context.watch<SettingsController>();
+    final audioController = context.watch<AudioPlayerController>();
+    final settings = settingsController.settings;
+    final kokoroStatus = audioController.kokoroStatus;
+    final cacheMb = (audioController.cacheBytes / (1024 * 1024))
+        .toStringAsFixed(1);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.audioSettingsTitle)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
+        children: [
+          _SectionTitle(title: l10n.audioEngineSectionTitle),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                _EngineOptionTile(
+                  icon: Icons.record_voice_over_outlined,
+                  title: l10n.audioEngineIosSystemTitle,
+                  subtitle: l10n.audioEngineIosSystemDesc,
+                  selected: settings.audioTtsEngine == TtsEngineType.iosSystem,
+                  onTap: () => settingsController.updateAudioSettings(
+                    ttsEngine: TtsEngineType.iosSystem,
+                  ),
+                ),
+                const Divider(height: 1),
+                _EngineOptionTile(
+                  icon: Icons.memory_outlined,
+                  title: l10n.audioEngineLocalKokoroTitle,
+                  subtitle: l10n.audioEngineLocalKokoroDesc,
+                  selected:
+                      settings.audioTtsEngine == TtsEngineType.localKokoro,
+                  onTap: () => settingsController.updateAudioSettings(
+                    ttsEngine: TtsEngineType.localKokoro,
+                  ),
+                ),
+                const Divider(height: 1),
+                _EngineOptionTile(
+                  icon: Icons.cloud_outlined,
+                  title: l10n.audioEngineCloudByokTitle,
+                  subtitle: l10n.audioEngineCloudByokDesc,
+                  selected: settings.audioTtsEngine == TtsEngineType.cloudByok,
+                  onTap: () => settingsController.updateAudioSettings(
+                    ttsEngine: TtsEngineType.cloudByok,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionTitle(title: l10n.audioKokoroCardTitle),
+          const SizedBox(height: 8),
+          _KokoroPackCard(
+            status: kokoroStatus,
+            onDownload: () => audioController.downloadKokoroModel(),
+            onCancel: () => audioController.cancelKokoroDownload(),
+            onDelete: () => audioController.deleteKokoroModel(),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.audioCastNarratorLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final preset in VoicePresetCatalog.presets)
+                        InputChip(
+                          avatar: Icon(
+                            _previewingPresetId == preset.id
+                                ? Icons.graphic_eq_rounded
+                                : Icons.volume_up_outlined,
+                            size: 18,
+                          ),
+                          label: Text(preset.nameHant),
+                          selected:
+                              settings.audioDefaultNarratorPresetId ==
+                              preset.id,
+                          onPressed: () async {
+                            await settingsController.updateAudioSettings(
+                              defaultNarratorPresetId: preset.id,
+                            );
+                            if (mounted) {
+                              await _previewPreset(preset);
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionTitle(title: l10n.audioSystemVoiceSectionTitle),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StateBanner(message: l10n.audioSystemVoiceHint),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    selected: settings.audioSystemVoiceId == null,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: const Icon(Icons.auto_awesome_outlined),
+                    title: Text(l10n.audioSystemVoiceAuto),
+                    trailing: settings.audioSystemVoiceId == null
+                        ? const Icon(Icons.check_circle_rounded)
+                        : null,
+                    onTap: () => settingsController.updateAudioSettings(
+                      clearSystemVoiceId: true,
+                    ),
+                  ),
+                  for (final voice in audioController.systemVoices)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      selected: settings.audioSystemVoiceId == voice.identifier,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      leading: const Icon(Icons.record_voice_over_outlined),
+                      title: Text(voice.name),
+                      subtitle: Text('${voice.language} · ${voice.quality}'),
+                      trailing: settings.audioSystemVoiceId == voice.identifier
+                          ? const Icon(Icons.check_circle_rounded)
+                          : null,
+                      onTap: () => settingsController.updateAudioSettings(
+                        systemVoiceId: voice.identifier,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionTitle(title: l10n.audioCloudSectionTitle),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.audioCloudPresetLabel,
+                    style: theme.textTheme.labelMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final preset in _cloudPresets)
+                        ActionChip(
+                          label: Text(preset.label),
+                          onPressed: () {
+                            _baseUrlController.text = preset.baseUrl;
+                            _modelController.text = preset.model;
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _baseUrlController,
+                    keyboardType: TextInputType.url,
+                    decoration: InputDecoration(
+                      labelText: l10n.audioCloudBaseUrlLabel,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _modelController,
+                    decoration: InputDecoration(
+                      labelText: l10n.audioCloudModelLabel,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _apiKeyController,
+                    obscureText: _obscureKey,
+                    decoration: InputDecoration(
+                      labelText: l10n.audioCloudApiKeyLabel,
+                      hintText: settingsController.hasTtsApiKey
+                          ? l10n.settingsAiKeySavedLabel
+                          : l10n.settingsAiKeyInputLabel,
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() => _obscureKey = !_obscureKey);
+                        },
+                        icon: Icon(
+                          _obscureKey
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (settings.audioCloudConsentedHost != null) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.settingsAiRevokeConsent(
+                              settings.audioCloudConsentedHost!,
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              settingsController.revokeAudioCloudConsent(),
+                          child: Text(l10n.actionCancel),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _testingCloud ? null : _saveAndTestCloud,
+                      icon: _testingCloud
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(l10n.audioCloudSaveAndTestButton),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionTitle(title: l10n.audioCacheSectionTitle),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.audioCacheCurrentUsage(cacheMb),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: audioController.cacheBytes == 0
+                        ? null
+                        : () async {
+                            await audioController.clearAudioCache();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(l10n.audioCacheClearedToast),
+                              ),
+                            );
+                          },
+                    icon: const Icon(Icons.cleaning_services_outlined),
+                    label: Text(l10n.audioCacheClearButton),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Text(
+        title,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _EngineOptionTile extends StatelessWidget {
+  const _EngineOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      onTap: onTap,
+      leading: CircleAvatar(
+        backgroundColor: selected
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHighest,
+        foregroundColor: selected
+            ? scheme.onPrimaryContainer
+            : scheme.onSurface,
+        child: Icon(icon),
+      ),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: Icon(
+        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: selected ? scheme.primary : scheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _KokoroPackCard extends StatelessWidget {
+  const _KokoroPackCard({
+    required this.status,
+    required this.onDownload,
+    required this.onCancel,
+    required this.onDelete,
+  });
+
+  final KokoroModelStatus status;
+  final VoidCallback onDownload;
+  final VoidCallback onCancel;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final installedMb = (status.totalBytes / (1024 * 1024)).toStringAsFixed(0);
+
+    final statusText = switch (status.state) {
+      KokoroInstallState.installed => l10n.audioKokoroStatusInstalled(
+        installedMb,
+      ),
+      KokoroInstallState.downloading => l10n.audioKokoroStatusDownloading(
+        (status.progress * 100).round().clamp(0, 100),
+      ),
+      KokoroInstallState.extracting => l10n.audioKokoroStatusExtracting,
+      KokoroInstallState.error =>
+        status.errorMessage ?? l10n.audioKokoroStatusNotInstalled,
+      KokoroInstallState.notInstalled => l10n.audioKokoroStatusNotInstalled,
+    };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  status.isInstalled
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.download_for_offline_outlined,
+                  color: status.isInstalled ? scheme.primary : scheme.secondary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    statusText,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (status.state == KokoroInstallState.downloading) ...[
+              const SizedBox(height: 10),
+              LinearProgressIndicator(value: status.progress.clamp(0.0, 1.0)),
+            ] else if (status.state == KokoroInstallState.extracting) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                if (status.isBusy)
+                  OutlinedButton.icon(
+                    onPressed: onCancel,
+                    icon: const Icon(Icons.close_rounded),
+                    label: Text(l10n.audioKokoroCancelButton),
+                  )
+                else if (status.isInstalled)
+                  OutlinedButton.icon(
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: Text(l10n.audioKokoroDeleteButton),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: onDownload,
+                    icon: const Icon(Icons.download_rounded),
+                    label: Text(l10n.audioKokoroDownloadButton),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,207 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shutianxia/data/audio/cloud_openai_tts_engine.dart';
+import 'package:shutianxia/data/audio/disk_audio_cache_store.dart';
+import 'package:shutianxia/data/local/ios_backup_control.dart';
+import 'package:shutianxia/data/local/storage_paths.dart';
+import 'package:shutianxia/data/remote/ai_client.dart';
+import 'package:shutianxia/domain/models/audio_models.dart';
+import 'package:shutianxia/domain/services/audiobook_interfaces.dart';
+import 'package:shutianxia/domain/services/voice_preset_catalog.dart';
+
+class _RecordingBackupControl implements BackupExclusionControl {
+  final List<String> excludedPaths = [];
+
+  @override
+  Future<void> setExcludedFromBackup(
+    String path, {
+    bool excluded = true,
+  }) async {
+    if (excluded) {
+      excludedPaths.add(path);
+    }
+  }
+}
+
+void main() {
+  late Directory tempDir;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('shutianxia_audio_data_');
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  group('DiskAudioCacheStore', () {
+    test('caches clips with iCloud backup exclusion, evicts LRU over cap, and clears cleanly', () async {
+      final paths = StoragePaths.forTesting(tempDir);
+      final backupControl = _RecordingBackupControl();
+      final store = DiskAudioCacheStore(
+        paths: paths,
+        backupControl: backupControl,
+        maxCacheBytes: 300,
+      );
+
+      final chunkA = SynthesizedAudioChunk(
+        bytes: Uint8List(140),
+        mimeType: 'audio/wav',
+      );
+      final chunkB = SynthesizedAudioChunk(
+        bytes: Uint8List(140),
+        mimeType: 'audio/mpeg',
+      );
+      final chunkC = SynthesizedAudioChunk(
+        bytes: Uint8List(140),
+        mimeType: 'audio/wav',
+      );
+
+      final pathA = await store.putCachedClip(
+        bookId: 'book1',
+        chapterId: 'ch1',
+        cacheKey: 'keyA',
+        chunk: chunkA,
+      );
+      // Backdate A slightly so LRU ordering is deterministic.
+      await File(pathA).setLastModified(
+        DateTime.now().toUtc().subtract(const Duration(minutes: 5)),
+      );
+
+      await store.putCachedClip(
+        bookId: 'book1',
+        chapterId: 'ch1',
+        cacheKey: 'keyB',
+        chunk: chunkB,
+      );
+
+      expect(backupControl.excludedPaths, contains(paths.audioCacheDir.path));
+      expect(
+        await store.getCachedClipPath(
+          bookId: 'book1',
+          chapterId: 'ch1',
+          cacheKey: 'keyA',
+        ),
+        isNotNull,
+      );
+
+      // Re-backdate A so C triggers LRU eviction on the oldest file (A).
+      await File(pathA).setLastModified(
+        DateTime.now().toUtc().subtract(const Duration(minutes: 5)),
+      );
+      await store.putCachedClip(
+        bookId: 'book1',
+        chapterId: 'ch1',
+        cacheKey: 'keyC',
+        chunk: chunkC,
+      );
+
+      expect(await File(pathA).exists(), isFalse);
+      expect(await store.computeTotalCacheBytes(), lessThanOrEqualTo(300));
+
+      await store.clearAllCache();
+      expect(await store.computeTotalCacheBytes(), 0);
+    });
+  });
+
+  group('CloudOpenAiTtsEngine', () {
+    test(
+      'enforces HTTPS and explicit host-level Apple 5.1.2(i) consent',
+      () async {
+        final engine = CloudOpenAiTtsEngine(
+          httpClient: MockClient((_) async => http.Response('unused', 200)),
+        );
+        addTearDown(engine.dispose);
+
+        engine.configure(
+          baseUrl: 'http://api.openai.com/v1',
+          apiKey: 'sk-test',
+          model: 'gpt-4o-mini-tts',
+          consentedHost: 'api.openai.com',
+        );
+        await expectLater(
+          () => engine.synthesize(
+            text: '測試文字',
+            role: AudiobookCast.defaultCast().narratorRole,
+          ),
+          throwsA(isA<AiException>()),
+        );
+
+        engine.configure(
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: 'sk-test',
+          model: 'gpt-4o-mini-tts',
+          consentedHost: null,
+        );
+        await expectLater(
+          () => engine.synthesize(
+            text: '測試文字',
+            role: AudiobookCast.defaultCast().narratorRole,
+          ),
+          throwsA(isA<AiConsentRequiredException>()),
+        );
+      },
+    );
+
+    test(
+      'maps SiliconFlow CosyVoice2 voices and posts /audio/speech payload',
+      () async {
+        Map<String, dynamic>? capturedJson;
+        String? capturedAuth;
+        Uri? capturedUrl;
+
+        final engine = CloudOpenAiTtsEngine(
+          httpClient: MockClient((request) async {
+            capturedUrl = request.url;
+            capturedAuth = request.headers['authorization'];
+            capturedJson = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response.bytes(
+              Uint8List.fromList(List.filled(64, 7)),
+              200,
+              headers: {'content-type': 'audio/mpeg'},
+            );
+          }),
+        );
+        addTearDown(engine.dispose);
+
+        engine.configure(
+          baseUrl: 'https://api.siliconflow.cn/v1',
+          apiKey: 'sf-secret-123',
+          model: 'FunAudioLLM/CosyVoice2-0.5B',
+          consentedHost: 'api.siliconflow.cn',
+        );
+
+        final femaleRole = VoicePresetCatalog.byId('char_heroine_f')
+            .toVoiceRole(
+              roleId: 'heroine',
+              roleName: '女主',
+              type: VoiceRoleType.character,
+            );
+
+        final result = await engine.synthesize(
+          text: '「原來是你。」她輕聲說道。',
+          role: femaleRole,
+          playbackRate: 1.25,
+        );
+
+        expect(
+          capturedUrl.toString(),
+          'https://api.siliconflow.cn/v1/audio/speech',
+        );
+        expect(capturedAuth, 'Bearer sf-secret-123');
+        expect(capturedJson?['model'], 'FunAudioLLM/CosyVoice2-0.5B');
+        expect(capturedJson?['voice'], 'FunAudioLLM/CosyVoice2-0.5B:anna');
+        expect(capturedJson?['speed'], closeTo(1.30, 0.05));
+        expect(result.mimeType, 'audio/mpeg');
+        expect(result.bytes.length, 64);
+      },
+    );
+  });
+}

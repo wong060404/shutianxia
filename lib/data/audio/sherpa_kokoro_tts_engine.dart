@@ -1,0 +1,274 @@
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+import '../../domain/models/audio_models.dart';
+import '../../domain/services/audiobook_interfaces.dart';
+import '../../domain/services/chinese_script_converter.dart';
+import '../../domain/services/voice_preset_catalog.dart';
+import 'kokoro_model_manager.dart';
+
+/// Offline neural [MultiRoleTtsEngine] running `sherpa_onnx` + Kokoro-82M int8
+/// inside a dedicated background [Isolate] so UI animations never stutter.
+class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
+  SherpaKokoroTtsEngine({required this._modelManager});
+
+  @override
+  String get engineId => 'local_kokoro_v1_1';
+
+  final KokoroModelManager _modelManager;
+
+  Isolate? _workerIsolate;
+  SendPort? _workerSendPort;
+  ReceivePort? _exitPort;
+  String? _loadedRootDir;
+  Future<void>? _startingFuture;
+
+  Future<SendPort> _ensureWorker() async {
+    final status = await _modelManager.checkStatus();
+    if (!status.isInstalled || status.paths == null) {
+      throw StateError('請先於設定中下載離線 AI 語音包（Kokoro）後再切換此引擎。');
+    }
+    final paths = status.paths!;
+
+    if (_workerSendPort != null && _loadedRootDir == paths.rootDir) {
+      return _workerSendPort!;
+    }
+
+    if (_startingFuture != null) {
+      await _startingFuture;
+      if (_workerSendPort != null && _loadedRootDir == paths.rootDir) {
+        return _workerSendPort!;
+      }
+    }
+
+    await dispose();
+
+    final completer = Completer<void>();
+    _startingFuture = completer.future;
+    try {
+      final readyPort = ReceivePort();
+      _exitPort = ReceivePort();
+      _exitPort!.listen((_) {
+        _workerSendPort = null;
+        _loadedRootDir = null;
+      });
+      _workerIsolate = await Isolate.spawn<_KokoroWorkerInit>(
+        _kokoroWorkerEntry,
+        _KokoroWorkerInit(replyPort: readyPort.sendPort, paths: paths),
+        onExit: _exitPort!.sendPort,
+      );
+      final first = await readyPort.first;
+      readyPort.close();
+      if (first is SendPort) {
+        _workerSendPort = first;
+        _loadedRootDir = paths.rootDir;
+        completer.complete();
+        return first;
+      }
+      throw StateError('Kokoro 語音引擎初始化失敗：$first');
+    } catch (e) {
+      completer.completeError(e);
+      rethrow;
+    } finally {
+      _startingFuture = null;
+    }
+  }
+
+  @override
+  Future<SynthesizedAudioChunk> synthesize({
+    required String text,
+    required VoiceRole role,
+    String? emotionTag,
+    double playbackRate = 1.0,
+  }) async {
+    // Kokoro's Chinese lexicon expects Simplified characters; convert
+    // ephemerally for synthesis without mutating the user's book text.
+    final normalizedText = ChineseScriptConverter.toSimplified(text).trim();
+    if (normalizedText.isEmpty) {
+      throw const FormatException('空白語音段落');
+    }
+
+    final preset = VoicePresetCatalog.resolveForRole(role);
+    final sendPort = await _ensureWorker();
+    final responsePort = ReceivePort();
+    sendPort.send(
+      _KokoroSynthRequest(
+        replyPort: responsePort.sendPort,
+        text: normalizedText,
+        sid: preset.kokoroSpeakerId,
+        speed: (playbackRate * role.speed).clamp(0.5, 2.0),
+      ),
+    );
+
+    final result = await responsePort.first;
+    responsePort.close();
+    if (result is _KokoroSynthSuccess) {
+      return SynthesizedAudioChunk(
+        bytes: result.wavBytes,
+        mimeType: 'audio/wav',
+        durationMs: result.durationMs,
+      );
+    }
+    throw StateError('離線語音合成失敗：$result');
+  }
+
+  Future<void> dispose() async {
+    final port = _workerSendPort;
+    _workerSendPort = null;
+    _loadedRootDir = null;
+    if (port != null) {
+      try {
+        port.send(null);
+      } catch (_) {}
+    }
+    _exitPort?.close();
+    _exitPort = null;
+    _workerIsolate?.kill(priority: Isolate.immediate);
+    _workerIsolate = null;
+  }
+
+  /// Encodes mono float32 PCM samples (`[-1.0, 1.0]`) into a standard 16-bit
+  /// RIFF WAV file, sanitizing any `NaN`/`Infinity` floats cleanly so iOS
+  /// `AVAudioPlayer` never receives invalid samples.
+  static Uint8List encodePcmToWav({
+    required Float32List samples,
+    required int sampleRate,
+  }) {
+    final safeRate = sampleRate > 0 ? sampleRate : 24000;
+    final numSamples = samples.length;
+    final dataByteLength = numSamples * 2;
+    final totalSize = 44 + dataByteLength;
+    final bytes = Uint8List(totalSize);
+    final header = ByteData.sublistView(bytes);
+
+    // "RIFF" header
+    bytes.setRange(0, 4, const [0x52, 0x49, 0x46, 0x46]);
+    header.setUint32(4, 36 + dataByteLength, Endian.little);
+    // "WAVEfmt "
+    bytes.setRange(8, 16, const [
+      0x57,
+      0x41,
+      0x56,
+      0x45,
+      0x66,
+      0x6D,
+      0x74,
+      0x20,
+    ]);
+    header.setUint32(16, 16, Endian.little); // PCM chunk size
+    header.setUint16(20, 1, Endian.little); // PCM format
+    header.setUint16(22, 1, Endian.little); // Mono
+    header.setUint32(24, safeRate, Endian.little);
+    header.setUint32(28, safeRate * 2, Endian.little); // Byte rate
+    header.setUint16(32, 2, Endian.little); // Block align
+    header.setUint16(34, 16, Endian.little); // Bits per sample
+    // "data" chunk
+    bytes.setRange(36, 40, const [0x64, 0x61, 0x74, 0x61]);
+    header.setUint32(40, dataByteLength, Endian.little);
+
+    var writeOffset = 44;
+    for (var i = 0; i < numSamples; i++) {
+      final s = samples[i];
+      final clean = s.isFinite ? s.clamp(-1.0, 1.0) : 0.0;
+      final pcm = (clean * 32767.0).round().clamp(-32768, 32767);
+      header.setInt16(writeOffset, pcm, Endian.little);
+      writeOffset += 2;
+    }
+    return bytes;
+  }
+}
+
+class _KokoroWorkerInit {
+  const _KokoroWorkerInit({required this.replyPort, required this.paths});
+
+  final SendPort replyPort;
+  final KokoroModelPaths paths;
+}
+
+class _KokoroSynthRequest {
+  const _KokoroSynthRequest({
+    required this.replyPort,
+    required this.text,
+    required this.sid,
+    required this.speed,
+  });
+
+  final SendPort replyPort;
+  final String text;
+  final int sid;
+  final double speed;
+}
+
+class _KokoroSynthSuccess {
+  const _KokoroSynthSuccess({required this.wavBytes, required this.durationMs});
+
+  final Uint8List wavBytes;
+  final int durationMs;
+}
+
+void _kokoroWorkerEntry(_KokoroWorkerInit init) {
+  sherpa.OfflineTts? tts;
+  try {
+    sherpa.initBindings();
+    final config = sherpa.OfflineTtsConfig(
+      model: sherpa.OfflineTtsModelConfig(
+        kokoro: sherpa.OfflineTtsKokoroModelConfig(
+          model: init.paths.modelPath,
+          voices: init.paths.voicesPath,
+          tokens: init.paths.tokensPath,
+          lexicon: init.paths.lexiconPaths,
+          lengthScale: 1.0,
+        ),
+        numThreads: 2,
+        debug: false,
+        provider: 'cpu',
+      ),
+      maxNumSentences: 1,
+      silenceScale: 0.2,
+    );
+    tts = sherpa.OfflineTts(config);
+  } catch (e) {
+    init.replyPort.send(e.toString());
+    return;
+  }
+
+  final inbox = ReceivePort();
+  init.replyPort.send(inbox.sendPort);
+
+  inbox.listen((message) {
+    if (message == null) {
+      tts?.free();
+      tts = null;
+      inbox.close();
+      return;
+    }
+    if (message is! _KokoroSynthRequest || tts == null) {
+      return;
+    }
+    try {
+      final audio = tts!.generate(
+        text: message.text,
+        sid: message.sid,
+        speed: message.speed,
+      );
+      if (audio.samples.isEmpty || audio.sampleRate <= 0) {
+        message.replyPort.send('空音訊輸出');
+        return;
+      }
+      final wavBytes = SherpaKokoroTtsEngine.encodePcmToWav(
+        samples: audio.samples,
+        sampleRate: audio.sampleRate,
+      );
+      final durationMs = ((audio.samples.length / audio.sampleRate) * 1000)
+          .round();
+      message.replyPort.send(
+        _KokoroSynthSuccess(wavBytes: wavBytes, durationMs: durationMs),
+      );
+    } catch (e) {
+      message.replyPort.send(e.toString());
+    }
+  });
+}
