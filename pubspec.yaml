@@ -62,6 +62,7 @@ flutter:
     - assets/art/illustrations/
     - assets/art/covers/
     - assets/art/textures/
+    - assets/tts/mandarin_chaowen/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

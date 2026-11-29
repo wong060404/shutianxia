@@ -2,6 +2,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/audio/bundled_mandarin_model_manager.dart';
 import '../data/audio/cantonese_model_manager.dart';
 import '../data/audio/cloud_openai_tts_engine.dart';
 import '../data/audio/disk_audio_cache_store.dart';
@@ -82,6 +83,7 @@ class AppContainer {
     VoiceScriptAnalyzer? scriptAnalyzer,
     AudiobookBridgeClient? audioBridge,
     KokoroModelManager? kokoroModelManager,
+    BundledMandarinModelManager? bundledMandarinManager,
     CantoneseModelManager? cantoneseModelManager,
     MultiRoleTtsEngine? kokoroEngine,
     MultiRoleTtsEngine? cloudTtsEngine,
@@ -123,6 +125,14 @@ class AppContainer {
     final resolvedKokoroManager =
         kokoroModelManager ??
         KokoroModelManager(paths: paths, backupControl: effectiveBackupControl);
+    final resolvedBundledMandarinManager =
+        bundledMandarinManager ??
+        (audioBridge == null
+            ? BundledMandarinModelManager(
+                paths: paths,
+                backupControl: effectiveBackupControl,
+              )
+            : null);
     final resolvedCantoneseManager =
         cantoneseModelManager ??
         CantoneseModelManager(
@@ -133,6 +143,7 @@ class AppContainer {
         kokoroEngine ??
         SherpaKokoroTtsEngine(
           modelManager: resolvedKokoroManager,
+          bundledMandarinManager: resolvedBundledMandarinManager,
           cantoneseModelManager: resolvedCantoneseManager,
         );
     final resolvedCloudEngine = cloudTtsEngine ?? CloudOpenAiTtsEngine();
@@ -184,6 +195,7 @@ class AppContainer {
       bridge: audioBridge ?? MethodChannelAudiobookBridge(),
       cacheStore: audioCacheStore,
       kokoroModelManager: resolvedKokoroManager,
+      bundledMandarinManager: resolvedBundledMandarinManager,
       cantoneseModelManager: resolvedCantoneseManager,
       kokoroEngine: resolvedKokoroEngine,
       cloudEngine: resolvedCloudEngine,

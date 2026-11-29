@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shutianxia/app/app_container.dart';
+import 'package:shutianxia/data/audio/bundled_mandarin_model_manager.dart';
 import 'package:shutianxia/data/audio/native_audiobook_bridge.dart';
 import 'package:shutianxia/data/local/ai_key_store.dart';
 import 'package:shutianxia/data/local/ios_backup_control.dart';
@@ -21,6 +22,7 @@ class _FakeTtsEngine implements MultiRoleTtsEngine {
   String get engineId => 'fake_neural_engine';
 
   final List<String> synthesizedTexts = [];
+  final List<double> synthesizedRates = [];
 
   @override
   Future<SynthesizedAudioChunk> synthesize({
@@ -30,10 +32,26 @@ class _FakeTtsEngine implements MultiRoleTtsEngine {
     double playbackRate = 1.0,
   }) async {
     synthesizedTexts.add(text);
+    synthesizedRates.add(playbackRate);
     return SynthesizedAudioChunk(
       bytes: Uint8List.fromList(List<int>.filled(128, 3)),
       mimeType: 'audio/wav',
     );
+  }
+}
+
+class _TestMemoryAssetBundle extends CachingAssetBundle {
+  _TestMemoryAssetBundle(this._files);
+
+  final Map<String, Uint8List> _files;
+
+  @override
+  Future<ByteData> load(String key) async {
+    final bytes = _files[key];
+    if (bytes == null) {
+      throw StateError('Asset not found: $key');
+    }
+    return ByteData.sublistView(bytes);
   }
 }
 
@@ -296,5 +314,66 @@ void main() {
     await audio.deleteCantoneseModel();
     expect(audio.cantoneseStatus.isInstalled, isFalse);
     expect(audio.resolveEffectiveEngine(), TtsEngineType.iosSystem);
+  });
+
+  test('bundled Mandarin model routes default Mandarin through neural engine bypassing iOS AVSpeechSynthesizer', () async {
+    final paths = StoragePaths.forTesting(tempDir);
+    final bundle = _TestMemoryAssetBundle({
+      for (final name in BundledMandarinModelManager.requiredFiles)
+        '${BundledMandarinModelManager.assetPrefix}/$name': Uint8List.fromList(
+          utf8.encode('mock-$name'),
+        ),
+    });
+    final bundledManager = BundledMandarinModelManager(
+      paths: paths,
+      backupControl: const NoOpBackupExclusionControl(),
+      assetBundle: bundle,
+    );
+
+    final fakeBridge = FakeAudiobookBridge(autoComplete: false);
+    final fakeNeural = _FakeTtsEngine();
+    final container = await AppContainer.create(
+      storagePaths: paths,
+      keyStore: InMemoryAiKeyStore(),
+      backupControl: const NoOpBackupExclusionControl(),
+      audioBridge: fakeBridge,
+      bundledMandarinManager: bundledManager,
+      kokoroEngine: fakeNeural,
+    );
+    addTearDown(container.dispose);
+
+    // Default engine is iosSystem and default language is mandarin,
+    // yet bundled Mandarin neural engine is selected automatically!
+    final audio = container.audioPlayerController;
+    expect(audio.bundledMandarinAvailable, isTrue);
+    expect(audio.resolveEffectiveEngine(), TtsEngineType.localKokoro);
+
+    await container.settingsController.updateAudioSettings(playbackRate: 1.5);
+    final book = buildSampleBook();
+    await container.libraryController.saveUpdatedBook(book);
+
+    final res = await audio.startListening(book: book, chapterIndex: 0);
+    expect(res.ok, isTrue);
+    expect(audio.state.activeEngine, TtsEngineType.localKokoro);
+    expect(fakeBridge.spokenTexts, isEmpty);
+    expect(fakeBridge.playedFilePaths, hasLength(1));
+    expect(fakeNeural.synthesizedTexts, isNotEmpty);
+    // Neural synthesis always generates at 1.0x so AVAudioPlayer applies 1.5x once.
+    expect(fakeNeural.synthesizedRates.every((r) => r == 1.0), isTrue);
+
+    // Switching live to Cantonese without Cantonese pack uses built-in zh-HK system voice.
+    await audio.setSpeechLanguage(AudioSpeechLanguage.cantonese);
+    expect(audio.resolveEffectiveEngine(), TtsEngineType.iosSystem);
+    expect(audio.state.activeEngine, TtsEngineType.iosSystem);
+    expect(fakeBridge.lastSpeechLanguage, 'cantonese');
+    expect(fakeBridge.spokenTexts, isNotEmpty);
+
+    // Switching back to Mandarin returns immediately to bundled neural Mandarin.
+    await audio.setSpeechLanguage(AudioSpeechLanguage.mandarin);
+    expect(audio.resolveEffectiveEngine(), TtsEngineType.localKokoro);
+    expect(audio.state.activeEngine, TtsEngineType.localKokoro);
+    expect(fakeBridge.playedFilePaths.length, greaterThanOrEqualTo(2));
+
+    await audio.stop();
   });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/audio/bundled_mandarin_model_manager.dart';
 import '../data/audio/cantonese_model_manager.dart';
 import '../data/audio/cloud_openai_tts_engine.dart';
 import '../data/audio/disk_audio_cache_store.dart';
@@ -41,8 +42,9 @@ class AudioActionResult {
 }
 
 /// Complete multi-role audiobook playback controller orchestrating:
-/// - Three pluggable TTS engines: iOS native `AVSpeechSynthesizer`, offline
-///   open-source Kokoro neural (`sherpa_onnx`), and Cloud BYOK (`/audio/speech`)
+/// - Built-in OS-independent Mandarin Putonghua (`sherpa_onnx` CC0 Chaowen),
+///   iOS `AVSpeechSynthesizer` (`zh-HK` Cantonese), downloadable Kokoro v1.1
+///   (8 Mandarin roles) & VITS Xiaomai (Cantonese), and Cloud BYOK
 /// - Look-ahead 2-segment audio prefetching + 300 MB LRU disk cache
 /// - Verbatim `charOffset` bidirectional sync with [ReaderSessionController]
 /// - Lock-screen Now Playing & AirPods remote control commands
@@ -57,6 +59,7 @@ class AudioPlayerController extends ChangeNotifier {
     AudiobookBridgeClient? bridge,
     DiskAudioCacheStore? cacheStore,
     KokoroModelManager? kokoroModelManager,
+    this._bundledMandarinManager,
     CantoneseModelManager? cantoneseModelManager,
     this._kokoroEngine,
     this._cloudEngine,
@@ -80,6 +83,7 @@ class AudioPlayerController extends ChangeNotifier {
   final AudiobookBridgeClient _bridge;
   final DiskAudioCacheStore? _cache;
   final KokoroModelManager? _kokoroManager;
+  final BundledMandarinModelManager? _bundledMandarinManager;
   final CantoneseModelManager? _cantoneseManager;
   final MultiRoleTtsEngine? _kokoroEngine;
   final MultiRoleTtsEngine? _cloudEngine;
@@ -99,6 +103,7 @@ class AudioPlayerController extends ChangeNotifier {
   List<SystemVoiceInfo> _systemVoices = const [];
   KokoroModelStatus _kokoroStatus = const KokoroModelStatus();
   CantoneseModelStatus _cantoneseStatus = const CantoneseModelStatus();
+  bool _bundledMandarinAvailable = false;
   int _cacheBytes = 0;
 
   StreamSubscription<AudiobookBridgeEvent>? _eventSub;
@@ -120,6 +125,7 @@ class AudioPlayerController extends ChangeNotifier {
   List<SystemVoiceInfo> get systemVoices => List.unmodifiable(_systemVoices);
   KokoroModelStatus get kokoroStatus => _kokoroStatus;
   CantoneseModelStatus get cantoneseStatus => _cantoneseStatus;
+  bool get bundledMandarinAvailable => _bundledMandarinAvailable;
   int get cacheBytes => _cacheBytes;
   bool get isBusyAttributing => _isBusyAttributing;
 
@@ -145,6 +151,16 @@ class AudioPlayerController extends ChangeNotifier {
       _systemVoices = await _bridge.listSystemVoices();
     } catch (_) {
       _systemVoices = const [];
+    }
+    if (_bundledMandarinManager != null) {
+      try {
+        _bundledMandarinAvailable = await _bundledMandarinManager.isAvailable();
+        if (_bundledMandarinAvailable) {
+          unawaited(_bundledMandarinManager.ensureMaterialized());
+        }
+      } catch (_) {
+        _bundledMandarinAvailable = false;
+      }
     }
     if (_kokoroManager != null) {
       try {
@@ -186,22 +202,30 @@ class AudioPlayerController extends ChangeNotifier {
   }
 
   /// Resolves which TTS engine is currently active based on user settings and
-  /// whether offline neural weights (Kokoro Mandarin / VITS Cantonese) are
-  /// installed.
+  /// installed/bundled offline neural weights.
+  ///
+  /// When speaking Mandarin (`普通話`), prefers Kokoro v1.1 if installed or the
+  /// app-bundled CC0 Putonghua ONNX model (`chaowen-int8`) so Mandarin is 100%
+  /// independent of iOS system language (bypassing iOS 18/26 AVSpeechSynthesizer
+  /// Cantonese fallback bugs on Hong Kong Traditional iPhones).
   TtsEngineType resolveEffectiveEngine() {
     final configured =
         _settings?.settings.audioTtsEngine ?? TtsEngineType.iosSystem;
+    if (configured == TtsEngineType.cloudByok) {
+      return TtsEngineType.cloudByok;
+    }
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
-    if (configured == TtsEngineType.localKokoro) {
-      final hasPack = speechLanguage == AudioSpeechLanguage.cantonese
-          ? _cantoneseStatus.isInstalled
-          : _kokoroStatus.isInstalled;
-      if (!hasPack) {
-        return TtsEngineType.iosSystem;
+    if (speechLanguage == AudioSpeechLanguage.mandarin) {
+      if (_kokoroStatus.isInstalled || _bundledMandarinAvailable) {
+        return TtsEngineType.localKokoro;
       }
+      return TtsEngineType.iosSystem;
     }
-    return configured;
+    if (_cantoneseStatus.isInstalled) {
+      return TtsEngineType.localKokoro;
+    }
+    return TtsEngineType.iosSystem;
   }
 
   /// Analyzes [chapter] into verbatim narration + dialogue spans aligned to
@@ -551,7 +575,7 @@ class AudioPlayerController extends ChangeNotifier {
         _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
     final voiceId =
         role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
-    final synthRate = engineType == TtsEngineType.localKokoro ? rate : 1.0;
+    const synthRate = 1.0;
     final key = DiskAudioCacheStore.buildCacheKey(
       engineId: engine.engineId,
       voiceId: '${speechLanguage.name}|$voiceId',
@@ -600,7 +624,10 @@ class AudioPlayerController extends ChangeNotifier {
         final lang =
             _settings?.settings.audioSpeechLanguage ??
             AudioSpeechLanguage.mandarin;
-        local.configureLanguage(lang);
+        local.configureLanguage(
+          lang,
+          preferKokoroForMandarin: _kokoroStatus.isInstalled,
+        );
       }
       return local;
     }
@@ -1083,31 +1110,53 @@ class AudioPlayerController extends ChangeNotifier {
           pitch: preset.defaultPitch,
         );
       } else {
-        final engine = await _prepareNeuralEngine(engineType);
-        final chunk = await engine.synthesize(
-          text: sampleText,
-          role: role,
-          playbackRate: 1.0,
-        );
-        if (_cache != null) {
-          final key = DiskAudioCacheStore.buildCacheKey(
-            engineId: engine.engineId,
-            voiceId: '${speechLanguage.name}|${preset.id}',
-            playbackRate: 1.0,
-            pitch: role.pitch,
-            text: sampleText,
-          );
-          final path = await _cache.putCachedClip(
-            bookId: '_voice_previews',
-            chapterId: 'samples',
-            cacheKey: key,
-            chunk: chunk,
-          );
-          await _bridge.playAudioFile(
-            playbackId: playbackId,
-            path: path,
-            rate: 1.0,
-          );
+        try {
+          final engine = await _prepareNeuralEngine(engineType);
+          if (_cache != null) {
+            final key = DiskAudioCacheStore.buildCacheKey(
+              engineId: engine.engineId,
+              voiceId: '${speechLanguage.name}|${preset.id}',
+              playbackRate: 1.0,
+              pitch: role.pitch,
+              text: sampleText,
+            );
+            final cachedPath = await _cache.getCachedClipPath(
+              bookId: '_voice_previews',
+              chapterId: 'samples',
+              cacheKey: key,
+            );
+            final path =
+                cachedPath ??
+                await _cache.putCachedClip(
+                  bookId: '_voice_previews',
+                  chapterId: 'samples',
+                  cacheKey: key,
+                  chunk: await engine.synthesize(
+                    text: sampleText,
+                    role: role,
+                    playbackRate: 1.0,
+                  ),
+                );
+            await _bridge.playAudioFile(
+              playbackId: playbackId,
+              path: path,
+              rate: 1.0,
+            );
+          }
+        } catch (_) {
+          if (engineType == TtsEngineType.localKokoro) {
+            await _bridge.speakSystemText(
+              playbackId: playbackId,
+              text: sampleText,
+              voiceId: null,
+              gender: preset.gender.name,
+              speechLanguage: speechLanguage.name,
+              rate: preset.defaultSpeed,
+              pitch: preset.defaultPitch,
+            );
+          } else {
+            rethrow;
+          }
         }
       }
       return const AudioActionResult(ok: true);

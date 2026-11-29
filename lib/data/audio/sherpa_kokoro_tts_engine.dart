@@ -8,40 +8,63 @@ import '../../domain/models/audio_models.dart';
 import '../../domain/services/audiobook_interfaces.dart';
 import '../../domain/services/chinese_script_converter.dart';
 import '../../domain/services/voice_preset_catalog.dart';
+import 'bundled_mandarin_model_manager.dart';
 import 'cantonese_model_manager.dart';
 import 'kokoro_model_manager.dart';
 
 /// Offline neural [MultiRoleTtsEngine] running `sherpa_onnx` inside a dedicated
-/// background [Isolate], supporting both Mandarin (Kokoro-82M int8) and
-/// Cantonese (Xiaomai VITS) offline neural packs independently of OS language.
+/// background [Isolate], supporting:
+/// - App-bundled CC0 Mandarin Putonghua (`vits-piper-zh_CN-chaowen-medium-int8`)
+/// - Optional multi-role Mandarin Kokoro (`kokoro-int8-multi-lang-v1_1`)
+/// - Optional Cantonese VITS (`vits-cantonese-hf-xiaomaiiwn`)
+///
+/// Completely independent of iOS system language settings.
 class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
   SherpaKokoroTtsEngine({
     required this._modelManager,
+    this._bundledMandarinManager,
     CantoneseModelManager? cantoneseModelManager,
   }) : _cantoneseManager = cantoneseModelManager;
 
+  static final RegExp _decorativeQuotesPattern = RegExp(r'[「」『』《》〈〉【】“”‘’]');
+
   @override
-  String get engineId => _speechLanguage == AudioSpeechLanguage.cantonese
-      ? 'local_cantonese_vits_v1'
-      : 'local_kokoro_v1_1';
+  String get engineId {
+    if (_speechLanguage == AudioSpeechLanguage.cantonese) {
+      return 'local_cantonese_vits_v1';
+    }
+    return _preferKokoroForMandarin
+        ? 'local_kokoro_v1_1'
+        : 'bundled_mandarin_chaowen_v1';
+  }
 
   final KokoroModelManager _modelManager;
+  final BundledMandarinModelManager? _bundledMandarinManager;
   final CantoneseModelManager? _cantoneseManager;
 
   AudioSpeechLanguage _speechLanguage = AudioSpeechLanguage.mandarin;
+  bool _preferKokoroForMandarin = true;
   Isolate? _workerIsolate;
   SendPort? _workerSendPort;
   ReceivePort? _exitPort;
   String? _loadedModelKey;
+  bool _loadedIsMultiSpeaker = false;
   Future<void>? _startingFuture;
 
-  void configureLanguage(AudioSpeechLanguage language) {
+  void configureLanguage(
+    AudioSpeechLanguage language, {
+    bool preferKokoroForMandarin = true,
+  }) {
     _speechLanguage = language;
+    _preferKokoroForMandarin = preferKokoroForMandarin;
   }
 
-  Future<SendPort> _ensureWorker(AudioSpeechLanguage language) async {
+  Future<({SendPort port, bool isMultiSpeaker})> _ensureWorker(
+    AudioSpeechLanguage language,
+  ) async {
     late final _WorkerInitPayload payload;
     late final String desiredKey;
+    late final bool isMultiSpeaker;
 
     if (language == AudioSpeechLanguage.cantonese) {
       final cantoneseManager = _cantoneseManager;
@@ -54,25 +77,36 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       }
       final paths = status.paths!;
       desiredKey = 'cantonese:${paths.rootDir}';
+      isMultiSpeaker = false;
       payload = _WorkerInitPayload.cantonese(paths);
     } else {
-      final status = await _modelManager.checkStatus();
-      if (!status.isInstalled || status.paths == null) {
-        throw StateError('請先於設定中下載離線普通話 AI 語音包（Kokoro）後再切換此引擎。');
+      final kokoroStatus = _preferKokoroForMandarin
+          ? await _modelManager.checkStatus()
+          : const KokoroModelStatus();
+      if (kokoroStatus.isInstalled && kokoroStatus.paths != null) {
+        final paths = kokoroStatus.paths!;
+        desiredKey = 'mandarin_kokoro:${paths.rootDir}';
+        isMultiSpeaker = true;
+        payload = _WorkerInitPayload.kokoro(paths);
+      } else {
+        final bundled = await _bundledMandarinManager?.ensureMaterialized();
+        if (bundled == null) {
+          throw StateError('請先於設定中下載離線普通話 AI 語音包（Kokoro）後再切換此引擎。');
+        }
+        desiredKey = 'mandarin_bundled:${bundled.rootDir}';
+        isMultiSpeaker = false;
+        payload = _WorkerInitPayload.bundledMandarin(bundled);
       }
-      final paths = status.paths!;
-      desiredKey = 'mandarin:${paths.rootDir}';
-      payload = _WorkerInitPayload.kokoro(paths);
     }
 
     if (_workerSendPort != null && _loadedModelKey == desiredKey) {
-      return _workerSendPort!;
+      return (port: _workerSendPort!, isMultiSpeaker: _loadedIsMultiSpeaker);
     }
 
     if (_startingFuture != null) {
       await _startingFuture;
       if (_workerSendPort != null && _loadedModelKey == desiredKey) {
-        return _workerSendPort!;
+        return (port: _workerSendPort!, isMultiSpeaker: _loadedIsMultiSpeaker);
       }
     }
 
@@ -86,6 +120,7 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       _exitPort!.listen((_) {
         _workerSendPort = null;
         _loadedModelKey = null;
+        _loadedIsMultiSpeaker = false;
       });
       _workerIsolate = await Isolate.spawn<_KokoroWorkerInit>(
         _kokoroWorkerEntry,
@@ -97,14 +132,15 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       if (first is SendPort) {
         _workerSendPort = first;
         _loadedModelKey = desiredKey;
+        _loadedIsMultiSpeaker = isMultiSpeaker;
         completer.complete();
-        return first;
+        return (port: first, isMultiSpeaker: isMultiSpeaker);
       }
       throw StateError('離線 AI 語音引擎初始化失敗：$first');
-    } catch (e) {
-      completer.completeError(e);
-      rethrow;
     } finally {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
       _startingFuture = null;
     }
   }
@@ -117,25 +153,26 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     double playbackRate = 1.0,
   }) async {
     final language = _speechLanguage;
-    // Kokoro Mandarin lexicon expects Simplified characters, whereas the
-    // Cantonese VITS lexicon matches Traditional/Simplified & keeps HK tones.
-    final normalizedText = language == AudioSpeechLanguage.cantonese
+    // Kokoro Mandarin lexicon expects Simplified characters; bundled Chaowen
+    // VITS supports both scripts, and Cantonese VITS keeps HK character tones.
+    final rawPrepared = language == AudioSpeechLanguage.cantonese
         ? text.trim()
         : ChineseScriptConverter.toSimplified(text).trim();
+    final normalizedText = rawPrepared
+        .replaceAll(_decorativeQuotesPattern, '')
+        .trim();
     if (normalizedText.isEmpty) {
       throw const FormatException('空白語音段落');
     }
 
     final preset = VoicePresetCatalog.resolveForRole(role);
-    final sendPort = await _ensureWorker(language);
+    final worker = await _ensureWorker(language);
     final responsePort = ReceivePort();
-    sendPort.send(
+    worker.port.send(
       _KokoroSynthRequest(
         replyPort: responsePort.sendPort,
         text: normalizedText,
-        sid: language == AudioSpeechLanguage.cantonese
-            ? 0
-            : preset.kokoroSpeakerId,
+        sid: worker.isMultiSpeaker ? preset.kokoroSpeakerId : 0,
         speed: (playbackRate * role.speed).clamp(0.5, 2.0),
       ),
     );
@@ -219,11 +256,20 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
 }
 
 class _WorkerInitPayload {
-  const _WorkerInitPayload.kokoro(this.kokoroPaths) : cantonesePaths = null;
+  const _WorkerInitPayload.kokoro(this.kokoroPaths)
+    : bundledMandarinPaths = null,
+      cantonesePaths = null;
 
-  const _WorkerInitPayload.cantonese(this.cantonesePaths) : kokoroPaths = null;
+  const _WorkerInitPayload.bundledMandarin(this.bundledMandarinPaths)
+    : kokoroPaths = null,
+      cantonesePaths = null;
+
+  const _WorkerInitPayload.cantonese(this.cantonesePaths)
+    : kokoroPaths = null,
+      bundledMandarinPaths = null;
 
   final KokoroModelPaths? kokoroPaths;
+  final BundledMandarinModelPaths? bundledMandarinPaths;
   final CantoneseModelPaths? cantonesePaths;
 }
 
@@ -260,6 +306,7 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
   try {
     sherpa.initBindings();
     final cantonese = init.payload.cantonesePaths;
+    final bundledMandarin = init.payload.bundledMandarinPaths;
     final kokoro = init.payload.kokoroPaths;
     final sherpa.OfflineTtsConfig config;
     if (cantonese != null) {
@@ -276,6 +323,23 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
           provider: 'cpu',
         ),
         ruleFsts: cantonese.ruleFstsPath,
+        maxNumSentences: 1,
+        silenceScale: 0.2,
+      );
+    } else if (bundledMandarin != null) {
+      config = sherpa.OfflineTtsConfig(
+        model: sherpa.OfflineTtsModelConfig(
+          vits: sherpa.OfflineTtsVitsModelConfig(
+            model: bundledMandarin.modelPath,
+            lexicon: bundledMandarin.lexiconPath,
+            tokens: bundledMandarin.tokensPath,
+            lengthScale: 1.0,
+          ),
+          numThreads: 2,
+          debug: false,
+          provider: 'cpu',
+        ),
+        ruleFsts: bundledMandarin.ruleFstsPath,
         maxNumSentences: 1,
         silenceScale: 0.2,
       );

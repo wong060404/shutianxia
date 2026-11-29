@@ -135,7 +135,10 @@ class _AudioTabScreenState extends State<AudioTabScreen> {
 
     final engineBadge = switch (effectiveEngine) {
       TtsEngineType.iosSystem => 'Siri',
-      TtsEngineType.localKokoro => 'Kokoro AI',
+      TtsEngineType.localKokoro =>
+        state.speechLanguage == AudioSpeechLanguage.cantonese
+            ? 'VITS AI'
+            : (controller.kokoroStatus.isInstalled ? 'Kokoro AI' : 'Neural AI'),
       TtsEngineType.cloudByok => 'Cloud TTS',
     };
 
@@ -174,30 +177,45 @@ class _AudioTabScreenState extends State<AudioTabScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.headphones_outlined, color: scheme.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        activeBook != null
-                            ? l10n.audioStageCurrentBookLabel
-                            : l10n.tabAudio,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.tune_outlined, size: 16),
-                      label: Text(engineBadge),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          FadeSlidePageRoute<void>(
-                            builder: (_) => const AudioSettingsScreen(),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.headphones_outlined,
+                            color: scheme.primary,
                           ),
-                        );
-                      },
-                    ),
-                  ],
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              activeBook != null
+                                  ? l10n.audioStageCurrentBookLabel
+                                  : l10n.tabAudio,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.tune_outlined, size: 16),
+                        label: Text(engineBadge),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            FadeSlidePageRoute<void>(
+                              builder: (_) => const AudioSettingsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
                 EditorialBannerArt(

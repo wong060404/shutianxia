@@ -2752,19 +2752,19 @@ abstract class AppLocalizations {
   /// No description provided for @audioEngineIosSystemDesc.
   ///
   /// In zh, this message translates to:
-  /// **'內置普通話（zh-CN／zh-TW）與廣東話（zh-HK）雙語語音，獨立運作不受系統語言影響，開啟即聽。'**
+  /// **'普通話採用 App 內置獨立離線神經網路模型，廣東話支援內建語音與離線包，完全不受 iOS 系統語言影響。'**
   String get audioEngineIosSystemDesc;
 
   /// No description provided for @audioEngineLocalKokoroTitle.
   ///
   /// In zh, this message translates to:
-  /// **'本地離線 AI 語音（普通話／廣東話）'**
+  /// **'進階離線 AI 語音包（普通話多角色／廣東話）'**
   String get audioEngineLocalKokoroTitle;
 
   /// No description provided for @audioEngineLocalKokoroDesc.
   ///
   /// In zh, this message translates to:
-  /// **'支援下載普通話 Kokoro（約 140 MB）及廣東話 VITS（約 103 MB）神經網路語音包，完全於 App 內離線合成。'**
+  /// **'可額外下載普通話 Kokoro（8 聲線·約 140 MB）及廣東話 VITS（約 103 MB）語音包，完全離線合成。'**
   String get audioEngineLocalKokoroDesc;
 
   /// No description provided for @audioEngineCloudByokTitle.
@@ -2842,7 +2842,7 @@ abstract class AppLocalizations {
   /// No description provided for @audioSystemVoiceHint.
   ///
   /// In zh, this message translates to:
-  /// **'App 已內置普通話及廣東話雙語聲線，不依賴 iOS 系統語言設定，選擇後即時生效。'**
+  /// **'App 已內置獨立普通話模型及廣東話聲線，不依賴 iOS 系統語言設定，選擇後即時生效。'**
   String get audioSystemVoiceHint;
 
   /// No description provided for @audioCloudSectionTitle.
@@ -2938,7 +2938,7 @@ abstract class AppLocalizations {
   /// No description provided for @audioLanguageHintSystem.
   ///
   /// In zh, this message translates to:
-  /// **'無須依賴手機 iOS 系統語言設定，App 內已同時支援普通話（zh-CN／zh-TW）與廣東話（zh-HK）發音。'**
+  /// **'普通話使用 App 內置獨立離線 AI 模型，廣東話支援內建語音與離線包，完全獨立於手機 iOS 系統語言。'**
   String get audioLanguageHintSystem;
 
   /// No description provided for @audioCantonesePackTitle.

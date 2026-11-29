@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shutianxia/data/audio/bundled_mandarin_model_manager.dart';
 import 'package:shutianxia/data/audio/cantonese_model_manager.dart';
 import 'package:shutianxia/data/audio/cloud_openai_tts_engine.dart';
 import 'package:shutianxia/data/audio/disk_audio_cache_store.dart';
@@ -291,7 +292,7 @@ void main() {
       expect((await manager.checkStatus()).isInstalled, isFalse);
     });
 
-    test('SherpaKokoroTtsEngine switches engineId cleanly between Mandarin Kokoro and Cantonese VITS', () {
+    test('SherpaKokoroTtsEngine switches engineId cleanly across bundled Mandarin, Kokoro, and Cantonese VITS', () {
       final paths = StoragePaths.forTesting(tempDir);
       final kokoroManager = KokoroModelManager(paths: paths);
       final cantoneseManager = CantoneseModelManager(paths: paths);
@@ -306,10 +307,86 @@ void main() {
       });
 
       expect(engine.engineId, 'local_kokoro_v1_1');
+      engine.configureLanguage(
+        AudioSpeechLanguage.mandarin,
+        preferKokoroForMandarin: false,
+      );
+      expect(engine.engineId, 'bundled_mandarin_chaowen_v1');
       engine.configureLanguage(AudioSpeechLanguage.cantonese);
       expect(engine.engineId, 'local_cantonese_vits_v1');
-      engine.configureLanguage(AudioSpeechLanguage.mandarin);
+      engine.configureLanguage(
+        AudioSpeechLanguage.mandarin,
+        preferKokoroForMandarin: true,
+      );
       expect(engine.engineId, 'local_kokoro_v1_1');
     });
+
+    test('BundledMandarinModelManager materializes bundled ONNX assets once with backup exclusion', () async {
+      final paths = StoragePaths.forTesting(tempDir);
+      final backup = _RecordingBackupControl();
+      final assets = <String, Uint8List>{
+        for (final name in BundledMandarinModelManager.requiredFiles)
+          '${BundledMandarinModelManager.assetPrefix}/$name':
+              Uint8List.fromList(utf8.encode('mock-$name')),
+      };
+      final bundle = _MemoryAssetBundle(assets);
+      final manager = BundledMandarinModelManager(
+        paths: paths,
+        backupControl: backup,
+        assetBundle: bundle,
+      );
+
+      expect(await manager.isAvailable(), isTrue);
+      final resolved = await manager.ensureMaterialized();
+      expect(resolved, isNotNull);
+      expect(
+        resolved!.modelPath,
+        endsWith(BundledMandarinModelManager.modelFileName),
+      );
+      expect(resolved.ruleFstsPath, contains('phone.fst'));
+      expect(resolved.ruleFstsPath, contains('date.fst'));
+      expect(resolved.ruleFstsPath, contains('number.fst'));
+      expect(backup.excludedPaths, contains(paths.ttsModelsDir.path));
+      expect(backup.excludedPaths, contains(manager.modelDirectory.path));
+      expect(
+        bundle.loadCount,
+        1 + BundledMandarinModelManager.requiredFiles.length,
+      );
+
+      // Second call hits materialized disk cache without reloading assets.
+      final cached = await manager.ensureMaterialized();
+      expect(cached?.modelPath, resolved.modelPath);
+      expect(
+        bundle.loadCount,
+        1 + BundledMandarinModelManager.requiredFiles.length,
+      );
+
+      // Missing bundle reports unavailable cleanly.
+      final emptyDir = Directory('${tempDir.path}/empty_bundled');
+      await emptyDir.create(recursive: true);
+      final emptyManager = BundledMandarinModelManager(
+        paths: StoragePaths.forTesting(emptyDir),
+        assetBundle: _MemoryAssetBundle(const {}),
+      );
+      expect(await emptyManager.isAvailable(), isFalse);
+      expect(await emptyManager.ensureMaterialized(), isNull);
+    });
   });
+}
+
+class _MemoryAssetBundle extends CachingAssetBundle {
+  _MemoryAssetBundle(this._files);
+
+  final Map<String, Uint8List> _files;
+  int loadCount = 0;
+
+  @override
+  Future<ByteData> load(String key) async {
+    loadCount++;
+    final bytes = _files[key];
+    if (bytes == null) {
+      throw StateError('Asset not found: $key');
+    }
+    return ByteData.sublistView(bytes);
+  }
 }

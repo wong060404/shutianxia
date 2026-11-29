@@ -1524,12 +1524,23 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   tooltip: audioState.isPlaying
                                       ? l10n.audioMiniPauseTooltip
                                       : l10n.audioMiniPlayTooltip,
-                                  icon: Icon(
-                                    audioState.isPlaying
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    color: palette.accent,
-                                  ),
+                                  icon:
+                                      (audioState.isBuffering ||
+                                          audioState.isPreparing)
+                                      ? SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: palette.accent,
+                                          ),
+                                        )
+                                      : Icon(
+                                          audioState.isPlaying
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                          color: palette.accent,
+                                        ),
                                   onPressed: () =>
                                       audioController.togglePlayPause(),
                                 ),

@@ -1485,14 +1485,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioEngineIosSystemDesc =>
-      '內置普通話（zh-CN／zh-TW）與廣東話（zh-HK）雙語語音，獨立運作不受系統語言影響，開啟即聽。';
+      '普通話採用 App 內置獨立離線神經網路模型，廣東話支援內建語音與離線包，完全不受 iOS 系統語言影響。';
 
   @override
-  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（普通話／廣東話）';
+  String get audioEngineLocalKokoroTitle => '進階離線 AI 語音包（普通話多角色／廣東話）';
 
   @override
   String get audioEngineLocalKokoroDesc =>
-      '支援下載普通話 Kokoro（約 140 MB）及廣東話 VITS（約 103 MB）神經網路語音包，完全於 App 內離線合成。';
+      '可額外下載普通話 Kokoro（8 聲線·約 140 MB）及廣東話 VITS（約 103 MB）語音包，完全離線合成。';
 
   @override
   String get audioEngineCloudByokTitle => '雲端自訂 TTS API（BYOK）';
@@ -1537,7 +1537,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioSystemVoiceHint =>
-      'App 已內置普通話及廣東話雙語聲線，不依賴 iOS 系統語言設定，選擇後即時生效。';
+      'App 已內置獨立普通話模型及廣東話聲線，不依賴 iOS 系統語言設定，選擇後即時生效。';
 
   @override
   String get audioCloudSectionTitle => '雲端 BYOK 語音設定';
@@ -1589,7 +1589,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioLanguageHintSystem =>
-      '無須依賴手機 iOS 系統語言設定，App 內已同時支援普通話（zh-CN／zh-TW）與廣東話（zh-HK）發音。';
+      '普通話使用 App 內置獨立離線 AI 模型，廣東話支援內建語音與離線包，完全獨立於手機 iOS 系統語言。';
 
   @override
   String get audioCantonesePackTitle => '廣東話 AI 語音包（VITS Xiaomai）';
@@ -3082,14 +3082,14 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get audioEngineIosSystemDesc =>
-      '内置普通话（zh-CN／zh-TW）与广东话（zh-HK）双语语音，独立运作不受系统语言影响，开启即听。';
+      '普通话采用 App 内置独立离线神经网络模型，广东话支持内建语音与离线包，完全不受 iOS 系统语言影响。';
 
   @override
-  String get audioEngineLocalKokoroTitle => '本地离线 AI 语音（普通话／广东话）';
+  String get audioEngineLocalKokoroTitle => '进阶离线 AI 语音包（普通话多角色／广东话）';
 
   @override
   String get audioEngineLocalKokoroDesc =>
-      '支持下载普通话 Kokoro（约 140 MB）及广东话 VITS（约 103 MB）神经网络语音包，完全于 App 内离线合成。';
+      '可额外下载普通话 Kokoro（8 声线·约 140 MB）及广东话 VITS（约 103 MB）语音包，完全离线合成。';
 
   @override
   String get audioEngineCloudByokTitle => '云端自定义 TTS API（BYOK）';
@@ -3134,7 +3134,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get audioSystemVoiceHint =>
-      'App 已内置普通话及广东话双语声线，不依赖 iOS 系统语言设置，选择后即时生效。';
+      'App 已内置独立普通话模型及广东话声线，不依赖 iOS 系统语言设置，选择后即时生效。';
 
   @override
   String get audioCloudSectionTitle => '云端 BYOK 语音设置';
@@ -3186,7 +3186,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get audioLanguageHintSystem =>
-      '无须依赖手机 iOS 系统语言设置，App 内已同时支持普通话（zh-CN／zh-TW）与广东话（zh-HK）发音。';
+      '普通话使用 App 内置独立离线 AI 模型，广东话支持内建语音与离线包，完全独立于手机 iOS 系统语言。';
 
   @override
   String get audioCantonesePackTitle => '广东话 AI 语音包（VITS Xiaomai）';
@@ -4679,14 +4679,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get audioEngineIosSystemDesc =>
-      '內置普通話（zh-CN／zh-TW）與廣東話（zh-HK）雙語語音，獨立運作不受系統語言影響，開啟即聽。';
+      '普通話採用 App 內置獨立離線神經網路模型，廣東話支援內建語音與離線包，完全不受 iOS 系統語言影響。';
 
   @override
-  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（普通話／廣東話）';
+  String get audioEngineLocalKokoroTitle => '進階離線 AI 語音包（普通話多角色／廣東話）';
 
   @override
   String get audioEngineLocalKokoroDesc =>
-      '支援下載普通話 Kokoro（約 140 MB）及廣東話 VITS（約 103 MB）神經網路語音包，完全於 App 內離線合成。';
+      '可額外下載普通話 Kokoro（8 聲線·約 140 MB）及廣東話 VITS（約 103 MB）語音包，完全離線合成。';
 
   @override
   String get audioEngineCloudByokTitle => '雲端自訂 TTS API（BYOK）';
@@ -4731,7 +4731,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get audioSystemVoiceHint =>
-      'App 已內置普通話及廣東話雙語聲線，不依賴 iOS 系統語言設定，選擇後即時生效。';
+      'App 已內置獨立普通話模型及廣東話聲線，不依賴 iOS 系統語言設定，選擇後即時生效。';
 
   @override
   String get audioCloudSectionTitle => '雲端 BYOK 語音設定';
@@ -4783,7 +4783,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get audioLanguageHintSystem =>
-      '無須依賴手機 iOS 系統語言設定，App 內已同時支援普通話（zh-CN／zh-TW）與廣東話（zh-HK）發音。';
+      '普通話使用 App 內置獨立離線 AI 模型，廣東話支援內建語音與離線包，完全獨立於手機 iOS 系統語言。';
 
   @override
   String get audioCantonesePackTitle => '廣東話 AI 語音包（VITS Xiaomai）';
