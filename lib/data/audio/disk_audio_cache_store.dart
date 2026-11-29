@@ -135,6 +135,16 @@ class DiskAudioCacheStore implements AudioCacheStore {
     }
   }
 
+  /// Removes a single corrupted or unreadable clip file safely.
+  Future<void> deleteClipAtPath(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+  }
+
   Future<int> computeTotalCacheBytes() async {
     if (!await _paths.audioCacheDir.exists()) {
       return 0;

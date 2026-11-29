@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -370,6 +372,61 @@ void main() {
       );
       expect(await emptyManager.isAvailable(), isFalse);
       expect(await emptyManager.ensureMaterialized(), isNull);
+    });
+
+    test('SherpaKokoroTtsEngine.postProcessSpeechPcm trims silence, removes DC offset, normalizes loudness, and fades edges', () {
+      const sampleRate = 22050;
+      const leadSilSamples = 6615; // 300 ms dead silence
+      const speechSamples = 4410; // 200 ms quiet tone (-24 dBFS + DC bias)
+      const trailSilSamples = 8820; // 400 ms dead silence
+      final raw = Float32List(leadSilSamples + speechSamples + trailSilSamples);
+      for (var i = 0; i < raw.length; i++) {
+        // Inject +0.05 DC offset everywhere and quiet 440 Hz tone in the middle.
+        raw[i] = 0.05;
+      }
+      for (var i = 0; i < speechSamples; i++) {
+        raw[leadSilSamples + i] +=
+            0.09 * math.sin(2 * math.pi * 440 * i / sampleRate);
+      }
+      // Inject a stray NaN sample to verify sanitization.
+      raw[leadSilSamples + 100] = double.nan;
+
+      final processed = SherpaKokoroTtsEngine.postProcessSpeechPcm(
+        samples: raw,
+        sampleRate: sampleRate,
+      );
+
+      // Leading 300ms + trailing 400ms silence trimmed to ~20ms + 85ms padding (~305ms total).
+      final expectedSamples = speechSamples + (sampleRate * 0.105).round();
+      expect(processed.length, closeTo(expectedSamples, 250));
+
+      // Anti-click micro-fades guarantee 0.0 amplitude at exact boundaries.
+      expect(processed.first.abs(), lessThan(0.001));
+      expect(processed.last.abs(), lessThan(0.001));
+
+      // All samples are finite, DC offset removed, loudness boosted, and peak <= 0.94.
+      var sum = 0.0;
+      var sumSq = 0.0;
+      var peak = 0.0;
+      for (final s in processed) {
+        expect(s.isFinite, isTrue);
+        sum += s;
+        sumSq += s * s;
+        if (s.abs() > peak) peak = s.abs();
+      }
+      expect((sum / processed.length).abs(), lessThan(0.01));
+      final rms = math.sqrt(sumSq / processed.length);
+      expect(rms, greaterThan(0.10));
+      expect(peak, lessThanOrEqualTo(0.941));
+
+      // WAV header matches post-processed sample length cleanly.
+      final wav = SherpaKokoroTtsEngine.encodePcmToWav(
+        samples: raw,
+        sampleRate: sampleRate,
+      );
+      expect(wav.length, 44 + processed.length * 2);
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
     });
   });
 }

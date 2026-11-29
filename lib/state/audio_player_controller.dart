@@ -99,6 +99,7 @@ class AudioPlayerController extends ChangeNotifier {
   List<SpeechSegment> _segments = const [];
   final Map<String, ChapterAudioScript> _chapterScriptCache =
       <String, ChapterAudioScript>{};
+  final Map<String, Future<String>> _inflightClips = <String, Future<String>>{};
 
   List<SystemVoiceInfo> _systemVoices = const [];
   KokoroModelStatus _kokoroStatus = const KokoroModelStatus();
@@ -155,9 +156,6 @@ class AudioPlayerController extends ChangeNotifier {
     if (_bundledMandarinManager != null) {
       try {
         _bundledMandarinAvailable = await _bundledMandarinManager.isAvailable();
-        if (_bundledMandarinAvailable) {
-          unawaited(_bundledMandarinManager.ensureMaterialized());
-        }
       } catch (_) {
         _bundledMandarinAvailable = false;
       }
@@ -425,7 +423,6 @@ class AudioPlayerController extends ChangeNotifier {
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
     final playbackId = _uuid.v4();
-    _activePlaybackId = playbackId;
 
     _state = _state.copyWith(
       chapterIndex: _state.chapterIndex,
@@ -465,6 +462,7 @@ class AudioPlayerController extends ChangeNotifier {
             ? _settings?.settings.audioSystemVoiceId
             : null;
 
+        _activePlaybackId = playbackId;
         await _bridge.speakSystemText(
           playbackId: playbackId,
           text: seg.text,
@@ -476,7 +474,7 @@ class AudioPlayerController extends ChangeNotifier {
         );
       } else {
         try {
-          final clipPath = await _synthesizeOrGetCachedClip(
+          var clipPath = await _synthesizeOrGetCachedClip(
             book: book,
             chapter: chapter,
             segment: seg,
@@ -487,11 +485,39 @@ class AudioPlayerController extends ChangeNotifier {
           if (_disposed || generation != _playGeneration) {
             return const AudioActionResult(ok: false);
           }
-          await _bridge.playAudioFile(
-            playbackId: playbackId,
-            path: clipPath,
-            rate: rate,
-          );
+          _activePlaybackId = playbackId;
+          try {
+            await _bridge.playAudioFile(
+              playbackId: playbackId,
+              path: clipPath,
+              rate: rate,
+            );
+          } catch (_) {
+            // Self-heal if a cached clip was truncated or corrupted on disk:
+            // delete it, re-synthesize once cleanly, and retry playback.
+            await _cache?.deleteClipAtPath(clipPath);
+            if (_disposed || generation != _playGeneration) {
+              return const AudioActionResult(ok: false);
+            }
+            clipPath = await _synthesizeOrGetCachedClip(
+              book: book,
+              chapter: chapter,
+              segment: seg,
+              role: role,
+              engineType: engineType,
+              rate: rate,
+              forceResynthesize: true,
+            );
+            if (_disposed || generation != _playGeneration) {
+              return const AudioActionResult(ok: false);
+            }
+            _activePlaybackId = playbackId;
+            await _bridge.playAudioFile(
+              playbackId: playbackId,
+              path: clipPath,
+              rate: rate,
+            );
+          }
           unawaited(
             _prefetchUpcoming(
               book,
@@ -510,6 +536,7 @@ class AudioPlayerController extends ChangeNotifier {
                 ? preset.gender
                 : role.gender;
             _state = _state.copyWith(activeEngine: TtsEngineType.iosSystem);
+            _activePlaybackId = playbackId;
             await _bridge.speakSystemText(
               playbackId: playbackId,
               text: seg.text,
@@ -569,6 +596,7 @@ class AudioPlayerController extends ChangeNotifier {
     required VoiceRole role,
     required TtsEngineType engineType,
     required double rate,
+    bool forceResynthesize = false,
   }) async {
     final engine = await _prepareNeuralEngine(engineType);
     final speechLanguage =
@@ -584,7 +612,7 @@ class AudioPlayerController extends ChangeNotifier {
       text: segment.text,
     );
 
-    if (_cache != null) {
+    if (!forceResynthesize && _cache != null) {
       final existing = await _cache.getCachedClipPath(
         bookId: book.id,
         chapterId: chapter.id,
@@ -595,23 +623,41 @@ class AudioPlayerController extends ChangeNotifier {
       }
     }
 
-    final chunk = await engine.synthesize(
-      text: segment.text,
-      role: role,
-      playbackRate: synthRate,
-    );
-
-    if (_cache == null) {
-      throw StateError('找不到本地音訊快取儲存區。');
+    final inflightKey = '${book.id}:${chapter.id}:$key';
+    if (!forceResynthesize) {
+      final inflight = _inflightClips[inflightKey];
+      if (inflight != null) {
+        return inflight;
+      }
     }
-    final savedPath = await _cache.putCachedClip(
-      bookId: book.id,
-      chapterId: chapter.id,
-      cacheKey: key,
-      chunk: chunk,
-    );
-    unawaited(refreshCacheSize());
-    return savedPath;
+
+    final future = () async {
+      final chunk = await engine.synthesize(
+        text: segment.text,
+        role: role,
+        playbackRate: synthRate,
+      );
+      if (_cache == null) {
+        throw StateError('找不到本地音訊快取儲存區。');
+      }
+      final savedPath = await _cache.putCachedClip(
+        bookId: book.id,
+        chapterId: chapter.id,
+        cacheKey: key,
+        chunk: chunk,
+      );
+      unawaited(refreshCacheSize());
+      return savedPath;
+    }();
+
+    _inflightClips[inflightKey] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inflightClips[inflightKey], future)) {
+        _inflightClips.remove(inflightKey);
+      }
+    }
   }
 
   Future<MultiRoleTtsEngine> _prepareNeuralEngine(TtsEngineType type) async {
@@ -663,7 +709,7 @@ class AudioPlayerController extends ChangeNotifier {
     if (_cache == null || engineType == TtsEngineType.iosSystem) {
       return;
     }
-    for (final offset in const [1, 2]) {
+    for (final offset in const [1, 2, 3]) {
       final nextIdx = currentIdx + offset;
       if (_disposed ||
           generation != _playGeneration ||
@@ -806,7 +852,11 @@ class AudioPlayerController extends ChangeNotifier {
     if (!_state.isPlaying && !_state.isPreparing) {
       return;
     }
+    final pausedWhileBuffering = _state.isBuffering || _state.isPreparing;
     _playGeneration++;
+    if (pausedWhileBuffering) {
+      _activePlaybackId = null;
+    }
     await _bridge.pause();
     _state = _state.copyWith(
       status: AudioPlaybackStatus.paused,
@@ -835,31 +885,35 @@ class AudioPlayerController extends ChangeNotifier {
       return;
     }
     // If paused mid-utterance in native bridge with matching activePlaybackId,
-    // resume directly; otherwise replay current segment cleanly.
+    // attempt native resume; if native player wasn't active (e.g., paused while
+    // synthesizing or evicted by OS), fall back cleanly to startListening.
     if (_activePlaybackId != null) {
       final generation = ++_playGeneration;
-      await _bridge.resume(rate: _state.playbackRate);
+      final resumed = await _bridge.resume(rate: _state.playbackRate);
       if (_disposed || generation != _playGeneration) return;
-      _state = _state.copyWith(status: AudioPlaybackStatus.playing);
-      _safeNotify();
-      final chapter = book.chapters[_state.chapterIndex];
-      final role = _activeCast.roleById(
-        _state.activeSpeakerRoleId ?? 'narrator',
-      );
-      await _bridge.updateNowPlaying(
-        bookTitle: book.title,
-        chapterTitle: chapter.title,
-        speakerName: role.name,
-        isPlaying: true,
-        rate: _state.playbackRate,
-      );
-    } else {
-      await startListening(
-        book: book,
-        chapterIndex: _state.chapterIndex,
-        charOffset: _state.charOffset,
-      );
+      if (resumed) {
+        _state = _state.copyWith(status: AudioPlaybackStatus.playing);
+        _safeNotify();
+        final chapter = book.chapters[_state.chapterIndex];
+        final role = _activeCast.roleById(
+          _state.activeSpeakerRoleId ?? 'narrator',
+        );
+        await _bridge.updateNowPlaying(
+          bookTitle: book.title,
+          chapterTitle: chapter.title,
+          speakerName: role.name,
+          isPlaying: true,
+          rate: _state.playbackRate,
+        );
+        return;
+      }
+      _activePlaybackId = null;
     }
+    await startListening(
+      book: book,
+      chapterIndex: _state.chapterIndex,
+      charOffset: _state.charOffset,
+    );
   }
 
   Future<void> stop() async {
@@ -940,6 +994,23 @@ class AudioPlayerController extends ChangeNotifier {
     await _settings?.updateAudioSettings(playbackRate: clamped);
     _state = _state.copyWith(playbackRate: clamped);
     await _bridge.setRate(clamped);
+    final book = _activeBook;
+    if (book != null &&
+        _state.hasActiveSession &&
+        _state.chapterIndex >= 0 &&
+        _state.chapterIndex < book.chapters.length) {
+      final chapter = book.chapters[_state.chapterIndex];
+      final role = _activeCast.roleById(
+        _state.activeSpeakerRoleId ?? 'narrator',
+      );
+      await _bridge.updateNowPlaying(
+        bookTitle: book.title,
+        chapterTitle: chapter.title,
+        speakerName: role.name,
+        isPlaying: _state.isPlaying,
+        rate: clamped,
+      );
+    }
     _safeNotify();
   }
 
@@ -960,6 +1031,93 @@ class AudioPlayerController extends ChangeNotifier {
       );
     }
     _safeNotify();
+  }
+
+  /// Switches preferred TTS engine and seamlessly restarts active playback if
+  /// a session is running so settings take effect immediately.
+  Future<void> setTtsEngine(TtsEngineType engine) async {
+    final prevEffective = resolveEffectiveEngine();
+    await _settings?.updateAudioSettings(ttsEngine: engine);
+    final nextEffective = resolveEffectiveEngine();
+    _state = _state.copyWith(activeEngine: nextEffective, clearError: true);
+
+    final activeBook = _activeBook;
+    if (activeBook == null ||
+        (!_state.hasActiveSession &&
+            _state.status != AudioPlaybackStatus.error)) {
+      _safeNotify();
+      return;
+    }
+
+    if (prevEffective == nextEffective &&
+        _state.status != AudioPlaybackStatus.error) {
+      _safeNotify();
+      return;
+    }
+
+    if (_state.isPlaying ||
+        _state.isPreparing ||
+        _state.status == AudioPlaybackStatus.error) {
+      _safeNotify();
+      await startListening(
+        book: activeBook,
+        chapterIndex: _state.chapterIndex,
+        charOffset: _state.charOffset,
+      );
+    } else {
+      _playGeneration++;
+      _activePlaybackId = null;
+      await _bridge.stop();
+      _state = _state.copyWith(
+        status: AudioPlaybackStatus.paused,
+        activeEngine: nextEffective,
+        isBuffering: false,
+        clearError: true,
+      );
+      _safeNotify();
+    }
+  }
+
+  /// Updates manual iOS system voice override (or resets to automatic) and
+  /// restarts active system-voice narration immediately when playing.
+  Future<void> setSystemVoiceOverride(
+    String? voiceId, {
+    AudioSpeechLanguage? language,
+  }) async {
+    await _settings?.updateAudioSettings(
+      speechLanguage: language,
+      systemVoiceId: voiceId,
+      clearSystemVoiceId: voiceId == null,
+    );
+    final effectiveEngine = resolveEffectiveEngine();
+    final nextLanguage =
+        language ??
+        _settings?.settings.audioSpeechLanguage ??
+        _state.speechLanguage;
+    _state = _state.copyWith(
+      speechLanguage: nextLanguage,
+      activeEngine: effectiveEngine,
+      clearError: true,
+    );
+
+    final activeBook = _activeBook;
+    if (activeBook == null || !_state.hasActiveSession) {
+      _safeNotify();
+      return;
+    }
+    if (_state.isPlaying || _state.isPreparing) {
+      _safeNotify();
+      await startListening(
+        book: activeBook,
+        chapterIndex: _state.chapterIndex,
+        charOffset: _state.charOffset,
+      );
+    } else {
+      _playGeneration++;
+      _activePlaybackId = null;
+      await _bridge.stop();
+      _safeNotify();
+    }
   }
 
   /// Switches spoken language between Mandarin (`mandarin`) and Cantonese

@@ -8,7 +8,7 @@ import '../models/book.dart';
 class SpeechSentenceChunker {
   const SpeechSentenceChunker._();
 
-  static const int defaultMaxSegmentChars = 110;
+  static const int defaultMaxSegmentChars = 76;
 
   static final RegExp _hasSpeakableContent = RegExp(
     r'[\u4e00-\u9fff\u3400-\u4dbfA-Za-z0-9]',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,6 +24,7 @@ class _FakeTtsEngine implements MultiRoleTtsEngine {
 
   final List<String> synthesizedTexts = [];
   final List<double> synthesizedRates = [];
+  Future<void> Function(String text)? beforeSynthesize;
 
   @override
   Future<SynthesizedAudioChunk> synthesize({
@@ -33,6 +35,9 @@ class _FakeTtsEngine implements MultiRoleTtsEngine {
   }) async {
     synthesizedTexts.add(text);
     synthesizedRates.add(playbackRate);
+    if (beforeSynthesize != null) {
+      await beforeSynthesize!(text);
+    }
     return SynthesizedAudioChunk(
       bytes: Uint8List.fromList(List<int>.filled(128, 3)),
       mimeType: 'audio/wav',
@@ -373,6 +378,105 @@ void main() {
     expect(audio.resolveEffectiveEngine(), TtsEngineType.localKokoro);
     expect(audio.state.activeEngine, TtsEngineType.localKokoro);
     expect(fakeBridge.playedFilePaths.length, greaterThanOrEqualTo(2));
+
+    await audio.stop();
+  });
+
+  test('deduplicates in-flight prefetch synthesis, recovers from pause-during-buffering, self-heals corrupt clips, and syncs live engine/rate changes', () async {
+    final paths = StoragePaths.forTesting(tempDir);
+    final fakeBridge = FakeAudiobookBridge(autoComplete: false);
+    final fakeCloud = _FakeTtsEngine();
+    final container = await AppContainer.create(
+      storagePaths: paths,
+      keyStore: InMemoryAiKeyStore(),
+      backupControl: const NoOpBackupExclusionControl(),
+      audioBridge: fakeBridge,
+      cloudTtsEngine: fakeCloud,
+    );
+    addTearDown(container.dispose);
+
+    await container.settingsController.updateAudioSettings(
+      ttsEngine: TtsEngineType.cloudByok,
+    );
+    final book = buildSampleBook();
+    await container.libraryController.saveUpdatedBook(book);
+    final audio = container.audioPlayerController;
+
+    // 1. Pause during buffering -> resume MUST replay cleanly instead of hanging.
+    final firstGate = Completer<void>();
+    fakeCloud.beforeSynthesize = (_) => firstGate.future;
+    final startFuture = audio.startListening(book: book, chapterIndex: 0);
+    await Future<void>.delayed(Duration.zero);
+    expect(audio.state.isBuffering, isTrue);
+    await audio.pause();
+    expect(audio.state.isPaused, isTrue);
+    firstGate.complete();
+    await startFuture;
+    expect(fakeBridge.playedFilePaths, isEmpty);
+
+    // Resuming after pause-during-buffering sees bridge resume == false and
+    // starts listening cleanly!
+    fakeCloud.beforeSynthesize = null;
+    await audio.resume();
+    expect(audio.state.isPlaying, isTrue);
+    expect(fakeBridge.playedFilePaths, hasLength(1));
+
+    // 2. setPlaybackRate syncs NowPlaying rate immediately.
+    await audio.setPlaybackRate(1.5);
+    expect(fakeBridge.currentRate, 1.5);
+    expect(fakeBridge.lastNowPlayingRate, 1.5);
+
+    // 3. Corrupt clip self-healing: playAudioFile fails once -> deletes & retries.
+    fakeBridge.simulatePlayFailureOnce = true;
+    final synthCountBeforeRetry = fakeCloud.synthesizedTexts.length;
+    await audio.jumpToSegment(0);
+    expect(audio.state.isPlaying, isTrue);
+    expect(
+      fakeCloud.synthesizedTexts.length,
+      greaterThan(synthCountBeforeRetry),
+    );
+
+    // 4. In-flight prefetch deduplication: segment 1 synthesized only once even
+    //    if segment 0 finishes while segment 1 is still synthesizing.
+    await audio.stop();
+    await audio.clearAudioCache();
+    fakeCloud.synthesizedTexts.clear();
+    final seg1Started = Completer<void>();
+    final seg1Gate = Completer<void>();
+    var seg1Hits = 0;
+    fakeCloud.beforeSynthesize = (text) async {
+      if (text.contains('走吧')) {
+        seg1Hits++;
+        if (!seg1Started.isCompleted) {
+          seg1Started.complete();
+        }
+        await seg1Gate.future;
+      }
+    };
+
+    await audio.startListening(book: book, chapterIndex: 0);
+    // Wait for prefetch of segment 1 ('「走吧。」') to enter synthesis.
+    await seg1Started.future;
+    // Complete segment 0 while segment 1 is still in-flight!
+    fakeBridge.completeCurrent();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    seg1Gate.complete();
+    for (var i = 0; i < 40 && audio.state.activeSegmentIndex != 1; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    expect(audio.state.activeSegmentIndex, 1);
+    expect(
+      seg1Hits,
+      1,
+      reason: 'In-flight segment 1 must not be synthesized twice',
+    );
+
+    // 5. setTtsEngine switches active playback live without manual stop/start.
+    fakeCloud.beforeSynthesize = null;
+    await audio.setTtsEngine(TtsEngineType.iosSystem);
+    expect(audio.state.activeEngine, TtsEngineType.iosSystem);
+    expect(audio.state.isPlaying, isTrue);
+    expect(fakeBridge.spokenTexts, isNotEmpty);
 
     await audio.stop();
   });

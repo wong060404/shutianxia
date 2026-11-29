@@ -124,7 +124,7 @@ abstract interface class AudiobookBridgeClient {
 
   Future<void> pause();
 
-  Future<void> resume({double? rate});
+  Future<bool> resume({double? rate});
 
   Future<void> setRate(double rate);
 
@@ -285,11 +285,13 @@ class MethodChannelAudiobookBridge implements AudiobookBridgeClient {
   }
 
   @override
-  Future<void> resume({double? rate}) async {
+  Future<bool> resume({double? rate}) async {
     try {
-      await _method.invokeMethod<void>('resume', {'rate': ?rate});
+      final res = await _method.invokeMethod<bool>('resume', {'rate': ?rate});
+      return res ?? false;
     } on MissingPluginException {
       // Safe no-op on non-iOS or headless test hosts.
+      return false;
     }
   }
 
@@ -359,6 +361,8 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
   double currentRate = 1.0;
   String? lastSpeechLanguage;
   String? lastNowPlayingTitle;
+  double? lastNowPlayingRate;
+  bool simulatePlayFailureOnce = false;
 
   @override
   Stream<AudiobookBridgeEvent> get events => _controller.stream;
@@ -394,6 +398,7 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     double? elapsedSeconds,
   }) async {
     lastNowPlayingTitle = '$bookTitle · $chapterTitle ($speakerName)';
+    lastNowPlayingRate = isPlaying ? rate : 0.0;
   }
 
   @override
@@ -423,6 +428,10 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
     required String path,
     double rate = 1.0,
   }) async {
+    if (simulatePlayFailureOnce) {
+      simulatePlayFailureOnce = false;
+      throw StateError('Simulated corrupt audio clip');
+    }
     activePlaybackId = playbackId;
     paused = false;
     stopped = false;
@@ -439,11 +448,15 @@ class FakeAudiobookBridge implements AudiobookBridgeClient {
   }
 
   @override
-  Future<void> resume({double? rate}) async {
+  Future<bool> resume({double? rate}) async {
+    if (activePlaybackId == null) {
+      return false;
+    }
     paused = false;
     if (rate != null) {
       currentRate = rate;
     }
+    return true;
   }
 
   @override

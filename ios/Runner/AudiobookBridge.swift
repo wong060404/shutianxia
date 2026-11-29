@@ -42,6 +42,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   override init() {
     super.init()
     synthesizer.delegate = self
+    synthesizer.usesApplicationAudioSession = true
     NotificationCenter.default.addObserver(
       self,
       selector: #selector(handleInterruption(_:)),
@@ -134,8 +135,8 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       result(true)
     case "resume":
       let rate = ((call.arguments as? [String: Any])?["rate"] as? NSNumber)?.doubleValue
-      resumePlayback(rate: rate)
-      result(true)
+      let resumed = resumePlayback(rate: rate)
+      result(resumed)
     case "setRate":
       if let rate = ((call.arguments as? [String: Any])?["rate"] as? NSNumber)?.doubleValue {
         applyRate(rate)
@@ -491,11 +492,23 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     let player = try AVAudioPlayer(contentsOf: url)
     player.delegate = self
     player.enableRate = true
-    player.rate = Float(min(max(rate, 0.5), 2.0))
-    player.prepareToPlay()
+    let clampedRate = Float(min(max(rate, 0.5), 2.0))
+    player.rate = clampedRate
+    guard player.prepareToPlay(), player.play() else {
+      throw NSError(
+        domain: "app.shutianxia.audiobook",
+        code: -1,
+        userInfo: [NSLocalizedDescriptionKey: "無法啟動音訊播放裝置。"]
+      )
+    }
     activeFilePlaybackId = playbackId
     audioPlayer = player
-    player.play()
+    syncNowPlayingMetrics(
+      isPlaying: true,
+      rate: Double(clampedRate),
+      duration: player.duration,
+      elapsed: player.currentTime
+    )
   }
 
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
@@ -506,6 +519,35 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     emit(["type": "completed", "playbackId": id, "success": flag])
   }
 
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    guard player === audioPlayer else { return }
+    activeFilePlaybackId = nil
+    audioPlayer = nil
+    emit([
+      "type": "error",
+      "message": "音訊解碼失敗：\(error?.localizedDescription ?? "未知格式錯誤")",
+    ])
+  }
+
+  private func syncNowPlayingMetrics(
+    isPlaying: Bool,
+    rate: Double,
+    duration: Double?,
+    elapsed: Double?
+  ) {
+    guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else {
+      return
+    }
+    info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? rate : 0.0
+    if let duration = duration, duration > 0 {
+      info[MPMediaItemPropertyPlaybackDuration] = duration
+    }
+    if let elapsed = elapsed, elapsed >= 0 {
+      info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
+    }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+  }
+
   // MARK: - Playback Controls
 
   private func pausePlayback() {
@@ -514,24 +556,51 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     }
     if let player = audioPlayer, player.isPlaying {
       player.pause()
+      syncNowPlayingMetrics(
+        isPlaying: false,
+        rate: Double(player.rate),
+        duration: player.duration,
+        elapsed: player.currentTime
+      )
     }
   }
 
-  private func resumePlayback(rate: Double?) {
+  private func resumePlayback(rate: Double?) -> Bool {
     activateAudioSession()
     if synthesizer.isPaused {
-      synthesizer.continueSpeaking()
-    } else if let player = audioPlayer, !player.isPlaying {
+      return synthesizer.continueSpeaking()
+    }
+    if let player = audioPlayer {
       if let rate = rate {
         player.rate = Float(min(max(rate, 0.5), 2.0))
       }
-      player.play()
+      if !player.isPlaying {
+        let ok = player.play()
+        if ok {
+          syncNowPlayingMetrics(
+            isPlaying: true,
+            rate: Double(player.rate),
+            duration: player.duration,
+            elapsed: player.currentTime
+          )
+        }
+        return ok
+      }
+      return true
     }
+    return false
   }
 
   private func applyRate(_ rate: Double) {
+    let clamped = Float(min(max(rate, 0.5), 2.0))
     if let player = audioPlayer {
-      player.rate = Float(min(max(rate, 0.5), 2.0))
+      player.rate = clamped
+      syncNowPlayingMetrics(
+        isPlaying: player.isPlaying,
+        rate: Double(clamped),
+        duration: player.duration,
+        elapsed: player.currentTime
+      )
     }
   }
 

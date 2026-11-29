@@ -212,6 +212,34 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
     final preferTraditional =
         Localizations.localeOf(context).scriptCode != 'Hans';
 
+    final effectiveEngine = audioController.resolveEffectiveEngine();
+    final activeEngineSummary = switch (effectiveEngine) {
+      TtsEngineType.cloudByok =>
+        preferTraditional
+            ? '目前生效：雲端 BYOK 語音（${settings.audioCloudModel}）'
+            : '当前生效：云端 BYOK 语音（${settings.audioCloudModel}）',
+      TtsEngineType.localKokoro =>
+        settings.audioSpeechLanguage == AudioSpeechLanguage.cantonese
+            ? (preferTraditional
+                  ? '目前生效：廣東話離線 AI 模型（VITS Xiaomai · 獨立於系統語言）'
+                  : '当前生效：广东话离线 AI 模型（VITS Xiaomai · 独立于系统语言）')
+            : (kokoroStatus.isInstalled
+                  ? (preferTraditional
+                        ? '目前生效：普通話多角色離線 AI（Kokoro v1.1 · 獨立於系統語言）'
+                        : '当前生效：普通话多角色离线 AI（Kokoro v1.1 · 独立于系统语言）')
+                  : (preferTraditional
+                        ? '目前生效：App 內置離線普通話 AI（Chaowen · 獨立於系統語言）'
+                        : '当前生效：App 内置离线普通话 AI（Chaowen · 独立于系统语言）')),
+      TtsEngineType.iosSystem =>
+        settings.audioSpeechLanguage == AudioSpeechLanguage.cantonese
+            ? (preferTraditional
+                  ? '目前生效：內建廣東話語音（zh-HK）'
+                  : '当前生效：内建广东话语音（zh-HK）')
+            : (preferTraditional
+                  ? '目前生效：內建普通話語音（zh-CN）'
+                  : '当前生效：内建普通话语音（zh-CN）'),
+    };
+
     return Scaffold(
       appBar: AppBar(title: Text(l10n.audioSettingsTitle)),
       body: ListView(
@@ -251,6 +279,26 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.verified_outlined,
+                        size: 16,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          activeEngineSummary,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   if (settings.audioSpeechLanguage ==
                           AudioSpeechLanguage.cantonese &&
                       settings.audioTtsEngine == TtsEngineType.localKokoro &&
@@ -273,9 +321,8 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                   title: l10n.audioEngineIosSystemTitle,
                   subtitle: l10n.audioEngineIosSystemDesc,
                   selected: settings.audioTtsEngine == TtsEngineType.iosSystem,
-                  onTap: () => settingsController.updateAudioSettings(
-                    ttsEngine: TtsEngineType.iosSystem,
-                  ),
+                  onTap: () =>
+                      audioController.setTtsEngine(TtsEngineType.iosSystem),
                 ),
                 const Divider(height: 1),
                 _EngineOptionTile(
@@ -284,9 +331,8 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                   subtitle: l10n.audioEngineLocalKokoroDesc,
                   selected:
                       settings.audioTtsEngine == TtsEngineType.localKokoro,
-                  onTap: () => settingsController.updateAudioSettings(
-                    ttsEngine: TtsEngineType.localKokoro,
-                  ),
+                  onTap: () =>
+                      audioController.setTtsEngine(TtsEngineType.localKokoro),
                 ),
                 const Divider(height: 1),
                 _EngineOptionTile(
@@ -294,9 +340,8 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                   title: l10n.audioEngineCloudByokTitle,
                   subtitle: l10n.audioEngineCloudByokDesc,
                   selected: settings.audioTtsEngine == TtsEngineType.cloudByok,
-                  onTap: () => settingsController.updateAudioSettings(
-                    ttsEngine: TtsEngineType.cloudByok,
-                  ),
+                  onTap: () =>
+                      audioController.setTtsEngine(TtsEngineType.cloudByok),
                 ),
               ],
             ),
@@ -392,9 +437,7 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                     trailing: settings.audioSystemVoiceId == null
                         ? const Icon(Icons.check_circle_rounded)
                         : null,
-                    onTap: () => settingsController.updateAudioSettings(
-                      clearSystemVoiceId: true,
-                    ),
+                    onTap: () => audioController.setSystemVoiceOverride(null),
                   ),
                   for (final voice in sortedVoices)
                     ListTile(
@@ -412,13 +455,13 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                       trailing: settings.audioSystemVoiceId == voice.identifier
                           ? const Icon(Icons.check_circle_rounded)
                           : null,
-                      onTap: () async {
+                      onTap: () {
                         final targetLang = voice.isCantonese
                             ? AudioSpeechLanguage.cantonese
                             : AudioSpeechLanguage.mandarin;
-                        await settingsController.updateAudioSettings(
-                          speechLanguage: targetLang,
-                          systemVoiceId: voice.identifier,
+                        audioController.setSystemVoiceOverride(
+                          voice.identifier,
+                          language: targetLang,
                         );
                       },
                     ),

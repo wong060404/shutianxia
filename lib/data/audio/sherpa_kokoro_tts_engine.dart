@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../../domain/models/audio_models.dart';
 import '../../domain/services/audiobook_interfaces.dart';
-import '../../domain/services/chinese_script_converter.dart';
+import '../../domain/services/tts_text_normalizer.dart';
 import '../../domain/services/voice_preset_catalog.dart';
 import 'bundled_mandarin_model_manager.dart';
 import 'cantonese_model_manager.dart';
@@ -25,8 +26,6 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     this._bundledMandarinManager,
     CantoneseModelManager? cantoneseModelManager,
   }) : _cantoneseManager = cantoneseModelManager;
-
-  static final RegExp _decorativeQuotesPattern = RegExp(r'[「」『』《》〈〉【】“”‘’]');
 
   @override
   String get engineId {
@@ -153,14 +152,10 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     double playbackRate = 1.0,
   }) async {
     final language = _speechLanguage;
-    // Kokoro Mandarin lexicon expects Simplified characters; bundled Chaowen
-    // VITS supports both scripts, and Cantonese VITS keeps HK character tones.
-    final rawPrepared = language == AudioSpeechLanguage.cantonese
-        ? text.trim()
-        : ChineseScriptConverter.toSimplified(text).trim();
-    final normalizedText = rawPrepared
-        .replaceAll(_decorativeQuotesPattern, '')
-        .trim();
+    final normalizedText = TtsTextNormalizer.normalizeForNeuralTts(
+      text,
+      language: language,
+    );
     if (normalizedText.isEmpty) {
       throw const FormatException('空白語音段落');
     }
@@ -204,15 +199,126 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     _workerIsolate = null;
   }
 
-  /// Encodes mono float32 PCM samples (`[-1.0, 1.0]`) into a standard 16-bit
-  /// RIFF WAV file, sanitizing any `NaN`/`Infinity` floats cleanly so iOS
-  /// `AVAudioPlayer` never receives invalid samples.
-  static Uint8List encodePcmToWav({
+  /// Post-processes raw neural TTS float32 PCM samples for crisp, studio-grade
+  /// audiobook playback:
+  /// 1. Removes DC offset to eliminate zero-crossing clicks.
+  /// 2. Trims excessive leading/trailing VITS silence down to natural narrator
+  ///    breath margins (20 ms lead / 85 ms trail).
+  /// 3. Normalizes active-speech RMS loudness to broadcast `-16 dBFS` (matching
+  ///    iOS system speech loudness) with a smooth soft-knee peak limiter at
+  ///    `-0.5 dBFS` (`0.94`) to prevent clipping.
+  /// 4. Applies raised-cosine micro-fades (5 ms in / 8 ms out) to eliminate
+  ///    inter-segment pops on speakers and AirPods.
+  static Float32List postProcessSpeechPcm({
     required Float32List samples,
     required int sampleRate,
   }) {
+    final n = samples.length;
+    if (n == 0) {
+      return Float32List(0);
+    }
     final safeRate = sampleRate > 0 ? sampleRate : 24000;
-    final numSamples = samples.length;
+
+    // 1. Sanitize non-finite values & compute DC offset.
+    var sum = 0.0;
+    for (var i = 0; i < n; i++) {
+      final s = samples[i];
+      if (s.isFinite) {
+        sum += s;
+      }
+    }
+    final dcOffset = sum / n;
+    final clean = Float32List(n);
+    for (var i = 0; i < n; i++) {
+      final s = samples[i];
+      clean[i] = s.isFinite ? (s - dcOffset) : 0.0;
+    }
+
+    // 2. Smart leading/trailing silence trim (-42 dBFS threshold = 0.008).
+    const silenceThreshold = 0.008;
+    var firstActive = 0;
+    while (firstActive < n && clean[firstActive].abs() < silenceThreshold) {
+      firstActive++;
+    }
+    if (firstActive >= n) {
+      // Pure silence: keep a compact 60 ms silent clip.
+      final fallbackLen = math.min(n, (safeRate * 0.060).round());
+      return Float32List(fallbackLen);
+    }
+    var lastActive = n - 1;
+    while (lastActive > firstActive &&
+        clean[lastActive].abs() < silenceThreshold) {
+      lastActive--;
+    }
+
+    final leadPad = (safeRate * 0.020).round();
+    final trailPad = (safeRate * 0.085).round();
+    final sliceStart = (firstActive - leadPad).clamp(0, n - 1);
+    final sliceEnd = (lastActive + trailPad + 1).clamp(sliceStart + 1, n);
+    final outLen = sliceEnd - sliceStart;
+
+    // 3. Measure active speech RMS (ignoring intra-sentence silence) -> -16 dBFS.
+    var sumSqActive = 0.0;
+    var activeCount = 0;
+    for (var i = firstActive; i <= lastActive; i++) {
+      final v = clean[i];
+      if (v.abs() >= 0.012) {
+        sumSqActive += v * v;
+        activeCount++;
+      }
+    }
+    const targetRms = 0.1585; // -16.0 dBFS
+    final double gain;
+    if (activeCount > 0) {
+      final activeRms = math.sqrt(sumSqActive / activeCount);
+      gain = activeRms > 0.005 ? (targetRms / activeRms).clamp(0.65, 2.8) : 1.0;
+    } else {
+      gain = 1.0;
+    }
+
+    // 4. Apply gain, soft-knee peak limiter (knee 0.84, ceiling 0.94), and
+    //    raised-cosine anti-click micro-fades (5 ms in / 8 ms out).
+    final out = Float32List(outLen);
+    final fadeInLen = math.min((safeRate * 0.005).round(), outLen ~/ 4);
+    final fadeOutLen = math.min((safeRate * 0.008).round(), outLen ~/ 4);
+    const knee = 0.84;
+    const headroom = 0.10; // ceiling = knee + headroom = 0.94
+
+    for (var i = 0; i < outLen; i++) {
+      var v = clean[sliceStart + i] * gain;
+      final absV = v.abs();
+      if (absV > knee) {
+        final excess = absV - knee;
+        final limited = knee + headroom * (excess / (excess + headroom));
+        v = v < 0 ? -limited : limited;
+      }
+      if (fadeInLen > 0 && i < fadeInLen) {
+        final w = 0.5 * (1.0 - math.cos(math.pi * i / fadeInLen));
+        v *= w;
+      }
+      final fromEnd = outLen - 1 - i;
+      if (fadeOutLen > 0 && fromEnd < fadeOutLen) {
+        final w = 0.5 * (1.0 - math.cos(math.pi * fromEnd / fadeOutLen));
+        v *= w;
+      }
+      out[i] = v.clamp(-1.0, 1.0);
+    }
+    return out;
+  }
+
+  /// Encodes mono float32 PCM samples (`[-1.0, 1.0]`) into a standard 16-bit
+  /// RIFF WAV file, applying [postProcessSpeechPcm] by default so every neural
+  /// clip has clean loudness, tight natural cadence, and zero boundary clicks.
+  static Uint8List encodePcmToWav({
+    required Float32List samples,
+    required int sampleRate,
+    bool postProcess = true,
+  }) {
+    final safeRate = sampleRate > 0 ? sampleRate : 24000;
+    final processed = postProcess
+        ? postProcessSpeechPcm(samples: samples, sampleRate: safeRate)
+        : samples;
+    final numSamples = processed.length;
     final dataByteLength = numSamples * 2;
     final totalSize = 44 + dataByteLength;
     final bytes = Uint8List(totalSize);
@@ -245,7 +351,7 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
 
     var writeOffset = 44;
     for (var i = 0; i < numSamples; i++) {
-      final s = samples[i];
+      final s = processed[i];
       final clean = s.isFinite ? s.clamp(-1.0, 1.0) : 0.0;
       final pcm = (clean * 32767.0).round().clamp(-32768, 32767);
       header.setInt16(writeOffset, pcm, Endian.little);
@@ -396,7 +502,8 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
         samples: audio.samples,
         sampleRate: audio.sampleRate,
       );
-      final durationMs = ((audio.samples.length / audio.sampleRate) * 1000)
+      final processedSampleCount = (wavBytes.length - 44) ~/ 2;
+      final durationMs = ((processedSampleCount / audio.sampleRate) * 1000)
           .round();
       message.replyPort.send(
         _KokoroSynthSuccess(wavBytes: wavBytes, durationMs: durationMs),
