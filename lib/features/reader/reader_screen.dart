@@ -99,6 +99,11 @@ class _ReaderScreenState extends State<ReaderScreen>
     return '$h:$m';
   }
 
+  static bool _lineNeedsIndent(String line) =>
+      line.trim().isNotEmpty &&
+      !line.startsWith('\u3000') &&
+      !line.startsWith('  ');
+
   static String _applyFirstLineIndent(String text) {
     if (text.isEmpty) {
       return text;
@@ -110,15 +115,64 @@ class _ReaderScreenState extends State<ReaderScreen>
         buffer.write('\n');
       }
       final line = lines[i];
-      if (line.trim().isEmpty ||
-          line.startsWith('\u3000') ||
-          line.startsWith('  ')) {
+      if (!_lineNeedsIndent(line)) {
         buffer.write(line);
       } else {
         buffer.write('\u3000\u3000$line');
       }
     }
     return buffer.toString();
+  }
+
+  /// Maps a character index in raw [Chapter.content] to the exact corresponding
+  /// index in `_applyFirstLineIndent(raw)` so speech highlights and page turns
+  /// stay locked 1:1 even when two-em first-line indentation is enabled.
+  static int _mapRawToIndentedOffset(String raw, int rawOffset) {
+    final target = rawOffset.clamp(0, raw.length);
+    var rawPos = 0;
+    var added = 0;
+    final len = raw.length;
+    while (rawPos <= target && rawPos <= len) {
+      final nl = raw.indexOf('\n', rawPos);
+      final lineEnd = nl == -1 ? len : nl;
+      final line = raw.substring(rawPos, lineEnd);
+      if (_lineNeedsIndent(line)) {
+        added += 2;
+      }
+      if (target <= lineEnd) {
+        return target + added;
+      }
+      rawPos = lineEnd + 1;
+    }
+    return target + added;
+  }
+
+  /// Inverse of [_mapRawToIndentedOffset]: maps an indented page offset back
+  /// to the raw [Chapter.content] index.
+  static int _mapIndentedToRawOffset(String raw, int indentedOffset) {
+    if (indentedOffset <= 0 || raw.isEmpty) {
+      return 0;
+    }
+    var rawPos = 0;
+    var indPos = 0;
+    final len = raw.length;
+    while (rawPos < len) {
+      final nl = raw.indexOf('\n', rawPos);
+      final lineEnd = nl == -1 ? len : nl;
+      final line = raw.substring(rawPos, lineEnd);
+      final indent = _lineNeedsIndent(line) ? 2 : 0;
+      final indLineStart = indPos + indent;
+      final indLineEnd = indLineStart + (lineEnd - rawPos);
+      if (indentedOffset <= indLineStart) {
+        return rawPos;
+      }
+      if (indentedOffset <= indLineEnd) {
+        return rawPos + (indentedOffset - indLineStart);
+      }
+      indPos = indLineEnd + (nl == -1 ? 0 : 1);
+      rawPos = lineEnd + 1;
+    }
+    return len;
   }
 
   static String _displayText(String raw, ReaderScriptMode mode) =>
@@ -737,10 +791,15 @@ class _ReaderScreenState extends State<ReaderScreen>
       _stopAutoRead();
     }
     final slice = _currentVisibleSlice(chapter, settings.readerFlowMode);
+    final rawStartOffset =
+        (settings.readerFlowMode == ReaderFlowMode.paginated &&
+            settings.readerFirstLineIndent)
+        ? _mapIndentedToRawOffset(chapter.content, slice.startOffset)
+        : slice.startOffset;
     var res = await audioController.startListening(
       book: book,
       chapterIndex: safeChapterIndex,
-      charOffset: slice.startOffset,
+      charOffset: rawStartOffset,
     );
     if (!mounted) return;
     if (res.needsConsent && res.consentRequiredHost != null) {
@@ -753,7 +812,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         res = await audioController.startListening(
           book: book,
           chapterIndex: safeChapterIndex,
-          charOffset: slice.startOffset,
+          charOffset: rawStartOffset,
         );
       }
       return;
@@ -777,24 +836,34 @@ class _ReaderScreenState extends State<ReaderScreen>
     _lastSyncedAudioChapter = audioState.chapterIndex;
     _lastSyncedAudioSegment = audioState.activeSegmentIndex;
 
-    final targetOffset = audioState.activeSegmentStartOffset;
+    final rawTargetOffset = audioState.activeSegmentStartOffset;
     if (audioState.chapterIndex != _chapterIndex) {
+      final nextChapterContent =
+          (audioState.chapterIndex >= 0 &&
+              audioState.chapterIndex < book.chapters.length)
+          ? book.chapters[audioState.chapterIndex].content
+          : '';
+      final jumpOffset =
+          (settings.readerFlowMode == ReaderFlowMode.paginated &&
+              settings.readerFirstLineIndent)
+          ? _mapRawToIndentedOffset(nextChapterContent, rawTargetOffset)
+          : rawTargetOffset;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _jumpToLocation(
-          book,
-          audioState.chapterIndex,
-          charOffset: targetOffset,
-        );
+        _jumpToLocation(book, audioState.chapterIndex, charOffset: jumpOffset);
       });
       return;
     }
 
     if (settings.readerFlowMode == ReaderFlowMode.paginated &&
         _cachedPages.isNotEmpty) {
+      final paginatedOffset = settings.readerFirstLineIndent
+          ? _mapRawToIndentedOffset(chapter.content, rawTargetOffset)
+          : rawTargetOffset;
       final targetPage = _cachedPages.indexWhere(
         (p) =>
-            targetOffset >= p.startCharOffset && targetOffset < p.endCharOffset,
+            paginatedOffset >= p.startCharOffset &&
+            paginatedOffset < p.endCharOffset,
       );
       if (targetPage != -1 && targetPage != _currentPageIndex) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -815,7 +884,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       final maxExtent = _verticalScrollController.position.maxScrollExtent;
       if (maxExtent > 0) {
         final targetPx =
-            ((targetOffset / chapter.content.length).clamp(0.0, 1.0)) *
+            ((rawTargetOffset / chapter.content.length).clamp(0.0, 1.0)) *
             maxExtent;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_verticalScrollController.hasClients) return;
@@ -1202,8 +1271,22 @@ class _ReaderScreenState extends State<ReaderScreen>
                                   palette: palette,
                                   settings: settings,
                                   l10n: l10n,
-                                  activeSpeechStart: activeSpeechStart,
-                                  activeSpeechEnd: activeSpeechEnd,
+                                  activeSpeechStart:
+                                      (activeSpeechStart != null &&
+                                          settings.readerFirstLineIndent)
+                                      ? _mapRawToIndentedOffset(
+                                          chapter.content,
+                                          activeSpeechStart,
+                                        )
+                                      : activeSpeechStart,
+                                  activeSpeechEnd:
+                                      (activeSpeechEnd != null &&
+                                          settings.readerFirstLineIndent)
+                                      ? _mapRawToIndentedOffset(
+                                          chapter.content,
+                                          activeSpeechEnd,
+                                        )
+                                      : activeSpeechEnd,
                                 ),
                         ),
                         // Fixed-height persistent reading progress & ambient info strip.
@@ -2225,6 +2308,7 @@ class _ReaderScreenState extends State<ReaderScreen>
               final paraText = settings.readerFirstLineIndent
                   ? _applyFirstLineIndent(para.text)
                   : para.text;
+              final indentDelta = paraText.length - para.text.length;
               return Padding(
                 padding: EdgeInsets.only(
                   bottom: settings.readerParagraphSpacing,
@@ -2232,7 +2316,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                 child: Text.rich(
                   _buildHighlightedTextSpan(
                     text: paraText,
-                    baseCharOffset: para.startOffset,
+                    baseCharOffset: para.startOffset - indentDelta,
                     chapterNotes: chapterNotes,
                     baseStyle: textStyle,
                     readerTheme: settings.readerTheme,

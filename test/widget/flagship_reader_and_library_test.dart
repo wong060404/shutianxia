@@ -192,9 +192,10 @@ void main() {
           find.widgetWithText(TextField, '個人心得筆記（可留空）'),
           '精彩開篇',
         );
-        await tester.ensureVisible(find.text('青瓷'));
+        final celadonChip = find.widgetWithText(ChoiceChip, '青瓷');
+        await tester.ensureVisible(celadonChip);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('青瓷'));
+        await tester.tap(celadonChip);
         await tester.pumpAndSettle();
         await tester.tap(find.text('儲存摘錄'));
         await _waitForRealAsync(

@@ -18,6 +18,8 @@ Future<bool> showAudioThirdPartyConsentDialog(
   required bool isCloudTts,
 }) async {
   final l10n = AppLocalizations.of(context);
+  final preferTraditional =
+      Localizations.localeOf(context).scriptCode != 'Hans';
   final approved = await showDialog<bool>(
     context: context,
     builder: (dialogContext) {
@@ -25,7 +27,9 @@ Future<bool> showAudioThirdPartyConsentDialog(
         title: Text(l10n.aiConsentTitle),
         content: Text(
           isCloudTts
-              ? '即將把目前朗讀文字片段傳送至您自行設定的第三方語音服務（$host）以合成音訊。\n\n確認即代表您同意傳送必要文字內容，本 App 不會紀錄或上傳您的整本書籍。'
+              ? (preferTraditional
+                    ? '即將把目前朗讀文字片段傳送至您自行設定的第三方語音服務（$host）以合成音訊。\n\n確認即代表您同意傳送必要文字內容，本 App 不會紀錄或上傳您的整本書籍。'
+                    : '即将把当前朗读文字片段传送至您自行设置的第三方语音服务（$host）以合成音频。\n\n确认即代表您同意传送必要文字内容，本 App 不会记录或上传您的整本书籍。')
               : l10n.aiConsentBody(host),
         ),
         actions: [
@@ -283,8 +287,13 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
 
   Future<void> _previewPreset(VoicePreset preset) async {
     final controller = context.read<AudioPlayerController>();
+    final preferTraditional =
+        Localizations.localeOf(context).scriptCode != 'Hans';
     setState(() => _previewingPresetId = preset.id);
-    final result = await controller.previewVoicePreset(preset);
+    final result = await controller.previewVoicePreset(
+      preset,
+      preferTraditional: preferTraditional,
+    );
     if (!mounted) return;
     setState(() => _previewingPresetId = null);
     if (result.needsConsent && result.consentRequiredHost != null) {
@@ -294,7 +303,10 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
         isCloudTts: true,
       );
       if (consented && mounted) {
-        await controller.previewVoicePreset(preset);
+        await controller.previewVoicePreset(
+          preset,
+          preferTraditional: preferTraditional,
+        );
       }
       return;
     }
@@ -310,6 +322,8 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
     required AudiobookCast cast,
   }) async {
     final l10n = AppLocalizations.of(context);
+    final preferTraditional =
+        Localizations.localeOf(context).scriptCode != 'Hans';
     final controller = context.read<AudioPlayerController>();
     final settings = context.read<SettingsController>();
 
@@ -359,9 +373,9 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
                                     : Icons.face_6_outlined,
                               ),
                             ),
-                            title: Text(preset.nameHant),
+                            title: Text(preset.displayName(preferTraditional)),
                             subtitle: Text(
-                              preset.descHant,
+                              preset.description(preferTraditional),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -402,7 +416,7 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
       final updatedRole = role.copyWith(
         providerVoiceId: chosen.id,
         gender: chosen.gender,
-        tone: chosen.descHant,
+        tone: chosen.description(preferTraditional),
       );
       final nextCast = cast.upsertRole(updatedRole);
       await controller.updateBookCast(book, nextCast);
@@ -417,6 +431,8 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
 
   Future<void> _runAiAttribution(Book book, int chapterIndex) async {
     final controller = context.read<AudioPlayerController>();
+    final preferTraditional =
+        Localizations.localeOf(context).scriptCode != 'Hans';
     var result = await controller.runAiSpeakerAttribution(
       book: book,
       chapterIndex: chapterIndex,
@@ -445,7 +461,9 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '已完成本章對話角色辨識（共 ${result.discoveredSpeakersCount} 個說話角色）',
+            preferTraditional
+                ? '已完成本章對話角色辨識（共 ${result.discoveredSpeakersCount} 個說話角色）'
+                : '已完成本章对话角色识别（共 ${result.discoveredSpeakersCount} 个说话角色）',
           ),
         ),
       );
@@ -733,7 +751,8 @@ class _VoiceRoleTile extends StatelessWidget {
           ],
         ),
         subtitle: Text(
-          '${preset.nameHant} · ${preset.descHant}',
+          '${preset.displayName(Localizations.localeOf(context).scriptCode != 'Hans')} · '
+          '${preset.description(Localizations.localeOf(context).scriptCode != 'Hans')}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),

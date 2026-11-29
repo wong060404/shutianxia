@@ -115,7 +115,9 @@ void main() {
     await audio.startListening(book: book, chapterIndex: 0);
     await audio.jumpToSegment(audio.segments.length - 1);
     fakeBridge.completeCurrent();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    for (var i = 0; i < 40 && audio.state.chapterIndex != 1; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
     expect(audio.state.chapterIndex, 1);
     expect(audio.state.isPlaying, isTrue);
 
@@ -207,7 +209,9 @@ void main() {
         chapterIndex: 0,
       );
       expect(res.ok, isTrue);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      for (var i = 0; i < 80 && fakeCloud.synthesizedTexts.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
       expect(fakeBridge.playedFilePaths, hasLength(1));
       // Look-ahead prefetch synthesizes current + up to 2 upcoming segments.
       expect(fakeCloud.synthesizedTexts.length, greaterThanOrEqualTo(2));

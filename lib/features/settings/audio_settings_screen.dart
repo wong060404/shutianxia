@@ -89,10 +89,23 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
     super.dispose();
   }
 
+  static String _friendlyVoiceQuality(String quality, bool preferTraditional) {
+    return switch (quality) {
+      'premium' => preferTraditional ? '進階 Siri' : '进阶 Siri',
+      'enhanced' => preferTraditional ? '增強版' : '增强版',
+      _ => preferTraditional ? '標準' : '标准',
+    };
+  }
+
   Future<void> _previewPreset(VoicePreset preset) async {
     final audio = context.read<AudioPlayerController>();
+    final preferTraditional =
+        Localizations.localeOf(context).scriptCode != 'Hans';
     setState(() => _previewingPresetId = preset.id);
-    final result = await audio.previewVoicePreset(preset);
+    final result = await audio.previewVoicePreset(
+      preset,
+      preferTraditional: preferTraditional,
+    );
     if (!mounted) return;
     setState(() => _previewingPresetId = null);
     if (result.needsConsent && result.consentRequiredHost != null) {
@@ -102,7 +115,10 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
         isCloudTts: true,
       );
       if (consented && mounted) {
-        await audio.previewVoicePreset(preset);
+        await audio.previewVoicePreset(
+          preset,
+          preferTraditional: preferTraditional,
+        );
       }
       return;
     }
@@ -114,6 +130,8 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
 
   Future<void> _saveAndTestCloud() async {
     final l10n = AppLocalizations.of(context);
+    final preferTraditional =
+        Localizations.localeOf(context).scriptCode != 'Hans';
     final settings = context.read<SettingsController>();
     final audio = context.read<AudioPlayerController>();
 
@@ -143,7 +161,10 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
     final preset = VoicePresetCatalog.byId(
       settings.settings.audioDefaultNarratorPresetId,
     );
-    var preview = await audio.previewVoicePreset(preset);
+    var preview = await audio.previewVoicePreset(
+      preset,
+      preferTraditional: preferTraditional,
+    );
     if (!mounted) return;
     if (preview.needsConsent && preview.consentRequiredHost != null) {
       final agreed = await showAudioThirdPartyConsentDialog(
@@ -152,7 +173,10 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
         isCloudTts: true,
       );
       if (agreed && mounted) {
-        preview = await audio.previewVoicePreset(preset);
+        preview = await audio.previewVoicePreset(
+          preset,
+          preferTraditional: preferTraditional,
+        );
       }
     }
     if (!mounted) return;
@@ -251,7 +275,12 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                                 : Icons.volume_up_outlined,
                             size: 18,
                           ),
-                          label: Text(preset.nameHant),
+                          label: Text(
+                            preset.displayName(
+                              Localizations.localeOf(context).scriptCode !=
+                                  'Hans',
+                            ),
+                          ),
                           selected:
                               settings.audioDefaultNarratorPresetId ==
                               preset.id,
@@ -305,7 +334,9 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                       ),
                       leading: const Icon(Icons.record_voice_over_outlined),
                       title: Text(voice.name),
-                      subtitle: Text('${voice.language} · ${voice.quality}'),
+                      subtitle: Text(
+                        '${voice.language} · ${_friendlyVoiceQuality(voice.quality, Localizations.localeOf(context).scriptCode != 'Hans')}',
+                      ),
                       trailing: settings.audioSystemVoiceId == voice.identifier
                           ? const Icon(Icons.check_circle_rounded)
                           : null,

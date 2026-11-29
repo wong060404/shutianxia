@@ -12,15 +12,19 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   static let methodChannelName = "app.shutianxia/audiobook"
   static let eventChannelName = "app.shutianxia/audiobook_events"
 
+  private static var shared: AudiobookBridge?
+
   private let synthesizer = AVSpeechSynthesizer()
   private var audioPlayer: AVAudioPlayer?
   private var eventSink: FlutterEventSink?
   private var remoteCommandsConfigured = false
   private var activeSystemUtteranceId: String?
+  private var activeSystemUtterance: AVSpeechUtterance?
   private var activeFilePlaybackId: String?
 
   static func register(with messenger: FlutterBinaryMessenger) {
     let instance = AudiobookBridge()
+    shared = instance
     let methodChannel = FlutterMethodChannel(
       name: methodChannelName,
       binaryMessenger: messenger
@@ -127,10 +131,11 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       pausePlayback()
       result(true)
     case "resume":
-      resumePlayback(rate: (call.arguments as? [String: Any])?["rate"] as? Double)
+      let rate = ((call.arguments as? [String: Any])?["rate"] as? NSNumber)?.doubleValue
+      resumePlayback(rate: rate)
       result(true)
     case "setRate":
-      if let rate = (call.arguments as? [String: Any])?["rate"] as? Double {
+      if let rate = ((call.arguments as? [String: Any])?["rate"] as? NSNumber)?.doubleValue {
         applyRate(rate)
       }
       result(true)
@@ -263,12 +268,11 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         genderString = "unspecified"
       }
       let qualityLabel: String
-      switch v.quality {
-      case .premium:
+      if #available(iOS 16.0, *), v.quality == .premium {
         qualityLabel = "premium"
-      case .enhanced:
+      } else if v.quality == .enhanced {
         qualityLabel = "enhanced"
-      default:
+      } else {
         qualityLabel = "default"
       }
       return [
@@ -335,12 +339,13 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     configureRemoteCommandsIfNeeded()
     stopPlayback(clearNowPlaying: false)
 
-    activeSystemUtteranceId = playbackId
     let utterance = AVSpeechUtterance(string: text)
     utterance.voice = resolveSystemVoice(voiceId: voiceId, gender: gender)
     utterance.rate = mapLogicalRateToAvSpeech(rate)
     utterance.pitchMultiplier = Float(min(max(pitch, 0.75), 1.35))
     utterance.postUtteranceDelay = 0.08
+    activeSystemUtteranceId = playbackId
+    activeSystemUtterance = utterance
     synthesizer.speak(utterance)
   }
 
@@ -349,7 +354,8 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     willSpeakRangeOfSpeechString characterRange: NSRange,
     utterance: AVSpeechUtterance
   ) {
-    guard let id = activeSystemUtteranceId else { return }
+    guard utterance === activeSystemUtterance,
+          let id = activeSystemUtteranceId else { return }
     emit([
       "type": "wordRange",
       "playbackId": id,
@@ -362,8 +368,10 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     _ synthesizer: AVSpeechSynthesizer,
     didFinish utterance: AVSpeechUtterance
   ) {
-    guard let id = activeSystemUtteranceId else { return }
+    guard utterance === activeSystemUtterance,
+          let id = activeSystemUtteranceId else { return }
     activeSystemUtteranceId = nil
+    activeSystemUtterance = nil
     emit(["type": "completed", "playbackId": id])
   }
 
@@ -371,7 +379,9 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     _ synthesizer: AVSpeechSynthesizer,
     didCancel utterance: AVSpeechUtterance
   ) {
+    guard utterance === activeSystemUtterance else { return }
     activeSystemUtteranceId = nil
+    activeSystemUtterance = nil
   }
 
   // MARK: - File Playback (Kokoro WAV & Cloud BYOK MP3/WAV)
@@ -393,7 +403,8 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   }
 
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    guard let id = activeFilePlaybackId else { return }
+    guard player === audioPlayer,
+          let id = activeFilePlaybackId else { return }
     activeFilePlaybackId = nil
     audioPlayer = nil
     emit(["type": "completed", "playbackId": id, "success": flag])
@@ -430,6 +441,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
   private func stopPlayback(clearNowPlaying: Bool) {
     activeSystemUtteranceId = nil
+    activeSystemUtterance = nil
     activeFilePlaybackId = nil
     if synthesizer.isSpeaking || synthesizer.isPaused {
       synthesizer.stopSpeaking(at: .immediate)
