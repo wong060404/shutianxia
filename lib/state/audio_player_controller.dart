@@ -525,7 +525,7 @@ class AudioPlayerController extends ChangeNotifier {
         role.providerVoiceId ?? VoicePresetCatalog.defaultNarratorId;
     final voiceScope = engineType == TtsEngineType.cloudByok && _isDramaMode
         ? '${speechLanguage.name}|$voiceId|drama_${segment.emotion.name}'
-        : '${speechLanguage.name}|$voiceId';
+        : '${speechLanguage.name}|$voiceId|dsp2';
     return DiskAudioCacheStore.buildCacheKey(
       engineId: engineId,
       voiceId: voiceScope,

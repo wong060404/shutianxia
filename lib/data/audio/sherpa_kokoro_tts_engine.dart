@@ -214,16 +214,19 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     _workerIsolate = null;
   }
 
-  /// Post-processes raw neural TTS float32 PCM samples for crisp, studio-grade
-  /// audiobook playback:
-  /// 1. Removes DC offset to eliminate zero-crossing clicks.
-  /// 2. Trims excessive leading/trailing VITS silence down to natural narrator
-  ///    breath margins (15 ms lead / 55 ms trail).
-  /// 3. Normalizes active-speech RMS loudness to broadcast `-16 dBFS` (matching
-  ///    iOS system speech loudness) with optional relative [gainDb] shaping and
-  ///    a smooth soft-knee peak limiter at `-0.5 dBFS` (`0.94`).
-  /// 4. Applies raised-cosine micro-fades (5 ms in / 8 ms out) to eliminate
-  ///    inter-segment pops on speakers and AirPods.
+  /// Post-processes raw neural TTS float32 PCM samples for silky, studio-grade
+  /// audiobook playback free of INT8 vocoder hiss ("沙沙聲"):
+  /// 1. Sanitizes non-finite values, removes DC offset, and applies an 80 Hz
+  ///    high-pass filter to clear sub-bass rumble.
+  /// 2. Applies a smooth broadcast vocal EQ (gentle +1.5 dB warmth at 260 Hz
+  ///    and -5.0 dB high-shelf de-hiss at 5.5 kHz) to tame INT8 quantization
+  ///    grain while keeping Mandarin consonants crisp.
+  /// 3. Applies a smooth downward expander (soft noise gate below -36 dBFS,
+  ///    8 ms attack / 55 ms release) so inter-word pauses are dead quiet.
+  /// 4. Trims excessive leading/trailing silence down to natural breath margins
+  ///    (15 ms lead / 55 ms trail) and normalizes active-speech RMS conservatively
+  ///    to `-18 dBFS` (max +5.3 dB boost) with a soft-knee limiter at `0.94` and
+  ///    raised-cosine anti-click micro-fades (5 ms in / 8 ms out).
   static Float32List postProcessSpeechPcm({
     required Float32List samples,
     required int sampleRate,
@@ -235,7 +238,7 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     }
     final safeRate = sampleRate > 0 ? sampleRate : 24000;
 
-    // 1. Sanitize non-finite values & compute DC offset.
+    // 1. Sanitize non-finite values, remove DC offset, and apply 80 Hz HPF.
     var sum = 0.0;
     for (var i = 0; i < n; i++) {
       final s = samples[i];
@@ -245,19 +248,49 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     }
     final dcOffset = sum / n;
     final clean = Float32List(n);
+    final hpAlpha = 1.0 / (1.0 + (2.0 * math.pi * 80.0 / safeRate));
+    var hpPrevIn = 0.0;
+    var hpPrevOut = 0.0;
     for (var i = 0; i < n; i++) {
       final s = samples[i];
-      clean[i] = s.isFinite ? (s - dcOffset) : 0.0;
+      final centered = s.isFinite ? (s - dcOffset) : 0.0;
+      final hpOut = hpAlpha * (hpPrevOut + centered - hpPrevIn);
+      hpPrevIn = centered;
+      hpPrevOut = hpOut;
+      clean[i] = hpOut;
     }
 
-    // 2. Smart leading/trailing silence trim (-42 dBFS threshold = 0.008).
+    // 2. Studio vocal EQ:
+    //    (a) High-shelf -5.0 dB @ 5.5 kHz removes INT8 vocoder sandy hiss.
+    //    (b) Peaking +1.5 dB @ 260 Hz adds close-mic condenser warmth.
+    if (safeRate >= 16000) {
+      _applyBiquadInPlace(
+        clean,
+        _BiquadCoeffs.highShelf(
+          sampleRate: safeRate,
+          freqHz: 5500.0,
+          gainDb: -5.0,
+          slope: 0.75,
+        ),
+      );
+      _applyBiquadInPlace(
+        clean,
+        _BiquadCoeffs.peakingEq(
+          sampleRate: safeRate,
+          freqHz: 260.0,
+          gainDb: 1.5,
+          q: 0.9,
+        ),
+      );
+    }
+
+    // 3. Smart leading/trailing silence trim (-42 dBFS threshold = 0.008).
     const silenceThreshold = 0.008;
     var firstActive = 0;
     while (firstActive < n && clean[firstActive].abs() < silenceThreshold) {
       firstActive++;
     }
     if (firstActive >= n) {
-      // Pure silence: keep a compact 60 ms silent clip.
       final fallbackLen = math.min(n, (safeRate * 0.060).round());
       return Float32List(fallbackLen);
     }
@@ -273,7 +306,7 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     final sliceEnd = (lastActive + trailPad + 1).clamp(sliceStart + 1, n);
     final outLen = sliceEnd - sliceStart;
 
-    // 3. Measure active speech RMS (ignoring intra-sentence silence) -> -16 dBFS.
+    // 4. Measure active speech RMS (ignoring intra-sentence silence) -> -18 dBFS.
     var sumSqActive = 0.0;
     var activeCount = 0;
     for (var i = firstActive; i <= lastActive; i++) {
@@ -283,12 +316,12 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
         activeCount++;
       }
     }
-    const targetRms = 0.1585; // -16.0 dBFS
+    const targetRms = 0.1259; // -18.0 dBFS (prevents lifting INT8 noise floor)
     final double baseGain;
     if (activeCount > 0) {
       final activeRms = math.sqrt(sumSqActive / activeCount);
       baseGain = activeRms > 0.005
-          ? (targetRms / activeRms).clamp(0.65, 2.8)
+          ? (targetRms / activeRms).clamp(0.65, 1.85)
           : 1.0;
     } else {
       baseGain = 1.0;
@@ -298,16 +331,34 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
         : math.pow(10.0, gainDb.clamp(-6.0, 3.0) / 20.0).toDouble();
     final gain = baseGain * dbLinear;
 
-    // 4. Apply gain, soft-knee peak limiter (knee 0.84, ceiling 0.94), and
-    //    raised-cosine anti-click micro-fades (5 ms in / 8 ms out).
+    // 5. Smooth downward expander (attenuates quiet INT8 static below -36 dBFS),
+    //    soft-knee peak limiter (knee 0.84, ceiling 0.94), and micro-fades.
     final out = Float32List(outLen);
     final fadeInLen = math.min((safeRate * 0.005).round(), outLen ~/ 4);
     final fadeOutLen = math.min((safeRate * 0.008).round(), outLen ~/ 4);
     const knee = 0.84;
     const headroom = 0.10; // ceiling = knee + headroom = 0.94
+    const gateThreshold = 0.016; // -36 dBFS
+    const gateFloor = 0.16; // -16 dB attenuation in quiet gaps
+    final envAttack = math.exp(-1.0 / (safeRate * 0.008));
+    final envRelease = math.exp(-1.0 / (safeRate * 0.055));
+    var env = 0.0;
 
     for (var i = 0; i < outLen; i++) {
-      var v = clean[sliceStart + i] * gain;
+      final rawSample = clean[sliceStart + i];
+      final absRaw = rawSample.abs();
+      env = absRaw > env
+          ? envAttack * env + (1.0 - envAttack) * absRaw
+          : envRelease * env + (1.0 - envRelease) * absRaw;
+      final double gateGain;
+      if (env >= gateThreshold) {
+        gateGain = 1.0;
+      } else {
+        final ratio = (env / gateThreshold).clamp(0.0, 1.0);
+        gateGain = gateFloor + (1.0 - gateFloor) * ratio * ratio;
+      }
+
+      var v = rawSample * gain * gateGain;
       final absV = v.abs();
       if (absV > knee) {
         final excess = absV - knee;
@@ -326,6 +377,22 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       out[i] = v.clamp(-1.0, 1.0);
     }
     return out;
+  }
+
+  static void _applyBiquadInPlace(Float32List samples, _BiquadCoeffs c) {
+    var x1 = 0.0;
+    var x2 = 0.0;
+    var y1 = 0.0;
+    var y2 = 0.0;
+    for (var i = 0; i < samples.length; i++) {
+      final x0 = samples[i];
+      final y0 = c.b0 * x0 + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
+      x2 = x1;
+      x1 = x0;
+      y2 = y1;
+      y1 = y0;
+      samples[i] = y0;
+    }
   }
 
   /// Encodes mono float32 PCM samples (`[-1.0, 1.0]`) into a standard 16-bit
@@ -544,4 +611,80 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
       message.replyPort.send(e.toString());
     }
   });
+}
+
+class _BiquadCoeffs {
+  const _BiquadCoeffs({
+    required this.b0,
+    required this.b1,
+    required this.b2,
+    required this.a1,
+    required this.a2,
+  });
+
+  final double b0;
+  final double b1;
+  final double b2;
+  final double a1;
+  final double a2;
+
+  /// Audio EQ Cookbook high-shelf filter for smooth high-frequency de-hissing.
+  factory _BiquadCoeffs.highShelf({
+    required int sampleRate,
+    required double freqHz,
+    required double gainDb,
+    double slope = 0.75,
+  }) {
+    final a = math.pow(10.0, gainDb / 40.0).toDouble();
+    final w0 = 2.0 * math.pi * freqHz / sampleRate;
+    final cosW0 = math.cos(w0);
+    final sinW0 = math.sin(w0);
+    final alpha =
+        sinW0 / 2.0 * math.sqrt((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0);
+    final twoSqrtAAlpha = 2.0 * math.sqrt(a) * alpha;
+
+    final b0 = a * ((a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha);
+    final b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cosW0);
+    final b2 = a * ((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha);
+    final a0 = (a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha;
+    final a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cosW0);
+    final a2 = (a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha;
+
+    return _BiquadCoeffs(
+      b0: b0 / a0,
+      b1: b1 / a0,
+      b2: b2 / a0,
+      a1: a1 / a0,
+      a2: a2 / a0,
+    );
+  }
+
+  /// Audio EQ Cookbook peaking bell filter for subtle vocal chest warmth.
+  factory _BiquadCoeffs.peakingEq({
+    required int sampleRate,
+    required double freqHz,
+    required double gainDb,
+    required double q,
+  }) {
+    final a = math.pow(10.0, gainDb / 40.0).toDouble();
+    final w0 = 2.0 * math.pi * freqHz / sampleRate;
+    final cosW0 = math.cos(w0);
+    final sinW0 = math.sin(w0);
+    final alpha = sinW0 / (2.0 * q);
+
+    final b0 = 1.0 + alpha * a;
+    final b1 = -2.0 * cosW0;
+    final b2 = 1.0 - alpha * a;
+    final a0 = 1.0 + alpha / a;
+    final a1 = -2.0 * cosW0;
+    final a2 = 1.0 - alpha / a;
+
+    return _BiquadCoeffs(
+      b0: b0 / a0,
+      b1: b1 / a0,
+      b2: b2 / a0,
+      a1: a1 / a0,
+      a2: a2 / a0,
+    );
+  }
 }
