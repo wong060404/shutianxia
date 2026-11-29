@@ -31,8 +31,12 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   private let synthesizer = AVSpeechSynthesizer()
 
   // Primary AVAudioEngine + TimePitch graph for expressive neural/cloud clips.
+  // A dedicated preMixer upsamples 22.05/24 kHz TTS clips to 48 kHz BEFORE
+  // AVAudioUnitTimePitch so FFT phase-vocoder frames stay short (~42 ms instead
+  // of ~93 ms), eliminating hollow/echoey room artifacts on speech.
   private let audioEngine = AVAudioEngine()
   private let playerNode = AVAudioPlayerNode()
+  private let preMixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
   private var engineGraphAttached = false
   private var connectedFormat: AVAudioFormat?
@@ -590,7 +594,11 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   private func ensureEngineGraph(for format: AVAudioFormat) throws {
     if !engineGraphAttached {
       audioEngine.attach(playerNode)
+      audioEngine.attach(preMixer)
       audioEngine.attach(timePitch)
+      // Lower overlap (4.0 vs default 8.0) keeps consonant transients tight
+      // and avoids phase-vocoder room/echo smearing on human speech.
+      timePitch.overlap = 4.0
       engineGraphAttached = true
     }
     let formatChanged = connectedFormat == nil
@@ -602,9 +610,18 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
         audioEngine.stop()
       }
       audioEngine.disconnectNodeOutput(playerNode)
+      audioEngine.disconnectNodeOutput(preMixer)
       audioEngine.disconnectNodeOutput(timePitch)
-      audioEngine.connect(playerNode, to: timePitch, format: format)
-      audioEngine.connect(timePitch, to: audioEngine.mainMixerNode, format: format)
+      // Upsample 22.05/24 kHz TTS to 48 kHz before AVAudioUnitTimePitch so its
+      // fixed-sample FFT window stays ~2.2x shorter in milliseconds (no slapback echo).
+      let hiResRate = max(format.sampleRate, 48000.0)
+      let hiResFormat = AVAudioFormat(
+        standardFormatWithSampleRate: hiResRate,
+        channels: format.channelCount
+      ) ?? format
+      audioEngine.connect(playerNode, to: preMixer, format: format)
+      audioEngine.connect(preMixer, to: timePitch, format: hiResFormat)
+      audioEngine.connect(timePitch, to: audioEngine.mainMixerNode, format: hiResFormat)
       connectedFormat = format
     }
     if !audioEngine.isRunning {
@@ -633,8 +650,19 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   }
 
   private func linearGain(forDb gainDb: Double) -> Float {
-    let clamped = min(max(gainDb, -6.0), 3.0)
+    // Never boost above 0.0 dB (1.0 linear) because neural WAVs are already
+    // mastered to -0.5 dBFS; keeping <= 1.0 prevents harsh DAC peak clipping.
+    let clamped = min(max(gainDb, -6.0), 0.0)
     return Float(pow(10.0, clamped / 20.0))
+  }
+
+  private func updateTimePitch(rate: Float, pitchCents: Float) {
+    timePitch.rate = rate
+    timePitch.pitch = pitchCents
+    // True bypass when pitch is 0 and rate is 1.0x gives narrator & neutral
+    // lines 100% bit-clean PCM audio with zero phase-vocoder coloration.
+    let needsProcessing = abs(pitchCents) >= 1.0 || abs(rate - 1.0) >= 0.005
+    timePitch.bypass = !needsProcessing
   }
 
   private func scheduleClipOnEngine(_ clip: PreparedEngineClip) throws {
@@ -646,9 +674,8 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
 
     playerNode.stop()
     let clampedRate = Float(min(max(clip.rate, 0.5), 2.0))
-    let clampedPitch = Float(min(max(clip.pitchCents, -400.0), 400.0))
-    timePitch.rate = clampedRate
-    timePitch.pitch = clampedPitch
+    let clampedPitch = Float(min(max(clip.pitchCents, -180.0), 180.0))
+    updateTimePitch(rate: clampedRate, pitchCents: clampedPitch)
     playerNode.volume = linearGain(forDb: clip.gainDb)
 
     let hasTrail = clip.trailPauseMs > 0
@@ -1010,7 +1037,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       }
       if let rate = rate {
         let clamped = Float(min(max(rate, 0.5), 2.0))
-        timePitch.rate = clamped
+        updateTimePitch(rate: clamped, pitchCents: timePitch.pitch)
         activeEngineRate = Double(clamped)
       }
       if !audioEngine.isRunning {
@@ -1059,7 +1086,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   private func applyRate(_ rate: Double) {
     let clamped = Float(min(max(rate, 0.5), 2.0))
     if engineModeActive {
-      timePitch.rate = clamped
+      updateTimePitch(rate: clamped, pitchCents: timePitch.pitch)
       activeEngineRate = Double(clamped)
       syncNowPlayingMetrics(
         isPlaying: playerNode.isPlaying,

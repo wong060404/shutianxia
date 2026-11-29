@@ -119,6 +119,7 @@ class AudioPlayerController extends ChangeNotifier {
   int _playGeneration = 0;
   int _remainingChaptersForSleep = 0;
   bool _isPrefetchPumpRunning = false;
+  bool _prefetchRestartRequested = false;
   bool _isBusyAttributing = false;
   bool _disposed = false;
 
@@ -1069,7 +1070,11 @@ class AudioPlayerController extends ChangeNotifier {
   /// Single rolling background look-ahead pump keeping up to 6 upcoming
   /// segments (plus the next chapter's opening 2 segments) pre-synthesized.
   Future<void> _pumpPrefetchQueue(int generation) async {
-    if (_isPrefetchPumpRunning || _cache == null) {
+    if (_cache == null) {
+      return;
+    }
+    if (_isPrefetchPumpRunning) {
+      _prefetchRestartRequested = true;
       return;
     }
     final engineType = resolveEffectiveEngine();
@@ -1078,6 +1083,7 @@ class AudioPlayerController extends ChangeNotifier {
     }
 
     _isPrefetchPumpRunning = true;
+    _prefetchRestartRequested = false;
     try {
       const lookAheadCount = 6;
       while (!_disposed &&
@@ -1198,6 +1204,12 @@ class AudioPlayerController extends ChangeNotifier {
       }
     } finally {
       _isPrefetchPumpRunning = false;
+      if (_prefetchRestartRequested &&
+          !_disposed &&
+          (_state.isPlaying || _state.isPreparing)) {
+        _prefetchRestartRequested = false;
+        unawaited(_pumpPrefetchQueue(_playGeneration));
+      }
     }
   }
 

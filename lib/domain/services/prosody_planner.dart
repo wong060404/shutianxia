@@ -14,8 +14,8 @@ import '../models/audio_models.dart';
 class ProsodyPlanner {
   const ProsodyPlanner._();
 
-  static const double _singleSpeakerPitchCapCents = 400.0;
-  static const double _multiSpeakerPitchCapCents = 100.0;
+  static const double _singleSpeakerPitchCapCents = 180.0;
+  static const double _multiSpeakerPitchCapCents = 90.0;
   static const int _speakerSwitchBreathMs = 120;
   static const int _paragraphPauseMs = 650;
   static const int _chapterTitlePauseMs = 1000;
@@ -76,7 +76,9 @@ class ProsodyPlanner {
         ? segment.intensity.clamp(0.0, 1.0)
         : 0.0;
 
-    // 1. Base emotion table (radio-drama expressive defaults).
+    // 1. Base emotion table tuned for crystal-clear speech without formant
+    //    distortion or DAC clipping (all gainDb <= 0.0 dB; narration sits at
+    //    -1.0 dB so angry/excited dialogue punches cleanly at 0.0 dB).
     final base = _emotionBase(emotion);
     final emotionScale = emotion == SpeechEmotion.neutral
         ? 0.0
@@ -84,35 +86,42 @@ class ProsodyPlanner {
 
     var rateMul = 1.0 + (base.rateMul - 1.0) * emotionScale;
     var pitchCents = base.pitchCents * emotionScale;
-    var gainDb = base.gainDb * emotionScale;
+    var gainDb = emotion == SpeechEmotion.neutral
+        ? base.gainDb
+        : (-1.0 + (base.gainDb - (-1.0)) * emotionScale);
     var trailPauseMs = base.trailPauseMs;
     final silenceScale = base.silenceScale;
 
     // 2. Role differentiation & VoiceRole speed/pitch support.
-    rateMul *= role.speed.clamp(0.75, 1.35);
-    if (role.pitch > 0 && (role.pitch - 1.0).abs() > 0.001) {
-      final rolePitchCents = 1200.0 * (math.log(role.pitch) / math.ln2);
-      pitchCents += isMultiSpeakerModel
-          ? rolePitchCents * 0.25
-          : rolePitchCents * 0.65;
+    // Keep narrator at 0 cents & 1.0x default so AVAudioUnitTimePitch can
+    // stay 100% bypassed on standard-speed narration for studio clarity.
+    if (segment.isDialogue) {
+      rateMul *= role.speed.clamp(0.80, 1.25);
+      if (role.pitch > 0 && (role.pitch - 1.0).abs() > 0.001) {
+        final rolePitchCents = 1200.0 * (math.log(role.pitch) / math.ln2);
+        pitchCents += isMultiSpeakerModel
+            ? rolePitchCents * 0.18
+            : rolePitchCents * 0.30;
+      }
+    } else if ((role.speed - 1.0).abs() > 0.001) {
+      rateMul *= role.speed.clamp(0.85, 1.20);
     }
 
     if (!isMultiSpeakerModel && segment.isDialogue) {
       final roleHint = '${role.name} ${role.tone} ${role.providerVoiceId ?? ''}'
           .toLowerCase();
       if (_containsAny(roleHint, _childKeywords)) {
-        pitchCents += 400.0;
-        rateMul *= 1.08;
+        pitchCents += 155.0;
+        rateMul *= 1.07;
       } else if (_containsAny(roleHint, _elderKeywords)) {
-        pitchCents -= 150.0;
+        pitchCents -= 110.0;
         rateMul *= 0.92;
       } else if (role.gender == VoiceGender.male) {
-        pitchCents -= 250.0;
+        pitchCents -= 85.0;
       } else if (role.gender == VoiceGender.female) {
-        pitchCents += 250.0;
+        pitchCents += 110.0;
       } else {
-        // Unspecified dialogue character still contrasts gently above narrator.
-        pitchCents += 140.0;
+        pitchCents += 70.0;
       }
     }
 
@@ -140,11 +149,11 @@ class ProsodyPlanner {
     }
 
     return ProsodyProfile(
-      rateMul: rateMul.clamp(0.72, 1.38),
+      rateMul: rateMul.clamp(0.75, 1.32),
       pitchCents: pitchCents,
       leadPauseMs: leadPauseMs,
       trailPauseMs: trailPauseMs,
-      gainDb: gainDb.clamp(-5.0, 2.5),
+      gainDb: gainDb.clamp(-5.5, 0.0),
       silenceScale: silenceScale,
       emotion: emotion,
       intensity: intensity,
@@ -223,73 +232,73 @@ class ProsodyPlanner {
   static _EmotionPreset _emotionBase(SpeechEmotion emotion) {
     return switch (emotion) {
       SpeechEmotion.angry => const _EmotionPreset(
-        rateMul: 1.12,
-        pitchCents: 120.0,
+        rateMul: 1.11,
+        pitchCents: 55.0,
         trailPauseMs: 180,
-        gainDb: 1.5,
+        gainDb: 0.0,
         silenceScale: 0.10,
       ),
       SpeechEmotion.surprised => const _EmotionPreset(
-        rateMul: 1.08,
-        pitchCents: 180.0,
+        rateMul: 1.07,
+        pitchCents: 85.0,
         trailPauseMs: 220,
-        gainDb: 1.0,
+        gainDb: -0.2,
         silenceScale: 0.12,
       ),
       SpeechEmotion.excited => const _EmotionPreset(
         rateMul: 1.08,
-        pitchCents: 150.0,
+        pitchCents: 70.0,
         trailPauseMs: 200,
-        gainDb: 1.2,
+        gainDb: 0.0,
         silenceScale: 0.12,
       ),
       SpeechEmotion.whisper => const _EmotionPreset(
         rateMul: 0.90,
-        pitchCents: -60.0,
+        pitchCents: -35.0,
         trailPauseMs: 260,
-        gainDb: -4.0,
+        gainDb: -5.0,
         silenceScale: 0.24,
       ),
       SpeechEmotion.sad => const _EmotionPreset(
         rateMul: 0.86,
-        pitchCents: -120.0,
+        pitchCents: -70.0,
         trailPauseMs: 420,
-        gainDb: -1.5,
+        gainDb: -2.2,
         silenceScale: 0.28,
       ),
       SpeechEmotion.cold => const _EmotionPreset(
-        rateMul: 0.94,
-        pitchCents: -80.0,
+        rateMul: 0.93,
+        pitchCents: -55.0,
         trailPauseMs: 300,
-        gainDb: -0.5,
+        gainDb: -1.4,
         silenceScale: 0.22,
       ),
       SpeechEmotion.question => const _EmotionPreset(
         rateMul: 1.00,
-        pitchCents: 90.0,
+        pitchCents: 55.0,
         trailPauseMs: 260,
-        gainDb: 0.0,
+        gainDb: -0.8,
         silenceScale: 0.16,
       ),
       SpeechEmotion.laugh => const _EmotionPreset(
         rateMul: 1.06,
-        pitchCents: 140.0,
+        pitchCents: 65.0,
         trailPauseMs: 200,
-        gainDb: 0.5,
+        gainDb: -0.4,
         silenceScale: 0.14,
       ),
       SpeechEmotion.tense => const _EmotionPreset(
-        rateMul: 1.04,
-        pitchCents: 40.0,
+        rateMul: 1.05,
+        pitchCents: 25.0,
         trailPauseMs: 340,
-        gainDb: 0.0,
+        gainDb: -0.8,
         silenceScale: 0.26,
       ),
       SpeechEmotion.neutral => const _EmotionPreset(
         rateMul: 1.00,
         pitchCents: 0.0,
         trailPauseMs: 220,
-        gainDb: 0.0,
+        gainDb: -1.0,
         silenceScale: 0.15,
       ),
     };

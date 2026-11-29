@@ -95,10 +95,25 @@ void main() {
         final question = planFor(SpeechEmotion.question);
         final cold = planFor(SpeechEmotion.cold);
         final laugh = planFor(SpeechEmotion.laugh);
+        final neutralNarration = ProsodyPlanner.plan(
+          segment: const SpeechSegment(
+            segmentIndex: 0,
+            startCharOffset: 0,
+            endCharOffset: 5,
+            speakerRoleId: 'narrator',
+            isDialogue: false,
+            text: '天色已晚。',
+          ),
+          role: narrator,
+          dramaMode: true,
+        );
 
+        expect(neutralNarration.pitchCents, 0.0);
+        expect(neutralNarration.rateMul, 1.0);
         expect(angry.rateMul, greaterThan(1.08));
         expect(angry.pitchCents, greaterThan(0));
-        expect(angry.gainDb, greaterThan(1.0));
+        expect(angry.gainDb, greaterThan(neutralNarration.gainDb));
+        expect(angry.gainDb, lessThanOrEqualTo(0.0));
         expect(angry.silenceScale, lessThan(0.15));
 
         expect(sad.rateMul, lessThan(0.90));
@@ -107,16 +122,16 @@ void main() {
         expect(sad.silenceScale, greaterThan(0.24));
 
         expect(whisper.rateMul, lessThan(0.95));
-        expect(whisper.gainDb, lessThanOrEqualTo(-3.5));
+        expect(whisper.gainDb, lessThanOrEqualTo(-4.0));
 
-        expect(question.pitchCents, greaterThan(50));
-        expect(cold.pitchCents, lessThan(-50));
+        expect(question.pitchCents, greaterThan(35));
+        expect(cold.pitchCents, lessThan(-35));
         expect(laugh.rateMul, greaterThan(1.03));
-        expect(laugh.pitchCents, greaterThan(50));
+        expect(laugh.pitchCents, greaterThan(40));
       },
     );
 
-    test('differentiates character pitch on single-speaker models within ±400 cents cap and caps multi-speaker models at ±100 cents', () {
+    test('differentiates character pitch on single-speaker models within ±180 cents cap and caps multi-speaker models at ±90 cents', () {
       const baseSeg = SpeechSegment(
         segmentIndex: 1,
         startCharOffset: 10,
@@ -155,14 +170,14 @@ void main() {
         isMultiSpeakerModel: false,
       );
 
-      expect(maleSingle.pitchCents, lessThan(-200));
-      expect(femaleSingle.pitchCents, greaterThan(200));
-      expect(elderSingle.pitchCents, lessThan(-100));
+      expect(maleSingle.pitchCents, lessThan(-60));
+      expect(femaleSingle.pitchCents, greaterThan(80));
+      expect(elderSingle.pitchCents, lessThan(-80));
       expect(elderSingle.rateMul, lessThan(0.95));
-      expect(childSingle.pitchCents, lessThanOrEqualTo(400.0));
-      expect(childSingle.pitchCents, greaterThan(300.0));
+      expect(childSingle.pitchCents, lessThanOrEqualTo(180.0));
+      expect(childSingle.pitchCents, greaterThan(140.0));
 
-      // Multi-speaker model (Kokoro) caps pitch shift tightly at ±100c.
+      // Multi-speaker model (Kokoro) caps pitch shift tightly at ±90c.
       final surprisedMulti = ProsodyPlanner.plan(
         segment: baseSeg.copyWith(
           emotion: SpeechEmotion.surprised,
@@ -172,7 +187,7 @@ void main() {
         dramaMode: true,
         isMultiSpeakerModel: true,
       );
-      expect(surprisedMulti.pitchCents, lessThanOrEqualTo(100.0));
+      expect(surprisedMulti.pitchCents, lessThanOrEqualTo(90.0));
       expect(surprisedMulti.pitchCents, greaterThan(0.0));
     });
 
