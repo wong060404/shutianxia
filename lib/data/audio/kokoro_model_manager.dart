@@ -189,6 +189,127 @@ class KokoroModelManager {
     _cancelRequested = true;
   }
 
+  /// Streams a `.tar.bz2` model archive over HTTPS, validates entries against
+  /// Zip-Slip traversal in an Isolate, extracts atomically into [targetDir],
+  /// and excludes the destination from iOS iCloud backup.
+  static Future<void> downloadAndExtractTarBz2({
+    required Uri downloadUri,
+    required http.Client httpClient,
+    required Directory ttsModelsDir,
+    required String folderName,
+    required int expectedBytes,
+    required BackupExclusionControl? backupControl,
+    required bool Function() isCancelled,
+    required void Function(int receivedBytes, int totalBytes, double ratio)
+    onDownloading,
+    required void Function(int receivedBytes, int totalBytes) onExtracting,
+  }) async {
+    if (downloadUri.scheme.toLowerCase() != 'https') {
+      throw const FormatException('模型下載網址必須為安全的 HTTPS 連線。');
+    }
+
+    await ttsModelsDir.create(recursive: true);
+    await backupControl?.setExcludedFromBackup(
+      ttsModelsDir.path,
+      excluded: true,
+    );
+
+    final archiveTemp = File(
+      p.join(ttsModelsDir.path, '$folderName.tar.bz2.tmp'),
+    );
+    final stagingDir = Directory(
+      p.join(ttsModelsDir.path, '$folderName.staging'),
+    );
+    final targetDir = Directory(p.join(ttsModelsDir.path, folderName));
+
+    IOSink? sink;
+    try {
+      if (await archiveTemp.exists()) {
+        await archiveTemp.delete();
+      }
+      if (await stagingDir.exists()) {
+        await stagingDir.delete(recursive: true);
+      }
+
+      final request = http.Request('GET', downloadUri);
+      final response = await httpClient.send(request);
+      if (response.statusCode != 200) {
+        throw HttpException('HTTP ${response.statusCode}', uri: downloadUri);
+      }
+
+      final totalBytes = response.contentLength ?? expectedBytes;
+      var received = 0;
+      sink = archiveTemp.openWrite();
+
+      onDownloading(0, totalBytes, 0.0);
+
+      var lastReported = DateTime.fromMillisecondsSinceEpoch(0);
+      await for (final chunk in response.stream) {
+        if (isCancelled()) {
+          throw StateError('使用者已取消下載。');
+        }
+        sink.add(chunk);
+        received += chunk.length;
+        final now = DateTime.now();
+        if (now.difference(lastReported).inMilliseconds >= 120) {
+          lastReported = now;
+          final ratio = totalBytes > 0
+              ? (received / totalBytes).clamp(0.0, 0.92)
+              : 0.25;
+          onDownloading(received, totalBytes, ratio);
+        }
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+
+      onExtracting(received, totalBytes);
+
+      final archivePath = archiveTemp.path;
+      final stagingPath = stagingDir.path;
+      await Isolate.run(() {
+        extractTarBz2Safely(archivePath: archivePath, targetDir: stagingPath);
+      });
+
+      if (await targetDir.exists()) {
+        await targetDir.delete(recursive: true);
+      }
+
+      // Flatten top-level archive folder if everything landed in one subfolder.
+      final children = await stagingDir.list(followLinks: false).toList();
+      if (children.length == 1 && children.first is Directory) {
+        await (children.first as Directory).rename(targetDir.path);
+        if (await stagingDir.exists()) {
+          await stagingDir.delete(recursive: true);
+        }
+      } else {
+        await stagingDir.rename(targetDir.path);
+      }
+
+      await backupControl?.setExcludedFromBackup(
+        targetDir.path,
+        excluded: true,
+      );
+
+      if (await archiveTemp.exists()) {
+        await archiveTemp.delete();
+      }
+    } catch (_) {
+      try {
+        await sink?.close();
+      } catch (_) {}
+      try {
+        if (await archiveTemp.exists()) {
+          await archiveTemp.delete();
+        }
+        if (await stagingDir.exists()) {
+          await stagingDir.delete(recursive: true);
+        }
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
   /// Streams the official Kokoro `.tar.bz2` bundle over HTTPS, verifies archive
   /// entries against Zip-Slip path traversal, extracts inside an Isolate, and
   /// excludes the resulting directory from iOS iCloud backup.
@@ -205,114 +326,36 @@ class KokoroModelManager {
       return status;
     }
 
-    await _paths.ttsModelsDir.create(recursive: true);
-    await _backupControl?.setExcludedFromBackup(
-      _paths.ttsModelsDir.path,
-      excluded: true,
-    );
-
-    final archiveTemp = File(
-      p.join(_paths.ttsModelsDir.path, '$modelFolderName.tar.bz2.tmp'),
-    );
-    final stagingDir = Directory(
-      p.join(_paths.ttsModelsDir.path, '$modelFolderName.staging'),
-    );
-
-    IOSink? sink;
     try {
-      if (await archiveTemp.exists()) {
-        await archiveTemp.delete();
-      }
-      if (await stagingDir.exists()) {
-        await stagingDir.delete(recursive: true);
-      }
-
-      final request = http.Request('GET', _downloadUri);
-      final response = await _httpClient.send(request);
-      if (response.statusCode != 200) {
-        throw HttpException('HTTP ${response.statusCode}', uri: _downloadUri);
-      }
-
-      final totalBytes =
-          response.contentLength ?? KokoroModelStatus.expectedArchiveBytes;
-      var received = 0;
-      sink = archiveTemp.openWrite();
-
-      onStatus(
-        KokoroModelStatus(
-          state: KokoroInstallState.downloading,
-          progress: 0.0,
-          downloadedBytes: 0,
-          totalBytes: totalBytes,
-        ),
-      );
-
-      var lastReported = DateTime.fromMillisecondsSinceEpoch(0);
-      await for (final chunk in response.stream) {
-        if (_cancelRequested) {
-          throw StateError('使用者已取消下載。');
-        }
-        sink.add(chunk);
-        received += chunk.length;
-        final now = DateTime.now();
-        if (now.difference(lastReported).inMilliseconds >= 120) {
-          lastReported = now;
-          final ratio = totalBytes > 0
-              ? (received / totalBytes).clamp(0.0, 0.92)
-              : 0.25;
+      await downloadAndExtractTarBz2(
+        downloadUri: _downloadUri,
+        httpClient: _httpClient,
+        ttsModelsDir: _paths.ttsModelsDir,
+        folderName: modelFolderName,
+        expectedBytes: KokoroModelStatus.expectedArchiveBytes,
+        backupControl: _backupControl,
+        isCancelled: () => _cancelRequested,
+        onDownloading: (received, total, ratio) {
           onStatus(
             KokoroModelStatus(
               state: KokoroInstallState.downloading,
               progress: ratio,
               downloadedBytes: received,
-              totalBytes: totalBytes,
+              totalBytes: total,
             ),
           );
-        }
-      }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-
-      onStatus(
-        KokoroModelStatus(
-          state: KokoroInstallState.extracting,
-          progress: 0.94,
-          downloadedBytes: received,
-          totalBytes: totalBytes,
-        ),
+        },
+        onExtracting: (received, total) {
+          onStatus(
+            KokoroModelStatus(
+              state: KokoroInstallState.extracting,
+              progress: 0.94,
+              downloadedBytes: received,
+              totalBytes: total,
+            ),
+          );
+        },
       );
-
-      final archivePath = archiveTemp.path;
-      final stagingPath = stagingDir.path;
-      await Isolate.run(() {
-        extractTarBz2Safely(archivePath: archivePath, targetDir: stagingPath);
-      });
-
-      final targetDir = modelDirectory;
-      if (await targetDir.exists()) {
-        await targetDir.delete(recursive: true);
-      }
-
-      // Flatten top-level archive folder if everything landed in one subfolder.
-      final children = await stagingDir.list(followLinks: false).toList();
-      if (children.length == 1 && children.first is Directory) {
-        await (children.first as Directory).rename(targetDir.path);
-        if (await stagingDir.exists()) {
-          await stagingDir.delete(recursive: true);
-        }
-      } else {
-        await stagingDir.rename(targetDir.path);
-      }
-
-      await _backupControl?.setExcludedFromBackup(
-        targetDir.path,
-        excluded: true,
-      );
-
-      if (await archiveTemp.exists()) {
-        await archiveTemp.delete();
-      }
 
       final finalStatus = await checkStatus();
       if (!finalStatus.isInstalled) {
@@ -326,18 +369,6 @@ class KokoroModelManager {
       onStatus(finalStatus);
       return finalStatus;
     } catch (e) {
-      try {
-        await sink?.close();
-      } catch (_) {}
-      try {
-        if (await archiveTemp.exists()) {
-          await archiveTemp.delete();
-        }
-        if (await stagingDir.exists()) {
-          await stagingDir.delete(recursive: true);
-        }
-      } catch (_) {}
-
       final msg = _cancelRequested ? '已取消下載離線語音包。' : '語音包下載或安裝失敗：$e';
       final errStatus = KokoroModelStatus(
         state: _cancelRequested

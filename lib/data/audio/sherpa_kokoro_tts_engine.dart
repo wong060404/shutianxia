@@ -8,38 +8,70 @@ import '../../domain/models/audio_models.dart';
 import '../../domain/services/audiobook_interfaces.dart';
 import '../../domain/services/chinese_script_converter.dart';
 import '../../domain/services/voice_preset_catalog.dart';
+import 'cantonese_model_manager.dart';
 import 'kokoro_model_manager.dart';
 
-/// Offline neural [MultiRoleTtsEngine] running `sherpa_onnx` + Kokoro-82M int8
-/// inside a dedicated background [Isolate] so UI animations never stutter.
+/// Offline neural [MultiRoleTtsEngine] running `sherpa_onnx` inside a dedicated
+/// background [Isolate], supporting both Mandarin (Kokoro-82M int8) and
+/// Cantonese (Xiaomai VITS) offline neural packs independently of OS language.
 class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
-  SherpaKokoroTtsEngine({required this._modelManager});
+  SherpaKokoroTtsEngine({
+    required this._modelManager,
+    CantoneseModelManager? cantoneseModelManager,
+  }) : _cantoneseManager = cantoneseModelManager;
 
   @override
-  String get engineId => 'local_kokoro_v1_1';
+  String get engineId => _speechLanguage == AudioSpeechLanguage.cantonese
+      ? 'local_cantonese_vits_v1'
+      : 'local_kokoro_v1_1';
 
   final KokoroModelManager _modelManager;
+  final CantoneseModelManager? _cantoneseManager;
 
+  AudioSpeechLanguage _speechLanguage = AudioSpeechLanguage.mandarin;
   Isolate? _workerIsolate;
   SendPort? _workerSendPort;
   ReceivePort? _exitPort;
-  String? _loadedRootDir;
+  String? _loadedModelKey;
   Future<void>? _startingFuture;
 
-  Future<SendPort> _ensureWorker() async {
-    final status = await _modelManager.checkStatus();
-    if (!status.isInstalled || status.paths == null) {
-      throw StateError('請先於設定中下載離線 AI 語音包（Kokoro）後再切換此引擎。');
-    }
-    final paths = status.paths!;
+  void configureLanguage(AudioSpeechLanguage language) {
+    _speechLanguage = language;
+  }
 
-    if (_workerSendPort != null && _loadedRootDir == paths.rootDir) {
+  Future<SendPort> _ensureWorker(AudioSpeechLanguage language) async {
+    late final _WorkerInitPayload payload;
+    late final String desiredKey;
+
+    if (language == AudioSpeechLanguage.cantonese) {
+      final cantoneseManager = _cantoneseManager;
+      if (cantoneseManager == null) {
+        throw StateError('離線廣東話 AI 語音引擎尚未配置。');
+      }
+      final status = await cantoneseManager.checkStatus();
+      if (!status.isInstalled || status.paths == null) {
+        throw StateError('請先於設定中下載離線廣東話 AI 語音包後再切換此引擎。');
+      }
+      final paths = status.paths!;
+      desiredKey = 'cantonese:${paths.rootDir}';
+      payload = _WorkerInitPayload.cantonese(paths);
+    } else {
+      final status = await _modelManager.checkStatus();
+      if (!status.isInstalled || status.paths == null) {
+        throw StateError('請先於設定中下載離線普通話 AI 語音包（Kokoro）後再切換此引擎。');
+      }
+      final paths = status.paths!;
+      desiredKey = 'mandarin:${paths.rootDir}';
+      payload = _WorkerInitPayload.kokoro(paths);
+    }
+
+    if (_workerSendPort != null && _loadedModelKey == desiredKey) {
       return _workerSendPort!;
     }
 
     if (_startingFuture != null) {
       await _startingFuture;
-      if (_workerSendPort != null && _loadedRootDir == paths.rootDir) {
+      if (_workerSendPort != null && _loadedModelKey == desiredKey) {
         return _workerSendPort!;
       }
     }
@@ -53,22 +85,22 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       _exitPort = ReceivePort();
       _exitPort!.listen((_) {
         _workerSendPort = null;
-        _loadedRootDir = null;
+        _loadedModelKey = null;
       });
       _workerIsolate = await Isolate.spawn<_KokoroWorkerInit>(
         _kokoroWorkerEntry,
-        _KokoroWorkerInit(replyPort: readyPort.sendPort, paths: paths),
+        _KokoroWorkerInit(replyPort: readyPort.sendPort, payload: payload),
         onExit: _exitPort!.sendPort,
       );
       final first = await readyPort.first;
       readyPort.close();
       if (first is SendPort) {
         _workerSendPort = first;
-        _loadedRootDir = paths.rootDir;
+        _loadedModelKey = desiredKey;
         completer.complete();
         return first;
       }
-      throw StateError('Kokoro 語音引擎初始化失敗：$first');
+      throw StateError('離線 AI 語音引擎初始化失敗：$first');
     } catch (e) {
       completer.completeError(e);
       rethrow;
@@ -84,21 +116,26 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
     String? emotionTag,
     double playbackRate = 1.0,
   }) async {
-    // Kokoro's Chinese lexicon expects Simplified characters; convert
-    // ephemerally for synthesis without mutating the user's book text.
-    final normalizedText = ChineseScriptConverter.toSimplified(text).trim();
+    final language = _speechLanguage;
+    // Kokoro Mandarin lexicon expects Simplified characters, whereas the
+    // Cantonese VITS lexicon matches Traditional/Simplified & keeps HK tones.
+    final normalizedText = language == AudioSpeechLanguage.cantonese
+        ? text.trim()
+        : ChineseScriptConverter.toSimplified(text).trim();
     if (normalizedText.isEmpty) {
       throw const FormatException('空白語音段落');
     }
 
     final preset = VoicePresetCatalog.resolveForRole(role);
-    final sendPort = await _ensureWorker();
+    final sendPort = await _ensureWorker(language);
     final responsePort = ReceivePort();
     sendPort.send(
       _KokoroSynthRequest(
         replyPort: responsePort.sendPort,
         text: normalizedText,
-        sid: preset.kokoroSpeakerId,
+        sid: language == AudioSpeechLanguage.cantonese
+            ? 0
+            : preset.kokoroSpeakerId,
         speed: (playbackRate * role.speed).clamp(0.5, 2.0),
       ),
     );
@@ -118,7 +155,7 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
   Future<void> dispose() async {
     final port = _workerSendPort;
     _workerSendPort = null;
-    _loadedRootDir = null;
+    _loadedModelKey = null;
     if (port != null) {
       try {
         port.send(null);
@@ -181,11 +218,20 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
   }
 }
 
+class _WorkerInitPayload {
+  const _WorkerInitPayload.kokoro(this.kokoroPaths) : cantonesePaths = null;
+
+  const _WorkerInitPayload.cantonese(this.cantonesePaths) : kokoroPaths = null;
+
+  final KokoroModelPaths? kokoroPaths;
+  final CantoneseModelPaths? cantonesePaths;
+}
+
 class _KokoroWorkerInit {
-  const _KokoroWorkerInit({required this.replyPort, required this.paths});
+  const _KokoroWorkerInit({required this.replyPort, required this.payload});
 
   final SendPort replyPort;
-  final KokoroModelPaths paths;
+  final _WorkerInitPayload payload;
 }
 
 class _KokoroSynthRequest {
@@ -213,22 +259,46 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
   sherpa.OfflineTts? tts;
   try {
     sherpa.initBindings();
-    final config = sherpa.OfflineTtsConfig(
-      model: sherpa.OfflineTtsModelConfig(
-        kokoro: sherpa.OfflineTtsKokoroModelConfig(
-          model: init.paths.modelPath,
-          voices: init.paths.voicesPath,
-          tokens: init.paths.tokensPath,
-          lexicon: init.paths.lexiconPaths,
-          lengthScale: 1.0,
+    final cantonese = init.payload.cantonesePaths;
+    final kokoro = init.payload.kokoroPaths;
+    final sherpa.OfflineTtsConfig config;
+    if (cantonese != null) {
+      config = sherpa.OfflineTtsConfig(
+        model: sherpa.OfflineTtsModelConfig(
+          vits: sherpa.OfflineTtsVitsModelConfig(
+            model: cantonese.modelPath,
+            lexicon: cantonese.lexiconPath,
+            tokens: cantonese.tokensPath,
+            lengthScale: 1.0,
+          ),
+          numThreads: 2,
+          debug: false,
+          provider: 'cpu',
         ),
-        numThreads: 2,
-        debug: false,
-        provider: 'cpu',
-      ),
-      maxNumSentences: 1,
-      silenceScale: 0.2,
-    );
+        ruleFsts: cantonese.ruleFstsPath,
+        maxNumSentences: 1,
+        silenceScale: 0.2,
+      );
+    } else if (kokoro != null) {
+      config = sherpa.OfflineTtsConfig(
+        model: sherpa.OfflineTtsModelConfig(
+          kokoro: sherpa.OfflineTtsKokoroModelConfig(
+            model: kokoro.modelPath,
+            voices: kokoro.voicesPath,
+            tokens: kokoro.tokensPath,
+            lexicon: kokoro.lexiconPaths,
+            lengthScale: 1.0,
+          ),
+          numThreads: 2,
+          debug: false,
+          provider: 'cpu',
+        ),
+        maxNumSentences: 1,
+        silenceScale: 0.2,
+      );
+    } else {
+      throw StateError('Missing offline neural TTS model paths.');
+    }
     tts = sherpa.OfflineTts(config);
   } catch (e) {
     init.replyPort.send(e.toString());

@@ -1481,17 +1481,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioEngineSectionTitle => '選擇語音合成引擎';
 
   @override
-  String get audioEngineIosSystemTitle => 'iOS 系統原生語音（免下載）';
+  String get audioEngineIosSystemTitle => '內建雙語離線引擎（普通話／廣東話·免下載）';
 
   @override
-  String get audioEngineIosSystemDesc => '採用系統內建 Siri / 優化中文語音，即時反應、零額外空間。';
+  String get audioEngineIosSystemDesc =>
+      '內置普通話（zh-CN／zh-TW）與廣東話（zh-HK）雙語語音，獨立運作不受系統語言影響，開啟即聽。';
 
   @override
-  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（Kokoro-82M）';
+  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（普通話／廣東話）';
 
   @override
   String get audioEngineLocalKokoroDesc =>
-      '開源神經網路多角色音色，支援 8 種小說聲線預覽與離線高自然度合成（約 140 MB）。';
+      '支援下載普通話 Kokoro（約 140 MB）及廣東話 VITS（約 103 MB）神經網路語音包，完全於 App 內離線合成。';
 
   @override
   String get audioEngineCloudByokTitle => '雲端自訂 TTS API（BYOK）';
@@ -1501,7 +1502,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '連接您的 OpenAI Audio、SiliconFlow CosyVoice2 或相容 /audio/speech HTTPS 服務。';
 
   @override
-  String get audioKokoroCardTitle => '離線 AI 語音包（Kokoro v1.1）';
+  String get audioKokoroCardTitle => '離線雙語 AI 語音包（普通話 Kokoro ／ 廣東話 VITS）';
 
   @override
   String audioKokoroStatusInstalled(String mb) {
@@ -1509,7 +1510,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get audioKokoroStatusNotInstalled => '尚未下載（約 140 MB，解壓後約 320 MB）';
+  String get audioKokoroStatusNotInstalled => '普通話包（Kokoro v1.1）尚未下載（約 140 MB）';
 
   @override
   String audioKokoroStatusDownloading(int percent) {
@@ -1529,14 +1530,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioKokoroDeleteButton => '移除離線語音包';
 
   @override
-  String get audioSystemVoiceSectionTitle => '系統中文語音選擇';
+  String get audioSystemVoiceSectionTitle => '雙語聲線選擇（內建普通話／廣東話）';
 
   @override
-  String get audioSystemVoiceAuto => '自動選擇最佳系統語音（推薦）';
+  String get audioSystemVoiceAuto => '自動依所選語言匹配內建聲線（推薦）';
 
   @override
   String get audioSystemVoiceHint =>
-      '若希望更自然的音質，可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載 Siri 或增強版中文語音。';
+      'App 已內置普通話及廣東話雙語聲線，不依賴 iOS 系統語言設定，選擇後即時生效。';
 
   @override
   String get audioCloudSectionTitle => '雲端 BYOK 語音設定';
@@ -1574,7 +1575,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioCacheClearedToast => '已清除離線音訊快取';
 
   @override
-  String get audioLanguageSectionTitle => '朗讀語言（普通話／廣東話）';
+  String get audioLanguageSectionTitle => '朗讀語言（內置普通話／廣東話）';
 
   @override
   String get audioLanguageMandarin => '普通話';
@@ -1584,11 +1585,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioLanguageCantoneseKokoroHint =>
-      '離線 Kokoro 模型目前僅支援普通話；切換為廣東話時，系統會自動改用 iOS 原生粵語（zh-HK）朗讀。';
+      '尚未下載離線廣東話 AI 語音包，目前暫以內建廣東話引擎朗讀；可於下方下載約 103 MB 廣東話離線模型。';
 
   @override
   String get audioLanguageHintSystem =>
-      '可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載更多普通話或中文（香港）粵語 Siri 語音。';
+      '無須依賴手機 iOS 系統語言設定，App 內已同時支援普通話（zh-CN／zh-TW）與廣東話（zh-HK）發音。';
+
+  @override
+  String get audioCantonesePackTitle => '廣東話 AI 語音包（VITS Xiaomai）';
+
+  @override
+  String get audioCantonesePackNotInstalled =>
+      '廣東話包（VITS Xiaomai）尚未下載（約 103 MB）';
+
+  @override
+  String get audioMandarinPackTitle => '普通話 AI 語音包（Kokoro v1.1）';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -3067,17 +3078,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get audioEngineSectionTitle => '选择语音合成引擎';
 
   @override
-  String get audioEngineIosSystemTitle => 'iOS 系统原生语音（免下载）';
+  String get audioEngineIosSystemTitle => '内建双语离线引擎（普通话／广东话·免下载）';
 
   @override
-  String get audioEngineIosSystemDesc => '采用系统内置 Siri / 优化中文语音，即时响应、零额外空间。';
+  String get audioEngineIosSystemDesc =>
+      '内置普通话（zh-CN／zh-TW）与广东话（zh-HK）双语语音，独立运作不受系统语言影响，开启即听。';
 
   @override
-  String get audioEngineLocalKokoroTitle => '本地离线 AI 语音（Kokoro-82M）';
+  String get audioEngineLocalKokoroTitle => '本地离线 AI 语音（普通话／广东话）';
 
   @override
   String get audioEngineLocalKokoroDesc =>
-      '开源神经网络多角色音色，支持 8 种小说声线预览与离线高自然度合成（约 140 MB）。';
+      '支持下载普通话 Kokoro（约 140 MB）及广东话 VITS（约 103 MB）神经网络语音包，完全于 App 内离线合成。';
 
   @override
   String get audioEngineCloudByokTitle => '云端自定义 TTS API（BYOK）';
@@ -3087,7 +3099,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '连接您的 OpenAI Audio、SiliconFlow CosyVoice2 或兼容 /audio/speech HTTPS 服务。';
 
   @override
-  String get audioKokoroCardTitle => '离线 AI 语音包（Kokoro v1.1）';
+  String get audioKokoroCardTitle => '离线双语 AI 语音包（普通话 Kokoro ／ 广东话 VITS）';
 
   @override
   String audioKokoroStatusInstalled(String mb) {
@@ -3095,7 +3107,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get audioKokoroStatusNotInstalled => '尚未下载（约 140 MB，解压后约 320 MB）';
+  String get audioKokoroStatusNotInstalled => '普通话包（Kokoro v1.1）尚未下载（约 140 MB）';
 
   @override
   String audioKokoroStatusDownloading(int percent) {
@@ -3115,14 +3127,14 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get audioKokoroDeleteButton => '移除离线语音包';
 
   @override
-  String get audioSystemVoiceSectionTitle => '系统中文语音选择';
+  String get audioSystemVoiceSectionTitle => '双语声线选择（内建普通话／广东话）';
 
   @override
-  String get audioSystemVoiceAuto => '自动选择最佳系统语音（推荐）';
+  String get audioSystemVoiceAuto => '自动依所选语言匹配内建声线（推荐）';
 
   @override
   String get audioSystemVoiceHint =>
-      '若希望更自然的音质，可在 iPhone“设置 → 辅助功能 → 朗读内容 → 声音”下载 Siri 或增强版中文语音。';
+      'App 已内置普通话及广东话双语声线，不依赖 iOS 系统语言设置，选择后即时生效。';
 
   @override
   String get audioCloudSectionTitle => '云端 BYOK 语音设置';
@@ -3160,7 +3172,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get audioCacheClearedToast => '已清除离线音频缓存';
 
   @override
-  String get audioLanguageSectionTitle => '朗读语言（普通话／广东话）';
+  String get audioLanguageSectionTitle => '朗读语言（内置普通话／广东话）';
 
   @override
   String get audioLanguageMandarin => '普通话';
@@ -3170,11 +3182,21 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get audioLanguageCantoneseKokoroHint =>
-      '离线 Kokoro 模型目前仅支持普通话；切换为广东话时，系统会自动改用 iOS 原生粤语（zh-HK）朗读。';
+      '尚未下载离线广东话 AI 语音包，目前暂以内建广东话引擎朗读；可于下方下载约 103 MB 广东话离线模型。';
 
   @override
   String get audioLanguageHintSystem =>
-      '可在 iPhone「设置 → 辅助功能 → 朗读内容 → 声音」下载更多普通话或中文（香港）粤语 Siri 语音。';
+      '无须依赖手机 iOS 系统语言设置，App 内已同时支持普通话（zh-CN／zh-TW）与广东话（zh-HK）发音。';
+
+  @override
+  String get audioCantonesePackTitle => '广东话 AI 语音包（VITS Xiaomai）';
+
+  @override
+  String get audioCantonesePackNotInstalled =>
+      '广东话包（VITS Xiaomai）尚未下载（约 103 MB）';
+
+  @override
+  String get audioMandarinPackTitle => '普通话 AI 语音包（Kokoro v1.1）';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4653,17 +4675,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get audioEngineSectionTitle => '選擇語音合成引擎';
 
   @override
-  String get audioEngineIosSystemTitle => 'iOS 系統原生語音（免下載）';
+  String get audioEngineIosSystemTitle => '內建雙語離線引擎（普通話／廣東話·免下載）';
 
   @override
-  String get audioEngineIosSystemDesc => '採用系統內建 Siri / 優化中文語音，即時反應、零額外空間。';
+  String get audioEngineIosSystemDesc =>
+      '內置普通話（zh-CN／zh-TW）與廣東話（zh-HK）雙語語音，獨立運作不受系統語言影響，開啟即聽。';
 
   @override
-  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（Kokoro-82M）';
+  String get audioEngineLocalKokoroTitle => '本地離線 AI 語音（普通話／廣東話）';
 
   @override
   String get audioEngineLocalKokoroDesc =>
-      '開源神經網路多角色音色，支援 8 種小說聲線預覽與離線高自然度合成（約 140 MB）。';
+      '支援下載普通話 Kokoro（約 140 MB）及廣東話 VITS（約 103 MB）神經網路語音包，完全於 App 內離線合成。';
 
   @override
   String get audioEngineCloudByokTitle => '雲端自訂 TTS API（BYOK）';
@@ -4673,7 +4696,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '連接您的 OpenAI Audio、SiliconFlow CosyVoice2 或相容 /audio/speech HTTPS 服務。';
 
   @override
-  String get audioKokoroCardTitle => '離線 AI 語音包（Kokoro v1.1）';
+  String get audioKokoroCardTitle => '離線雙語 AI 語音包（普通話 Kokoro ／ 廣東話 VITS）';
 
   @override
   String audioKokoroStatusInstalled(String mb) {
@@ -4681,7 +4704,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get audioKokoroStatusNotInstalled => '尚未下載（約 140 MB，解壓後約 320 MB）';
+  String get audioKokoroStatusNotInstalled => '普通話包（Kokoro v1.1）尚未下載（約 140 MB）';
 
   @override
   String audioKokoroStatusDownloading(int percent) {
@@ -4701,14 +4724,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get audioKokoroDeleteButton => '移除離線語音包';
 
   @override
-  String get audioSystemVoiceSectionTitle => '系統中文語音選擇';
+  String get audioSystemVoiceSectionTitle => '雙語聲線選擇（內建普通話／廣東話）';
 
   @override
-  String get audioSystemVoiceAuto => '自動選擇最佳系統語音（推薦）';
+  String get audioSystemVoiceAuto => '自動依所選語言匹配內建聲線（推薦）';
 
   @override
   String get audioSystemVoiceHint =>
-      '若希望更自然的音質，可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載 Siri 或增強版中文語音。';
+      'App 已內置普通話及廣東話雙語聲線，不依賴 iOS 系統語言設定，選擇後即時生效。';
 
   @override
   String get audioCloudSectionTitle => '雲端 BYOK 語音設定';
@@ -4746,7 +4769,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get audioCacheClearedToast => '已清除離線音訊快取';
 
   @override
-  String get audioLanguageSectionTitle => '朗讀語言（普通話／廣東話）';
+  String get audioLanguageSectionTitle => '朗讀語言（內置普通話／廣東話）';
 
   @override
   String get audioLanguageMandarin => '普通話';
@@ -4756,9 +4779,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get audioLanguageCantoneseKokoroHint =>
-      '離線 Kokoro 模型目前僅支援普通話；切換為廣東話時，系統會自動改用 iOS 原生粵語（zh-HK）朗讀。';
+      '尚未下載離線廣東話 AI 語音包，目前暫以內建廣東話引擎朗讀；可於下方下載約 103 MB 廣東話離線模型。';
 
   @override
   String get audioLanguageHintSystem =>
-      '可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載更多普通話或中文（香港）粵語 Siri 語音。';
+      '無須依賴手機 iOS 系統語言設定，App 內已同時支援普通話（zh-CN／zh-TW）與廣東話（zh-HK）發音。';
+
+  @override
+  String get audioCantonesePackTitle => '廣東話 AI 語音包（VITS Xiaomai）';
+
+  @override
+  String get audioCantonesePackNotInstalled =>
+      '廣東話包（VITS Xiaomai）尚未下載（約 103 MB）';
+
+  @override
+  String get audioMandarinPackTitle => '普通話 AI 語音包（Kokoro v1.1）';
 }

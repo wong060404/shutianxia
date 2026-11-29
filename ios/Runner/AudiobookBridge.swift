@@ -250,13 +250,33 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
   // MARK: - iOS System Voices (AVSpeechSynthesizer)
 
   private func listChineseSystemVoices() -> [[String: Any]] {
-    let voices = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+    var byId: [String: AVSpeechSynthesisVoice] = [:]
+    for voice in AVSpeechSynthesisVoice.speechVoices() {
       let lower = voice.language.lowercased()
-      return lower.hasPrefix("zh") || lower.hasPrefix("yue")
+      if lower.hasPrefix("zh") || lower.hasPrefix("yue") {
+        byId[voice.identifier] = voice
+      }
     }
-    let sorted = voices.sorted { lhs, rhs in
+    // Always include built-in compact Mandarin & Cantonese system voices even
+    // when the user's iOS device language hasn't pre-cached optional packs.
+    for langCode in ["zh-CN", "zh-TW", "zh-HK", "yue-HK"] {
+      if let builtin = AVSpeechSynthesisVoice(language: langCode) {
+        byId[builtin.identifier] = builtin
+      }
+    }
+    let sorted = byId.values.sorted { lhs, rhs in
       if lhs.quality != rhs.quality {
         return lhs.quality.rawValue > rhs.quality.rawValue
+      }
+      let lhsCantonese = Self.isCantoneseLocale(lhs.language)
+      let rhsCantonese = Self.isCantoneseLocale(rhs.language)
+      if lhsCantonese != rhsCantonese {
+        return !lhsCantonese
+      }
+      let lhsCn = lhs.language.lowercased().hasPrefix("zh-cn")
+      let rhsCn = rhs.language.lowercased().hasPrefix("zh-cn")
+      if lhsCn != rhsCn {
+        return lhsCn
       }
       return lhs.name < rhs.name
     }
@@ -308,10 +328,11 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
       let lower = $0.language.lowercased()
       return lower.hasPrefix("zh") || lower.hasPrefix("yue")
     }
+    // Strictly isolate dialects so Mandarin and Cantonese never cross-fallback
+    // when the iOS device language differs from the user's chosen speech dialect.
     let dialectVoices = allZhVoices.filter {
       Self.isCantoneseLocale($0.language) == wantCantonese
     }
-    let pool = dialectVoices.isEmpty ? allZhVoices : dialectVoices
     let targetGender: AVSpeechSynthesisVoiceGender?
     if gender == "female" {
       targetGender = .female
@@ -320,7 +341,7 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     } else {
       targetGender = nil
     }
-    let matching = pool.filter { v in
+    let matching = dialectVoices.filter { v in
       if let g = targetGender {
         return v.gender == g
       }
@@ -328,6 +349,19 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     }.sorted { lhs, rhs in
       if lhs.quality != rhs.quality {
         return lhs.quality.rawValue > rhs.quality.rawValue
+      }
+      if !wantCantonese {
+        let lhsCn = lhs.language.lowercased().hasPrefix("zh-cn")
+        let rhsCn = rhs.language.lowercased().hasPrefix("zh-cn")
+        if lhsCn != rhsCn {
+          return lhsCn
+        }
+      } else {
+        let lhsHk = lhs.language.lowercased() == "zh-hk"
+        let rhsHk = rhs.language.lowercased() == "zh-hk"
+        if lhsHk != rhsHk {
+          return lhsHk
+        }
       }
       return lhs.language < rhs.language
     }
@@ -337,10 +371,9 @@ final class AudiobookBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlaye
     if wantCantonese {
       return AVSpeechSynthesisVoice(language: "zh-HK")
         ?? AVSpeechSynthesisVoice(language: "yue-HK")
-        ?? AVSpeechSynthesisVoice(language: "zh-TW")
     }
-    return AVSpeechSynthesisVoice(language: "zh-TW")
-      ?? AVSpeechSynthesisVoice(language: "zh-CN")
+    return AVSpeechSynthesisVoice(language: "zh-CN")
+      ?? AVSpeechSynthesisVoice(language: "zh-TW")
   }
 
   private func mapLogicalRateToAvSpeech(_ logicalRate: Double) -> Float {

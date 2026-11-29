@@ -196,6 +196,7 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
     final audioController = context.watch<AudioPlayerController>();
     final settings = settingsController.settings;
     final kokoroStatus = audioController.kokoroStatus;
+    final cantoneseStatus = audioController.cantoneseStatus;
     final cacheMb = (audioController.cacheBytes / (1024 * 1024))
         .toStringAsFixed(1);
 
@@ -252,7 +253,8 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
                   ),
                   if (settings.audioSpeechLanguage ==
                           AudioSpeechLanguage.cantonese &&
-                      settings.audioTtsEngine == TtsEngineType.localKokoro) ...[
+                      settings.audioTtsEngine == TtsEngineType.localKokoro &&
+                      !cantoneseStatus.isInstalled) ...[
                     const SizedBox(height: 12),
                     StateBanner(message: l10n.audioLanguageCantoneseKokoroHint),
                   ],
@@ -302,11 +304,28 @@ class _AudioSettingsScreenState extends State<AudioSettingsScreen> {
           const SizedBox(height: 20),
           _SectionTitle(title: l10n.audioKokoroCardTitle),
           const SizedBox(height: 8),
-          _KokoroPackCard(
-            status: kokoroStatus,
+          _OfflinePackCard(
+            title: l10n.audioMandarinPackTitle,
+            installState: kokoroStatus.state,
+            progress: kokoroStatus.progress,
+            totalBytes: kokoroStatus.totalBytes,
+            notInstalledText: l10n.audioKokoroStatusNotInstalled,
+            errorMessage: kokoroStatus.errorMessage,
             onDownload: () => audioController.downloadKokoroModel(),
             onCancel: () => audioController.cancelKokoroDownload(),
             onDelete: () => audioController.deleteKokoroModel(),
+          ),
+          const SizedBox(height: 10),
+          _OfflinePackCard(
+            title: l10n.audioCantonesePackTitle,
+            installState: cantoneseStatus.state,
+            progress: cantoneseStatus.progress,
+            totalBytes: cantoneseStatus.totalBytes,
+            notInstalledText: l10n.audioCantonesePackNotInstalled,
+            errorMessage: cantoneseStatus.errorMessage,
+            onDownload: () => audioController.downloadCantoneseModel(),
+            onCancel: () => audioController.cancelCantoneseDownload(),
+            onDelete: () => audioController.deleteCantoneseModel(),
           ),
           const SizedBox(height: 12),
           Card(
@@ -615,15 +634,25 @@ class _EngineOptionTile extends StatelessWidget {
   }
 }
 
-class _KokoroPackCard extends StatelessWidget {
-  const _KokoroPackCard({
-    required this.status,
+class _OfflinePackCard extends StatelessWidget {
+  const _OfflinePackCard({
+    required this.title,
+    required this.installState,
+    required this.progress,
+    required this.totalBytes,
+    required this.notInstalledText,
+    required this.errorMessage,
     required this.onDownload,
     required this.onCancel,
     required this.onDelete,
   });
 
-  final KokoroModelStatus status;
+  final String title;
+  final KokoroInstallState installState;
+  final double progress;
+  final int totalBytes;
+  final String notInstalledText;
+  final String? errorMessage;
   final VoidCallback onDownload;
   final VoidCallback onCancel;
   final VoidCallback onDelete;
@@ -633,19 +662,22 @@ class _KokoroPackCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final installedMb = (status.totalBytes / (1024 * 1024)).toStringAsFixed(0);
+    final installedMb = (totalBytes / (1024 * 1024)).toStringAsFixed(0);
+    final isInstalled = installState == KokoroInstallState.installed;
+    final isBusy =
+        installState == KokoroInstallState.downloading ||
+        installState == KokoroInstallState.extracting;
 
-    final statusText = switch (status.state) {
+    final statusText = switch (installState) {
       KokoroInstallState.installed => l10n.audioKokoroStatusInstalled(
         installedMb,
       ),
       KokoroInstallState.downloading => l10n.audioKokoroStatusDownloading(
-        (status.progress * 100).round().clamp(0, 100),
+        (progress * 100).round().clamp(0, 100),
       ),
       KokoroInstallState.extracting => l10n.audioKokoroStatusExtracting,
-      KokoroInstallState.error =>
-        status.errorMessage ?? l10n.audioKokoroStatusNotInstalled,
-      KokoroInstallState.notInstalled => l10n.audioKokoroStatusNotInstalled,
+      KokoroInstallState.error => errorMessage ?? notInstalledText,
+      KokoroInstallState.notInstalled => notInstalledText,
     };
 
     return Card(
@@ -654,29 +686,31 @@ class _KokoroPackCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Icon(
-                  status.isInstalled
+                  isInstalled
                       ? Icons.check_circle_outline_rounded
                       : Icons.download_for_offline_outlined,
-                  color: status.isInstalled ? scheme.primary : scheme.secondary,
+                  color: isInstalled ? scheme.primary : scheme.secondary,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    statusText,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  child: Text(statusText, style: theme.textTheme.bodyMedium),
                 ),
               ],
             ),
-            if (status.state == KokoroInstallState.downloading) ...[
+            if (installState == KokoroInstallState.downloading) ...[
               const SizedBox(height: 10),
-              LinearProgressIndicator(value: status.progress.clamp(0.0, 1.0)),
-            ] else if (status.state == KokoroInstallState.extracting) ...[
+              LinearProgressIndicator(value: progress.clamp(0.0, 1.0)),
+            ] else if (installState == KokoroInstallState.extracting) ...[
               const SizedBox(height: 10),
               const LinearProgressIndicator(),
             ],
@@ -685,13 +719,13 @@ class _KokoroPackCard extends StatelessWidget {
               spacing: 10,
               runSpacing: 8,
               children: [
-                if (status.isBusy)
+                if (isBusy)
                   OutlinedButton.icon(
                     onPressed: onCancel,
                     icon: const Icon(Icons.close_rounded),
                     label: Text(l10n.audioKokoroCancelButton),
                   )
-                else if (status.isInstalled)
+                else if (isInstalled)
                   OutlinedButton.icon(
                     onPressed: onDelete,
                     icon: const Icon(Icons.delete_outline_rounded),

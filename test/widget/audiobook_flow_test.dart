@@ -243,6 +243,18 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('广东话 · zh-HK · 增强版'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('广东话 AI 语音包（VITS Xiaomai）'),
+          -250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('广东话 AI 语音包（VITS Xiaomai）'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('普通话 AI 语音包（Kokoro v1.1）'),
+          -250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('普通话 AI 语音包（Kokoro v1.1）'), findsOneWidget);
         expect(layoutErrors, isEmpty);
       } finally {
         FlutterError.onError = oldOnError;

@@ -2,6 +2,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/audio/cantonese_model_manager.dart';
 import '../data/audio/cloud_openai_tts_engine.dart';
 import '../data/audio/disk_audio_cache_store.dart';
 import '../data/audio/kokoro_model_manager.dart';
@@ -81,6 +82,7 @@ class AppContainer {
     VoiceScriptAnalyzer? scriptAnalyzer,
     AudiobookBridgeClient? audioBridge,
     KokoroModelManager? kokoroModelManager,
+    CantoneseModelManager? cantoneseModelManager,
     MultiRoleTtsEngine? kokoroEngine,
     MultiRoleTtsEngine? cloudTtsEngine,
     Duration progressDebounce = const Duration(milliseconds: 500),
@@ -121,9 +123,18 @@ class AppContainer {
     final resolvedKokoroManager =
         kokoroModelManager ??
         KokoroModelManager(paths: paths, backupControl: effectiveBackupControl);
+    final resolvedCantoneseManager =
+        cantoneseModelManager ??
+        CantoneseModelManager(
+          paths: paths,
+          backupControl: effectiveBackupControl,
+        );
     final resolvedKokoroEngine =
         kokoroEngine ??
-        SherpaKokoroTtsEngine(modelManager: resolvedKokoroManager);
+        SherpaKokoroTtsEngine(
+          modelManager: resolvedKokoroManager,
+          cantoneseModelManager: resolvedCantoneseManager,
+        );
     final resolvedCloudEngine = cloudTtsEngine ?? CloudOpenAiTtsEngine();
 
     final localeController = LocaleController(preferences: preferences);
@@ -173,6 +184,7 @@ class AppContainer {
       bridge: audioBridge ?? MethodChannelAudiobookBridge(),
       cacheStore: audioCacheStore,
       kokoroModelManager: resolvedKokoroManager,
+      cantoneseModelManager: resolvedCantoneseManager,
       kokoroEngine: resolvedKokoroEngine,
       cloudEngine: resolvedCloudEngine,
       aiStructurer: sharedAi,

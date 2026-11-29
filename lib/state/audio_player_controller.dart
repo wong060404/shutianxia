@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/audio/cantonese_model_manager.dart';
 import '../data/audio/cloud_openai_tts_engine.dart';
 import '../data/audio/disk_audio_cache_store.dart';
 import '../data/audio/kokoro_model_manager.dart';
@@ -56,6 +57,7 @@ class AudioPlayerController extends ChangeNotifier {
     AudiobookBridgeClient? bridge,
     DiskAudioCacheStore? cacheStore,
     KokoroModelManager? kokoroModelManager,
+    CantoneseModelManager? cantoneseModelManager,
     this._kokoroEngine,
     this._cloudEngine,
     AiStructurer? aiStructurer,
@@ -66,6 +68,7 @@ class AudioPlayerController extends ChangeNotifier {
        _bridge = bridge ?? MethodChannelAudiobookBridge(),
        _cache = cacheStore,
        _kokoroManager = kokoroModelManager,
+       _cantoneseManager = cantoneseModelManager,
        _ai = aiStructurer;
 
   static const Uuid _uuid = Uuid();
@@ -77,6 +80,7 @@ class AudioPlayerController extends ChangeNotifier {
   final AudiobookBridgeClient _bridge;
   final DiskAudioCacheStore? _cache;
   final KokoroModelManager? _kokoroManager;
+  final CantoneseModelManager? _cantoneseManager;
   final MultiRoleTtsEngine? _kokoroEngine;
   final MultiRoleTtsEngine? _cloudEngine;
   final AiStructurer? _ai;
@@ -94,6 +98,7 @@ class AudioPlayerController extends ChangeNotifier {
 
   List<SystemVoiceInfo> _systemVoices = const [];
   KokoroModelStatus _kokoroStatus = const KokoroModelStatus();
+  CantoneseModelStatus _cantoneseStatus = const CantoneseModelStatus();
   int _cacheBytes = 0;
 
   StreamSubscription<AudiobookBridgeEvent>? _eventSub;
@@ -114,6 +119,7 @@ class AudioPlayerController extends ChangeNotifier {
   List<SpeechSegment> get segments => List.unmodifiable(_segments);
   List<SystemVoiceInfo> get systemVoices => List.unmodifiable(_systemVoices);
   KokoroModelStatus get kokoroStatus => _kokoroStatus;
+  CantoneseModelStatus get cantoneseStatus => _cantoneseStatus;
   int get cacheBytes => _cacheBytes;
   bool get isBusyAttributing => _isBusyAttributing;
 
@@ -148,6 +154,14 @@ class AudioPlayerController extends ChangeNotifier {
         }
       } catch (_) {}
     }
+    if (_cantoneseManager != null) {
+      try {
+        final nextCantonese = await _cantoneseManager.checkStatus();
+        if (!_cantoneseStatus.isBusy) {
+          _cantoneseStatus = nextCantonese;
+        }
+      } catch (_) {}
+    }
     await refreshCacheSize();
     _safeNotify();
   }
@@ -163,16 +177,20 @@ class AudioPlayerController extends ChangeNotifier {
   }
 
   /// Resolves which TTS engine is currently active based on user settings and
-  /// whether offline Kokoro weights are installed.
+  /// whether offline neural weights (Kokoro Mandarin / VITS Cantonese) are
+  /// installed.
   TtsEngineType resolveEffectiveEngine() {
     final configured =
         _settings?.settings.audioTtsEngine ?? TtsEngineType.iosSystem;
     final speechLanguage =
         _settings?.settings.audioSpeechLanguage ?? AudioSpeechLanguage.mandarin;
-    if (configured == TtsEngineType.localKokoro &&
-        (!_kokoroStatus.isInstalled ||
-            speechLanguage == AudioSpeechLanguage.cantonese)) {
-      return TtsEngineType.iosSystem;
+    if (configured == TtsEngineType.localKokoro) {
+      final hasPack = speechLanguage == AudioSpeechLanguage.cantonese
+          ? _cantoneseStatus.isInstalled
+          : _kokoroStatus.isInstalled;
+      if (!hasPack) {
+        return TtsEngineType.iosSystem;
+      }
     }
     return configured;
   }
@@ -548,10 +566,17 @@ class AudioPlayerController extends ChangeNotifier {
 
   Future<MultiRoleTtsEngine> _prepareNeuralEngine(TtsEngineType type) async {
     if (type == TtsEngineType.localKokoro) {
-      if (_kokoroEngine == null) {
-        throw StateError('離線 Kokoro 語音引擎尚未初始化。');
+      final local = _kokoroEngine;
+      if (local == null) {
+        throw StateError('離線 AI 語音引擎尚未初始化。');
       }
-      return _kokoroEngine;
+      if (local is SherpaKokoroTtsEngine) {
+        final lang =
+            _settings?.settings.audioSpeechLanguage ??
+            AudioSpeechLanguage.mandarin;
+        local.configureLanguage(lang);
+      }
+      return local;
     }
     if (type == TtsEngineType.cloudByok) {
       final cloud = _cloudEngine;
@@ -1020,7 +1045,7 @@ class AudioPlayerController extends ChangeNotifier {
         if (_cache != null) {
           final key = DiskAudioCacheStore.buildCacheKey(
             engineId: engine.engineId,
-            voiceId: preset.id,
+            voiceId: '${speechLanguage.name}|${preset.id}',
             playbackRate: 1.0,
             pitch: role.pitch,
             text: sampleText,
@@ -1252,7 +1277,49 @@ class AudioPlayerController extends ChangeNotifier {
       await _kokoroEngine.dispose();
     }
     await _kokoroManager?.deleteModel();
-    if (_settings?.settings.audioTtsEngine == TtsEngineType.localKokoro) {
+    if (_settings?.settings.audioTtsEngine == TtsEngineType.localKokoro &&
+        _settings?.settings.audioSpeechLanguage ==
+            AudioSpeechLanguage.mandarin &&
+        !_cantoneseStatus.isInstalled) {
+      await _settings?.updateAudioSettings(ttsEngine: TtsEngineType.iosSystem);
+    }
+    await refreshSystemState();
+  }
+
+  Future<CantoneseModelStatus> downloadCantoneseModel() async {
+    final manager = _cantoneseManager;
+    if (manager == null || _cantoneseStatus.isBusy) {
+      return _cantoneseStatus;
+    }
+    final result = await manager.downloadAndInstall(
+      onStatus: (status) {
+        _cantoneseStatus = status;
+        _safeNotify();
+      },
+    );
+    _cantoneseStatus = result;
+    if (result.isInstalled) {
+      await _settings?.updateAudioSettings(
+        ttsEngine: TtsEngineType.localKokoro,
+      );
+    }
+    _safeNotify();
+    return result;
+  }
+
+  void cancelCantoneseDownload() {
+    _cantoneseManager?.cancelDownload();
+  }
+
+  Future<void> deleteCantoneseModel() async {
+    if (_kokoroEngine is SherpaKokoroTtsEngine) {
+      await _kokoroEngine.dispose();
+    }
+    await _cantoneseManager?.deleteModel();
+    if (_settings?.settings.audioTtsEngine == TtsEngineType.localKokoro &&
+        _settings?.settings.audioSpeechLanguage ==
+            AudioSpeechLanguage.cantonese &&
+        !_kokoroStatus.isInstalled) {
       await _settings?.updateAudioSettings(ttsEngine: TtsEngineType.iosSystem);
     }
     await refreshSystemState();
@@ -1311,6 +1378,7 @@ class AudioPlayerController extends ChangeNotifier {
       _cloudEngine.dispose();
     }
     _kokoroManager?.dispose();
+    _cantoneseManager?.dispose();
     super.dispose();
   }
 }

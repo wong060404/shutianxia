@@ -2746,25 +2746,25 @@ abstract class AppLocalizations {
   /// No description provided for @audioEngineIosSystemTitle.
   ///
   /// In zh, this message translates to:
-  /// **'iOS 系統原生語音（免下載）'**
+  /// **'內建雙語離線引擎（普通話／廣東話·免下載）'**
   String get audioEngineIosSystemTitle;
 
   /// No description provided for @audioEngineIosSystemDesc.
   ///
   /// In zh, this message translates to:
-  /// **'採用系統內建 Siri / 優化中文語音，即時反應、零額外空間。'**
+  /// **'內置普通話（zh-CN／zh-TW）與廣東話（zh-HK）雙語語音，獨立運作不受系統語言影響，開啟即聽。'**
   String get audioEngineIosSystemDesc;
 
   /// No description provided for @audioEngineLocalKokoroTitle.
   ///
   /// In zh, this message translates to:
-  /// **'本地離線 AI 語音（Kokoro-82M）'**
+  /// **'本地離線 AI 語音（普通話／廣東話）'**
   String get audioEngineLocalKokoroTitle;
 
   /// No description provided for @audioEngineLocalKokoroDesc.
   ///
   /// In zh, this message translates to:
-  /// **'開源神經網路多角色音色，支援 8 種小說聲線預覽與離線高自然度合成（約 140 MB）。'**
+  /// **'支援下載普通話 Kokoro（約 140 MB）及廣東話 VITS（約 103 MB）神經網路語音包，完全於 App 內離線合成。'**
   String get audioEngineLocalKokoroDesc;
 
   /// No description provided for @audioEngineCloudByokTitle.
@@ -2782,7 +2782,7 @@ abstract class AppLocalizations {
   /// No description provided for @audioKokoroCardTitle.
   ///
   /// In zh, this message translates to:
-  /// **'離線 AI 語音包（Kokoro v1.1）'**
+  /// **'離線雙語 AI 語音包（普通話 Kokoro ／ 廣東話 VITS）'**
   String get audioKokoroCardTitle;
 
   /// No description provided for @audioKokoroStatusInstalled.
@@ -2794,7 +2794,7 @@ abstract class AppLocalizations {
   /// No description provided for @audioKokoroStatusNotInstalled.
   ///
   /// In zh, this message translates to:
-  /// **'尚未下載（約 140 MB，解壓後約 320 MB）'**
+  /// **'普通話包（Kokoro v1.1）尚未下載（約 140 MB）'**
   String get audioKokoroStatusNotInstalled;
 
   /// No description provided for @audioKokoroStatusDownloading.
@@ -2830,19 +2830,19 @@ abstract class AppLocalizations {
   /// No description provided for @audioSystemVoiceSectionTitle.
   ///
   /// In zh, this message translates to:
-  /// **'系統中文語音選擇'**
+  /// **'雙語聲線選擇（內建普通話／廣東話）'**
   String get audioSystemVoiceSectionTitle;
 
   /// No description provided for @audioSystemVoiceAuto.
   ///
   /// In zh, this message translates to:
-  /// **'自動選擇最佳系統語音（推薦）'**
+  /// **'自動依所選語言匹配內建聲線（推薦）'**
   String get audioSystemVoiceAuto;
 
   /// No description provided for @audioSystemVoiceHint.
   ///
   /// In zh, this message translates to:
-  /// **'若希望更自然的音質，可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載 Siri 或增強版中文語音。'**
+  /// **'App 已內置普通話及廣東話雙語聲線，不依賴 iOS 系統語言設定，選擇後即時生效。'**
   String get audioSystemVoiceHint;
 
   /// No description provided for @audioCloudSectionTitle.
@@ -2914,7 +2914,7 @@ abstract class AppLocalizations {
   /// No description provided for @audioLanguageSectionTitle.
   ///
   /// In zh, this message translates to:
-  /// **'朗讀語言（普通話／廣東話）'**
+  /// **'朗讀語言（內置普通話／廣東話）'**
   String get audioLanguageSectionTitle;
 
   /// No description provided for @audioLanguageMandarin.
@@ -2932,14 +2932,32 @@ abstract class AppLocalizations {
   /// No description provided for @audioLanguageCantoneseKokoroHint.
   ///
   /// In zh, this message translates to:
-  /// **'離線 Kokoro 模型目前僅支援普通話；切換為廣東話時，系統會自動改用 iOS 原生粵語（zh-HK）朗讀。'**
+  /// **'尚未下載離線廣東話 AI 語音包，目前暫以內建廣東話引擎朗讀；可於下方下載約 103 MB 廣東話離線模型。'**
   String get audioLanguageCantoneseKokoroHint;
 
   /// No description provided for @audioLanguageHintSystem.
   ///
   /// In zh, this message translates to:
-  /// **'可於 iPhone「設定 → 輔助使用 → 朗讀內容 → 聲音」下載更多普通話或中文（香港）粵語 Siri 語音。'**
+  /// **'無須依賴手機 iOS 系統語言設定，App 內已同時支援普通話（zh-CN／zh-TW）與廣東話（zh-HK）發音。'**
   String get audioLanguageHintSystem;
+
+  /// No description provided for @audioCantonesePackTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'廣東話 AI 語音包（VITS Xiaomai）'**
+  String get audioCantonesePackTitle;
+
+  /// No description provided for @audioCantonesePackNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'廣東話包（VITS Xiaomai）尚未下載（約 103 MB）'**
+  String get audioCantonesePackNotInstalled;
+
+  /// No description provided for @audioMandarinPackTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'普通話 AI 語音包（Kokoro v1.1）'**
+  String get audioMandarinPackTitle;
 }
 
 class _AppLocalizationsDelegate

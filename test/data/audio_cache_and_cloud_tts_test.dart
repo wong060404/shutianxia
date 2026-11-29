@@ -5,8 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shutianxia/data/audio/cantonese_model_manager.dart';
 import 'package:shutianxia/data/audio/cloud_openai_tts_engine.dart';
 import 'package:shutianxia/data/audio/disk_audio_cache_store.dart';
+import 'package:shutianxia/data/audio/kokoro_model_manager.dart';
+import 'package:shutianxia/data/audio/sherpa_kokoro_tts_engine.dart';
 import 'package:shutianxia/data/local/ios_backup_control.dart';
 import 'package:shutianxia/data/local/storage_paths.dart';
 import 'package:shutianxia/data/remote/ai_client.dart';
@@ -251,5 +254,62 @@ void main() {
         expect(chunk.bytes.length, 64);
       },
     );
+  });
+
+  group('CantoneseModelManager & SherpaKokoroTtsEngine bilingual routing', () {
+    test('CantoneseModelManager resolves nested archive layout and rejects incomplete bundles', () async {
+      final paths = StoragePaths.forTesting(tempDir);
+      final manager = CantoneseModelManager(
+        paths: paths,
+        backupControl: _RecordingBackupControl(),
+      );
+      addTearDown(manager.dispose);
+
+      expect((await manager.checkStatus()).isInstalled, isFalse);
+
+      final nestedDir = Directory(
+        '${manager.modelDirectory.path}/nested_cantonese',
+      );
+      await nestedDir.create(recursive: true);
+      await File('${nestedDir.path}/vits-cantonese-hf-xiaomaiiwn.onnx')
+          .writeAsBytes([1, 2, 3, 4]);
+      await File('${nestedDir.path}/tokens.txt').writeAsString('a 0\n');
+      await File('${nestedDir.path}/lexicon.txt').writeAsString('好 h o u\n');
+      await File('${nestedDir.path}/rule.fst').writeAsBytes([9, 8]);
+
+      final status = await manager.checkStatus();
+      expect(status.isInstalled, isTrue);
+      expect(
+        status.paths?.modelPath,
+        endsWith('vits-cantonese-hf-xiaomaiiwn.onnx'),
+      );
+      expect(status.paths?.ruleFstsPath, endsWith('rule.fst'));
+
+      // Empty model file should fail validation safely.
+      await File('${nestedDir.path}/vits-cantonese-hf-xiaomaiiwn.onnx')
+          .writeAsBytes(const []);
+      expect((await manager.checkStatus()).isInstalled, isFalse);
+    });
+
+    test('SherpaKokoroTtsEngine switches engineId cleanly between Mandarin Kokoro and Cantonese VITS', () {
+      final paths = StoragePaths.forTesting(tempDir);
+      final kokoroManager = KokoroModelManager(paths: paths);
+      final cantoneseManager = CantoneseModelManager(paths: paths);
+      final engine = SherpaKokoroTtsEngine(
+        modelManager: kokoroManager,
+        cantoneseModelManager: cantoneseManager,
+      );
+      addTearDown(() async {
+        await engine.dispose();
+        kokoroManager.dispose();
+        cantoneseManager.dispose();
+      });
+
+      expect(engine.engineId, 'local_kokoro_v1_1');
+      engine.configureLanguage(AudioSpeechLanguage.cantonese);
+      expect(engine.engineId, 'local_cantonese_vits_v1');
+      engine.configureLanguage(AudioSpeechLanguage.mandarin);
+      expect(engine.engineId, 'local_kokoro_v1_1');
+    });
   });
 }

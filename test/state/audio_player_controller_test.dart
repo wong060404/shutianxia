@@ -249,4 +249,41 @@ void main() {
     expect(fakeBridge.lastSpeechLanguage, 'mandarin');
     await audio.stop();
   });
+
+  test('resolveEffectiveEngine keeps localKokoro for Cantonese when offline Cantonese pack is installed', () async {
+    final paths = StoragePaths.forTesting(tempDir);
+    final cantoneseDir = Directory(
+      '${paths.ttsModelsDir.path}/vits-cantonese-hf-xiaomaiiwn',
+    );
+    await cantoneseDir.create(recursive: true);
+    await File('${cantoneseDir.path}/vits-cantonese-hf-xiaomaiiwn.onnx')
+        .writeAsBytes([1, 2, 3]);
+    await File('${cantoneseDir.path}/tokens.txt').writeAsString('a 0\n');
+    await File('${cantoneseDir.path}/lexicon.txt').writeAsString('好 h o u\n');
+    await File('${cantoneseDir.path}/rule.fst').writeAsBytes([1]);
+
+    final fakeBridge = FakeAudiobookBridge(autoComplete: false);
+    final fakeNeural = _FakeTtsEngine();
+    final container = await AppContainer.create(
+      storagePaths: paths,
+      keyStore: InMemoryAiKeyStore(),
+      backupControl: const NoOpBackupExclusionControl(),
+      audioBridge: fakeBridge,
+      kokoroEngine: fakeNeural,
+    );
+    addTearDown(container.dispose);
+
+    await container.settingsController.updateAudioSettings(
+      ttsEngine: TtsEngineType.localKokoro,
+      speechLanguage: AudioSpeechLanguage.cantonese,
+    );
+    final audio = container.audioPlayerController;
+    expect(audio.cantoneseStatus.isInstalled, isTrue);
+    expect(audio.resolveEffectiveEngine(), TtsEngineType.localKokoro);
+
+    // Deleting Cantonese pack drops back cleanly to built-in Cantonese system voice.
+    await audio.deleteCantoneseModel();
+    expect(audio.cantoneseStatus.isInstalled, isFalse);
+    expect(audio.resolveEffectiveEngine(), TtsEngineType.iosSystem);
+  });
 }
