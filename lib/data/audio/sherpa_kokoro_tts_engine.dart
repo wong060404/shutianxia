@@ -7,16 +7,20 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../../domain/models/audio_models.dart';
 import '../../domain/services/audiobook_interfaces.dart';
+import '../../domain/services/kokoro_mandarin_frontend.dart';
 import '../../domain/services/tts_text_normalizer.dart';
 import '../../domain/services/voice_preset_catalog.dart';
+import 'bundled_g2pw_model_manager.dart';
 import 'bundled_mandarin_model_manager.dart';
 import 'cantonese_model_manager.dart';
+import 'g2pw_onnx_disambiguator.dart';
 import 'kokoro_model_manager.dart';
 
 /// Offline neural [MultiRoleTtsEngine] running `sherpa_onnx` inside a dedicated
 /// background [Isolate], supporting:
 /// - App-bundled CC0 Mandarin Putonghua (`vits-piper-zh_CN-chaowen-medium-int8`)
-/// - Optional multi-role Mandarin Kokoro (`kokoro-int8-multi-lang-v1_1`)
+/// - Optional multi-role Mandarin Kokoro (`kokoro-int8-multi-lang-v1_1`) with
+///   context-aware Mandarin tone sandhi & bundled `g2pW` INT8 polyphone frontend
 /// - Optional Cantonese VITS (`vits-cantonese-hf-xiaomaiiwn`)
 ///
 /// Completely independent of iOS system language settings.
@@ -24,8 +28,10 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
   SherpaKokoroTtsEngine({
     required this._modelManager,
     this._bundledMandarinManager,
+    BundledG2pWModelManager? g2pwModelManager,
     CantoneseModelManager? cantoneseModelManager,
-  }) : _cantoneseManager = cantoneseModelManager;
+  }) : _g2pwManager = g2pwModelManager,
+       _cantoneseManager = cantoneseModelManager;
 
   @override
   String get engineId {
@@ -33,12 +39,13 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       return 'local_cantonese_vits_v1';
     }
     return _preferKokoroForMandarin
-        ? 'local_kokoro_v1_1'
+        ? 'local_kokoro_v1_2'
         : 'bundled_mandarin_chaowen_v1';
   }
 
   final KokoroModelManager _modelManager;
   final BundledMandarinModelManager? _bundledMandarinManager;
+  final BundledG2pWModelManager? _g2pwManager;
   final CantoneseModelManager? _cantoneseManager;
 
   AudioSpeechLanguage _speechLanguage = AudioSpeechLanguage.mandarin;
@@ -90,9 +97,11 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
           : const KokoroModelStatus();
       if (kokoroStatus.isInstalled && kokoroStatus.paths != null) {
         final paths = kokoroStatus.paths!;
-        desiredKey = 'mandarin_kokoro:${paths.rootDir}';
+        final g2pwPaths = await _g2pwManager?.ensureMaterialized();
+        desiredKey =
+            'mandarin_kokoro:${paths.rootDir}:${g2pwPaths?.rootDir ?? 'rules'}';
         isMultiSpeaker = true;
-        payload = _WorkerInitPayload.kokoro(paths);
+        payload = _WorkerInitPayload.kokoro(paths, g2pwPaths: g2pwPaths);
       } else {
         final bundled = await _bundledMandarinManager?.ensureMaterialized();
         if (bundled == null) {
@@ -456,19 +465,22 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
 }
 
 class _WorkerInitPayload {
-  const _WorkerInitPayload.kokoro(this.kokoroPaths)
+  const _WorkerInitPayload.kokoro(this.kokoroPaths, {this.g2pwPaths})
     : bundledMandarinPaths = null,
       cantonesePaths = null;
 
   const _WorkerInitPayload.bundledMandarin(this.bundledMandarinPaths)
     : kokoroPaths = null,
+      g2pwPaths = null,
       cantonesePaths = null;
 
   const _WorkerInitPayload.cantonese(this.cantonesePaths)
     : kokoroPaths = null,
+      g2pwPaths = null,
       bundledMandarinPaths = null;
 
   final KokoroModelPaths? kokoroPaths;
+  final BundledG2pWModelPaths? g2pwPaths;
   final BundledMandarinModelPaths? bundledMandarinPaths;
   final CantoneseModelPaths? cantonesePaths;
 }
@@ -505,6 +517,7 @@ class _KokoroSynthSuccess {
 
 void _kokoroWorkerEntry(_KokoroWorkerInit init) {
   sherpa.OfflineTts? tts;
+  KokoroMandarinFrontend? kokoroFrontend;
   try {
     sherpa.initBindings();
     final cantonese = init.payload.cantonesePaths;
@@ -562,11 +575,28 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
         maxNumSentences: 4,
         silenceScale: 0.15,
       );
+      // Build context-aware Mandarin tone sandhi + bundled g2pW polyphone
+      // frontend for Kokoro v1.1. Gracefully falls back to rule-only frontend
+      // if g2pW assets or ONNX Runtime FFI are unavailable.
+      try {
+        final g2pwPaths = init.payload.g2pwPaths;
+        final disambiguator = g2pwPaths != null
+            ? G2pWOnnxDisambiguator.tryOpen(g2pwPaths, numThreads: 2)
+            : null;
+        kokoroFrontend = KokoroMandarinFrontend.fromFiles(
+          lexiconPaths: kokoro.lexiconPaths,
+          tokensPath: kokoro.tokensPath,
+          disambiguator: disambiguator,
+        );
+      } catch (_) {
+        kokoroFrontend = null;
+      }
     } else {
       throw StateError('Missing offline neural TTS model paths.');
     }
     tts = sherpa.OfflineTts(config);
   } catch (e) {
+    kokoroFrontend?.dispose();
     init.replyPort.send(e.toString());
     return;
   }
@@ -576,6 +606,8 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
 
   inbox.listen((message) {
     if (message == null) {
+      kokoroFrontend?.dispose();
+      kokoroFrontend = null;
       tts?.free();
       tts = null;
       inbox.close();
@@ -585,14 +617,40 @@ void _kokoroWorkerEntry(_KokoroWorkerInit init) {
       return;
     }
     try {
-      final audio = tts!.generateWithConfig(
-        text: message.text,
+      List<List<String>>? preTokenized;
+      if (kokoroFrontend != null) {
+        try {
+          final tokens = kokoroFrontend!.textToTokens(message.text);
+          if (tokens.isNotEmpty) {
+            preTokenized = tokens;
+          }
+        } catch (_) {
+          preTokenized = null;
+        }
+      }
+
+      var audio = tts!.generateWithConfig(
+        text: preTokenized != null ? '' : message.text,
         config: sherpa.OfflineTtsGenerationConfig(
           sid: message.sid,
           speed: message.speed,
           silenceScale: message.silenceScale,
+          tokens: preTokenized,
         ),
       );
+      if ((audio.samples.isEmpty || audio.sampleRate <= 0) &&
+          preTokenized != null) {
+        // Fallback to Kokoro's built-in text lexicon path if pre-tokenized
+        // synthesis returns empty audio.
+        audio = tts!.generateWithConfig(
+          text: message.text,
+          config: sherpa.OfflineTtsGenerationConfig(
+            sid: message.sid,
+            speed: message.speed,
+            silenceScale: message.silenceScale,
+          ),
+        );
+      }
       if (audio.samples.isEmpty || audio.sampleRate <= 0) {
         message.replyPort.send('空音訊輸出');
         return;

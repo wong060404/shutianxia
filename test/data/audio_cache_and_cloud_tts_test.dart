@@ -308,7 +308,7 @@ void main() {
         cantoneseManager.dispose();
       });
 
-      expect(engine.engineId, 'local_kokoro_v1_1');
+      expect(engine.engineId, 'local_kokoro_v1_2');
       engine.configureLanguage(
         AudioSpeechLanguage.mandarin,
         preferKokoroForMandarin: false,
@@ -320,7 +320,7 @@ void main() {
         AudioSpeechLanguage.mandarin,
         preferKokoroForMandarin: true,
       );
-      expect(engine.engineId, 'local_kokoro_v1_1');
+      expect(engine.engineId, 'local_kokoro_v1_2');
     });
 
     test('BundledMandarinModelManager materializes bundled ONNX assets once with backup exclusion', () async {

@@ -2,6 +2,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/audio/bundled_g2pw_model_manager.dart';
 import '../data/audio/bundled_mandarin_model_manager.dart';
 import '../data/audio/cantonese_model_manager.dart';
 import '../data/audio/cloud_openai_tts_engine.dart';
@@ -84,6 +85,7 @@ class AppContainer {
     AudiobookBridgeClient? audioBridge,
     KokoroModelManager? kokoroModelManager,
     BundledMandarinModelManager? bundledMandarinManager,
+    BundledG2pWModelManager? bundledG2pWManager,
     CantoneseModelManager? cantoneseModelManager,
     MultiRoleTtsEngine? kokoroEngine,
     MultiRoleTtsEngine? cloudTtsEngine,
@@ -133,6 +135,14 @@ class AppContainer {
                 backupControl: effectiveBackupControl,
               )
             : null);
+    final resolvedBundledG2pWManager =
+        bundledG2pWManager ??
+        (audioBridge == null
+            ? BundledG2pWModelManager(
+                paths: paths,
+                backupControl: effectiveBackupControl,
+              )
+            : null);
     final resolvedCantoneseManager =
         cantoneseModelManager ??
         CantoneseModelManager(
@@ -144,6 +154,7 @@ class AppContainer {
         SherpaKokoroTtsEngine(
           modelManager: resolvedKokoroManager,
           bundledMandarinManager: resolvedBundledMandarinManager,
+          g2pwModelManager: resolvedBundledG2pWManager,
           cantoneseModelManager: resolvedCantoneseManager,
         );
     final resolvedCloudEngine = cloudTtsEngine ?? CloudOpenAiTtsEngine();

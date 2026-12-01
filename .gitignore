@@ -67,3 +67,10 @@ dist/
 *.ipa
 *.wbook.zip
 
+# Generated g2pW INT8 neural polyphone assets (fetched via tools/fetch_g2pw_int8.py)
+assets/tts/g2pw_int8/*.onnx
+assets/tts/g2pw_int8/vocab.txt
+assets/tts/g2pw_int8/POLYPHONIC_CHARS.txt
+assets/tts/g2pw_int8/bopomofo_to_pinyin_wo_tune_dict.json
+assets/tts/g2pw_int8/bert-base-chinese_s2t_dict.txt
+
