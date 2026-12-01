@@ -39,7 +39,7 @@ class SherpaKokoroTtsEngine implements MultiRoleTtsEngine {
       return 'local_cantonese_vits_v1';
     }
     return _preferKokoroForMandarin
-        ? 'local_kokoro_v1_2'
+        ? 'local_kokoro_v1_3'
         : 'bundled_mandarin_chaowen_v1';
   }
 

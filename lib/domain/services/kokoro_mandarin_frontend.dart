@@ -208,7 +208,7 @@ class KokoroMandarinFrontend {
 
   static const Map<String, String> _punctMap = {
     '，': ',',
-    '、': ',',
+    '、': '/',
     '：': ',',
     '。': '.',
     '！': '!',
@@ -429,14 +429,26 @@ class KokoroMandarinFrontend {
   List<String> _processCjkClause(String clause) {
     final syllables = resolveClauseSyllables(clause);
     final tokens = <String>[];
+    int? prevWordIndex;
+    var prevWordLength = 1;
     for (final syl in syllables) {
       if (syl.pinyinBase.isEmpty) {
         continue;
       }
       final mapped = pinyinToKokoroTokens(syl.pinyinBase, syl.tone);
+      if (mapped.isEmpty) {
+        continue;
+      }
+      if (prevWordIndex != null &&
+          syl.wordIndex != prevWordIndex &&
+          (prevWordLength > 1 || syl.wordLength > 1)) {
+        _appendValidToken(tokens, '/');
+      }
       for (final tok in mapped) {
         _appendValidToken(tokens, tok);
       }
+      prevWordIndex = syl.wordIndex;
+      prevWordLength = syl.wordLength;
     }
     return tokens;
   }

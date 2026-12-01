@@ -431,23 +431,32 @@ class AudioPlayerController extends ChangeNotifier {
     _queuedSegmentIndex = null;
     final startSeg = builtSegments[startSegIdx];
     final startRole = _activeCast.roleById(startSeg.speakerRoleId);
-    final isFirstClipWarm =
+    final isChapterWarm =
         engineType == TtsEngineType.iosSystem ||
-        _lookupMemoryClipPath(
-              bookId: book.id,
-              chapterId: chapter.id,
-              segment: startSeg,
-              role: startRole,
-              engineType: engineType,
-              speechLanguage: speechLanguage,
-            ) !=
-            null;
+        (engineType == TtsEngineType.localKokoro
+            ? _areChapterSegmentsWarm(
+                bookId: book.id,
+                chapterId: chapter.id,
+                segments: builtSegments,
+                startIndex: startSegIdx,
+                engineType: engineType,
+                speechLanguage: speechLanguage,
+              )
+            : _lookupMemoryClipPath(
+                  bookId: book.id,
+                  chapterId: chapter.id,
+                  segment: startSeg,
+                  role: startRole,
+                  engineType: engineType,
+                  speechLanguage: speechLanguage,
+                ) !=
+                null);
     final alreadyPlaying = _state.isPlaying;
     _state = _state.copyWith(
       bookId: book.id,
       chapterIndex: safeChapterIdx,
       charOffset: startSeg.startCharOffset,
-      status: (alreadyPlaying && isFirstClipWarm)
+      status: (alreadyPlaying && isChapterWarm)
           ? AudioPlaybackStatus.playing
           : AudioPlaybackStatus.preparing,
       playbackRate: playbackRate,
@@ -456,10 +465,28 @@ class AudioPlayerController extends ChangeNotifier {
       speechLanguage: speechLanguage,
       dramaMode: dramaMode,
       totalSegments: builtSegments.length,
-      isBuffering: !isFirstClipWarm && !alreadyPlaying,
+      isBuffering: !isChapterWarm,
       clearError: true,
     );
     _safeNotify();
+
+    // For offline neural TTS (Kokoro / Chaowen), load the entire chapter once
+    // before playback starts so all segments play back-to-back without any
+    // mid-chapter loading stalls.
+    if (engineType == TtsEngineType.localKokoro && !isChapterWarm) {
+      await _preloadChapterSegments(
+        book: book,
+        chapter: chapter,
+        segments: builtSegments,
+        startIndex: startSegIdx,
+        engineType: engineType,
+        rate: playbackRate,
+        generation: generation,
+      );
+      if (_disposed || generation != _playGeneration) {
+        return const AudioActionResult(ok: false);
+      }
+    }
 
     return _playSegmentAt(startSegIdx, generation: generation);
   }
@@ -603,10 +630,72 @@ class AudioPlayerController extends ChangeNotifier {
   }
 
   void _rememberClipPath(String inflightKey, String path) {
-    if (_memoryClipPaths.length >= 256) {
+    if (_memoryClipPaths.length >= 2048) {
       _memoryClipPaths.remove(_memoryClipPaths.keys.first);
     }
     _memoryClipPaths[inflightKey] = path;
+  }
+
+  bool _areChapterSegmentsWarm({
+    required String bookId,
+    required String chapterId,
+    required List<SpeechSegment> segments,
+    required int startIndex,
+    required TtsEngineType engineType,
+    required AudioSpeechLanguage speechLanguage,
+  }) {
+    for (var i = startIndex; i < segments.length; i++) {
+      final seg = segments[i];
+      final role = _activeCast.roleById(seg.speakerRoleId);
+      if (_lookupMemoryClipPath(
+            bookId: bookId,
+            chapterId: chapterId,
+            segment: seg,
+            role: role,
+            engineType: engineType,
+            speechLanguage: speechLanguage,
+          ) ==
+          null) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _preloadChapterSegments({
+    required Book book,
+    required Chapter chapter,
+    required List<SpeechSegment> segments,
+    required int startIndex,
+    required TtsEngineType engineType,
+    required double rate,
+    required int generation,
+  }) async {
+    if (_cache == null) {
+      return;
+    }
+    for (var i = startIndex; i < segments.length; i++) {
+      if (_disposed || generation != _playGeneration) {
+        return;
+      }
+      final seg = segments[i];
+      final role = _activeCast.roleById(seg.speakerRoleId);
+      try {
+        await _synthesizeOrGetCachedClip(
+          book: book,
+          chapter: chapter,
+          segment: seg,
+          role: role,
+          engineType: engineType,
+          rate: rate,
+          prosody: seg.prosody,
+        );
+      } catch (_) {
+        // Stop chapter preloading on synthesis error so _playSegmentAt can
+        // surface or fall back cleanly on the primary playback path.
+        return;
+      }
+    }
   }
 
   void _syncReaderProgressForSegment(

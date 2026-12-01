@@ -114,6 +114,42 @@ ai eɪ aɪ
       expect(sentences[1], ['ㄋ', 'ㄧ', '2', 'ㄏ', 'ㄠ', '3', '!']);
     });
 
+    test('emits / between multi-char words without splitting inside words or 一些', () {
+      const multiWordLexicon = '''
+一 ㄧ 1
+些 ㄒ ㄝ 1
+银 阴 2
+行 ㄒ 应 2
+银行 阴 2 ㄏ ㄤ 2
+行长 ㄏ ㄤ 2 ㄓ ㄤ 3
+''';
+      final frontend = KokoroMandarinFrontend.fromStrings(
+        zhLexiconContent: multiWordLexicon,
+      );
+      final tokens = frontend.textToTokens('一些银行行长').first;
+      // 一些 (no / inside) / 银行 (no / inside) / 行长 (no / inside)
+      expect(tokens, [
+        'ㄧ',
+        '4',
+        'ㄒ',
+        'ㄝ',
+        '1',
+        '/',
+        '阴',
+        '2',
+        'ㄏ',
+        'ㄤ',
+        '2',
+        '/',
+        'ㄏ',
+        'ㄤ',
+        '2',
+        'ㄓ',
+        'ㄤ',
+        '3',
+      ]);
+    });
+
     test('applies neural g2pW disambiguator predictions before tone sandhi', () {
       final fake = _FakeDisambiguator({
         1: 'hang2', // 行 in 银行行长
