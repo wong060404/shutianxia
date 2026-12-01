@@ -1109,23 +1109,26 @@ class _ReaderScreenState extends State<ReaderScreen>
 
     return Scaffold(
       backgroundColor: palette.background,
-      body: AnimatedContainer(
-        duration: animDuration,
-        curve: DesignTokens.motionCurve,
-        decoration: BoxDecoration(
-          color: palette.background,
-          image: paperTexture == null
-              ? null
-              : DecorationImage(
-                  image: AssetImage(paperTexture),
-                  repeat: ImageRepeat.repeat,
-                  opacity: 0.24,
-                  filterQuality: FilterQuality.low,
-                ),
-        ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedContainer(
+              duration: animDuration,
+              curve: DesignTokens.motionCurve,
+              decoration: BoxDecoration(
+                color: palette.background,
+                image: paperTexture == null
+                    ? null
+                    : DecorationImage(
+                        image: AssetImage(paperTexture),
+                        repeat: ImageRepeat.repeat,
+                        opacity: 0.24,
+                        filterQuality: FilterQuality.low,
+                      ),
+              ),
+              child: SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
               final pageWidth = (constraints.maxWidth - horizontalMargin * 2)
                   .clamp(80.0, double.infinity);
               final double ambientTopHeight = settings.readerShowStatusBar
@@ -1369,18 +1372,6 @@ class _ReaderScreenState extends State<ReaderScreen>
                       ],
                     ),
                   ),
-
-                  // Optional eye-care night dimming overlay (never captures touch).
-                  if (settings.readerBrightnessDim > 0)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: ColoredBox(
-                          color: Colors.black.withValues(
-                            alpha: settings.readerBrightnessDim,
-                          ),
-                        ),
-                      ),
-                    ),
 
                   // Floating Auto-Read control pill when auto-read is active and
                   // chrome is visible (or paused).
@@ -2067,6 +2058,21 @@ class _ReaderScreenState extends State<ReaderScreen>
             },
           ),
         ),
+            ),
+          ),
+          // Full-screen eye-care brightness dimming overlay covering safe areas
+          // (status bar / home indicator) and top/bottom reader chrome uniformly.
+          if (settings.readerBrightnessDim > 0)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: settings.readerBrightnessDim,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
