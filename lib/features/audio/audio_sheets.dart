@@ -424,7 +424,8 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
 
     if (role.id == cast.narratorRoleId) {
       await settings.updateAudioSettings(defaultNarratorPresetId: chosen.id);
-    } else if (role.id == 'dialogue_default') {
+    } else if (role.id == 'dialogue_character' ||
+        role.id == 'dialogue_default') {
       await settings.updateAudioSettings(defaultDialoguePresetId: chosen.id);
     }
   }
@@ -475,19 +476,37 @@ class _AudioVoiceCastSheetState extends State<AudioVoiceCastSheet> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final preferTraditional =
+        Localizations.localeOf(context).scriptCode != 'Hans';
     final controller = context.watch<AudioPlayerController>();
+    final appSettings = context.watch<SettingsController>().settings;
     final effectiveBook = widget.book ?? controller.activeBook;
     final effectiveChapter =
         widget.chapterIndex ?? controller.state.chapterIndex;
-    final cast = effectiveBook?.audiobookCast ?? controller.activeCast;
+    final cast =
+        (effectiveBook != null && controller.activeBook?.id == effectiveBook.id)
+        ? controller.activeCast
+        : (effectiveBook?.audiobookCast ?? controller.activeCast);
     final mode = controller.state.narrationMode;
 
     final narratorRole = cast.roleById(cast.narratorRoleId);
-    final defaultDialogueRole = cast.roleById('dialogue_default');
+    final defaultDialogueRole = cast.roles.firstWhere(
+      (r) => r.id == 'dialogue_character' || r.id == 'dialogue_default',
+      orElse: () => VoicePresetCatalog.byId(
+        appSettings.audioDefaultDialoguePresetId,
+      ).toVoiceRole(
+        roleId: 'dialogue_character',
+        roleName: preferTraditional ? '角色對話' : '角色对话',
+        type: VoiceRoleType.character,
+      ),
+    );
     final characterRoles = cast.roles
         .where(
           (r) =>
-              r.type == VoiceRoleType.character && r.id != 'dialogue_default',
+              r.type == VoiceRoleType.character &&
+              r.id != defaultDialogueRole.id &&
+              r.id != 'dialogue_character' &&
+              r.id != 'dialogue_default',
         )
         .toList(growable: false);
 
