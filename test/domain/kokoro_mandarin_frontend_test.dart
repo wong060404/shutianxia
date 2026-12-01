@@ -9,7 +9,10 @@ class _FakeDisambiguator implements MandarinPolyphoneDisambiguator {
   bool disposed = false;
 
   @override
-  Map<int, String> disambiguateClause(String clause) => overrides;
+  Map<int, String> disambiguateClause(
+    String clause, {
+    Set<int>? candidateIndices,
+  }) => overrides;
 
   @override
   void dispose() {

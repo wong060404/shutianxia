@@ -431,14 +431,20 @@ class AudioPlayerController extends ChangeNotifier {
     _queuedSegmentIndex = null;
     final startSeg = builtSegments[startSegIdx];
     final startRole = _activeCast.roleById(startSeg.speakerRoleId);
-    final isChapterWarm =
+    const initialChapterBufferCount = 3;
+    final initialBufferEnd = (startSegIdx + initialChapterBufferCount).clamp(
+      startSegIdx,
+      builtSegments.length,
+    );
+    final isInitialBufferWarm =
         engineType == TtsEngineType.iosSystem ||
         (engineType == TtsEngineType.localKokoro
-            ? _areChapterSegmentsWarm(
+            ? _areSegmentsWarmInRange(
                 bookId: book.id,
                 chapterId: chapter.id,
                 segments: builtSegments,
                 startIndex: startSegIdx,
+                endIndexExclusive: initialBufferEnd,
                 engineType: engineType,
                 speechLanguage: speechLanguage,
               )
@@ -456,7 +462,7 @@ class AudioPlayerController extends ChangeNotifier {
       bookId: book.id,
       chapterIndex: safeChapterIdx,
       charOffset: startSeg.startCharOffset,
-      status: (alreadyPlaying && isChapterWarm)
+      status: (alreadyPlaying && isInitialBufferWarm)
           ? AudioPlaybackStatus.playing
           : AudioPlaybackStatus.preparing,
       playbackRate: playbackRate,
@@ -465,20 +471,21 @@ class AudioPlayerController extends ChangeNotifier {
       speechLanguage: speechLanguage,
       dramaMode: dramaMode,
       totalSegments: builtSegments.length,
-      isBuffering: !isChapterWarm,
+      isBuffering: !isInitialBufferWarm,
       clearError: true,
     );
     _safeNotify();
 
-    // For offline neural TTS (Kokoro / Chaowen), load the entire chapter once
-    // before playback starts so all segments play back-to-back without any
-    // mid-chapter loading stalls.
-    if (engineType == TtsEngineType.localKokoro && !isChapterWarm) {
+    // Pre-buffer the opening 3 segments (~25-30s of audio) once per chapter so
+    // playback starts quickly (~3s), while the background pump immediately
+    // synthesizes the entire rest of the chapter ahead of playback.
+    if (engineType == TtsEngineType.localKokoro && !isInitialBufferWarm) {
       await _preloadChapterSegments(
         book: book,
         chapter: chapter,
         segments: builtSegments,
         startIndex: startSegIdx,
+        endIndexExclusive: initialBufferEnd,
         engineType: engineType,
         rate: playbackRate,
         generation: generation,
@@ -636,15 +643,17 @@ class AudioPlayerController extends ChangeNotifier {
     _memoryClipPaths[inflightKey] = path;
   }
 
-  bool _areChapterSegmentsWarm({
+  bool _areSegmentsWarmInRange({
     required String bookId,
     required String chapterId,
     required List<SpeechSegment> segments,
     required int startIndex,
+    required int endIndexExclusive,
     required TtsEngineType engineType,
     required AudioSpeechLanguage speechLanguage,
   }) {
-    for (var i = startIndex; i < segments.length; i++) {
+    final safeEnd = endIndexExclusive.clamp(startIndex, segments.length);
+    for (var i = startIndex; i < safeEnd; i++) {
       final seg = segments[i];
       final role = _activeCast.roleById(seg.speakerRoleId);
       if (_lookupMemoryClipPath(
@@ -667,6 +676,7 @@ class AudioPlayerController extends ChangeNotifier {
     required Chapter chapter,
     required List<SpeechSegment> segments,
     required int startIndex,
+    required int endIndexExclusive,
     required TtsEngineType engineType,
     required double rate,
     required int generation,
@@ -674,7 +684,8 @@ class AudioPlayerController extends ChangeNotifier {
     if (_cache == null) {
       return;
     }
-    for (var i = startIndex; i < segments.length; i++) {
+    final safeEnd = endIndexExclusive.clamp(startIndex, segments.length);
+    for (var i = startIndex; i < safeEnd; i++) {
       if (_disposed || generation != _playGeneration) {
         return;
       }
@@ -1177,7 +1188,7 @@ class AudioPlayerController extends ChangeNotifier {
     _isPrefetchPumpRunning = true;
     _prefetchRestartRequested = false;
     try {
-      const lookAheadCount = 6;
+      final isLocalNeural = engineType == TtsEngineType.localKokoro;
       while (!_disposed &&
           generation == _playGeneration &&
           (_state.isPlaying || _state.isPreparing)) {
@@ -1191,6 +1202,7 @@ class AudioPlayerController extends ChangeNotifier {
         final speechLanguage =
             _settings?.settings.audioSpeechLanguage ?? _state.speechLanguage;
         final currentIdx = _state.activeSegmentIndex;
+        final lookAheadCount = isLocalNeural ? _segments.length : 6;
         int? targetIdx;
 
         for (var offset = 1; offset <= lookAheadCount; offset++) {
@@ -1243,9 +1255,11 @@ class AudioPlayerController extends ChangeNotifier {
         // Make sure the immediate next clip is queued on native side.
         _queueNextSegmentIfReady();
 
-        // Near end of chapter? Pre-warm opening 2 clips of the next chapter.
+        // Once the entire current chapter is synthesized (or near its end),
+        // pre-warm opening 3 clips of the next chapter so chapter transitions
+        // start immediately with zero loading pause.
         final remainingInChapter = _segments.length - 1 - currentIdx;
-        if (remainingInChapter <= 2 &&
+        if ((isLocalNeural || remainingInChapter <= 2) &&
             _state.chapterIndex + 1 < book.chapters.length) {
           final nextChapter = book.chapters[_state.chapterIndex + 1];
           final nextScript = await _analyzeAndAnnotateScript(book, nextChapter);
@@ -1260,7 +1274,7 @@ class AudioPlayerController extends ChangeNotifier {
             speechLanguage: speechLanguage,
             dramaMode: _isDramaMode,
           );
-          for (var i = 0; i < nextSegs.length && i < 2; i++) {
+          for (var i = 0; i < nextSegs.length && i < 3; i++) {
             if (_disposed || generation != _playGeneration) {
               break;
             }

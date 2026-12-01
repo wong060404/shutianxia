@@ -110,9 +110,17 @@ class G2pWOnnxDisambiguator implements MandarinPolyphoneDisambiguator {
     }
   }
 
+  static const int _maxQueriesPerClause = 6;
+
   @override
-  Map<int, String> disambiguateClause(String clause) {
+  Map<int, String> disambiguateClause(
+    String clause, {
+    Set<int>? candidateIndices,
+  }) {
     if (clause.isEmpty || _session.isDisposed) {
+      return const {};
+    }
+    if (candidateIndices != null && candidateIndices.isEmpty) {
       return const {};
     }
 
@@ -123,9 +131,13 @@ class G2pWOnnxDisambiguator implements MandarinPolyphoneDisambiguator {
       return _s2tDict[ch] ?? ch;
     }, growable: false);
 
-    // Collect all polyphonic character positions in this clause.
+    // Collect polyphonic character positions in this clause (skipping positions
+    // already resolved by multi-char lexicon entries and sandhi-governed 一/不).
     final queryIndices = <int>[];
     for (var i = 0; i < modelChars.length; i++) {
+      if (candidateIndices != null && !candidateIndices.contains(i)) {
+        continue;
+      }
       final origChar = clause[i];
       if (_sandhiGovernedChars.contains(origChar)) {
         continue;
@@ -133,6 +145,9 @@ class G2pWOnnxDisambiguator implements MandarinPolyphoneDisambiguator {
       final ch = modelChars[i];
       if (_charToId.containsKey(ch)) {
         queryIndices.add(i);
+        if (queryIndices.length >= _maxQueriesPerClause) {
+          break;
+        }
       }
     }
     if (queryIndices.isEmpty) {
